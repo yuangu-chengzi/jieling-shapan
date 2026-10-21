@@ -1,0 +1,44 @@
+# 密钥与本地配置：绝不进版本库
+.env
+*.env
+!.env.example
+
+# 构建产物
+target/
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+
+# 运行时
+logs/
+*.log
+.pytest_cache/
+.ruff_cache/
+
+# ⚠️ 判决文书语料：**不进代码仓库**。
+#    理由和上个项目的 evidence/ 一样：
+#     1. 体量大（几百份 PDF/HTML）
+#     2. 其中不少是他人作品，仓库是给复现系统用的，不是分发语料的
+#     3. 爬取快照有法律与伦理边界
+#    → 语料索引、清洗结果、回测指标进库；原始文件留本地。
+#    → 需要一个 corpus_manifest.jsonl 记录「收了哪些、来源、哈希、抓取时间」，
+#      这样别人能按索引重新获取，而不用仓库携带全文。
+corpus/raw/
+
+# 抓取过程中的临时会话 cookie（匿名 JSESSIONID，不是账号凭据，但没必要进库）
+*_cookies.txt
+
+# 探测时下载的第三方页面与 JS 快照（约 1 MB）
+# 理由：不是我们的东西、体积大、随时可重新抓。
+# 关键结论已写进 docs/Phase0-发现记录.md，附复现命令，不需要靠快照留存。
+scripts/probe/*.html
+scripts/probe/*.js
+
+# 向量/模型缓存（可由语料重建）
+*.npy
+*.faiss
+.cache/
+
+# 回测的临时产物
+experiments/runs/
