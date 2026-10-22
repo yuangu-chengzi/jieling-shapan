@@ -100,10 +100,14 @@ def render_case_md(assessment: CaseAssessment) -> str:
     """案件视图 —— 逐争点列，不压成一个判决。"""
     lines = [f"**总体**：{assessment.headline}", ""]
     for i in assessment.issues:
-        lines.append(f"- **{i.label}**：{i.status}")
+        suffix = f"（{i.coupling_note}）" if i.coupling_note else ""
+        lines.append(f"- **{i.label}**：{i.status}{suffix}")
         lines.append(f"  - 为什么：{i.reason}")
         if i.missing_variable:
             lines.append(f"  - 缺什么：{i.missing_variable}")
+        # 只显示状态不显示这句，等于这次修复没做
+        if i.confirm_question:
+            lines.append(f"  - **先问一句**：{i.confirm_question}")
         for party, cell in i.cells.items():
             if cell.spoken:
                 neg = "、".join(sorted(set(cell.negotiabilities)))

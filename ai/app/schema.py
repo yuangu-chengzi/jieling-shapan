@@ -59,6 +59,8 @@ class CaseContext(BaseModel):
                                     description="本案方向相反、禁止出现的词")
     allowed_appellations: dict[str, list[str]] = Field(default_factory=dict)
     party_gender: dict[str, str] = Field(default_factory=dict)
+    # 调解员确认过的绑定关系：signal_id -> independent / dependent
+    coupling_resolutions: dict[str, str] = Field(default_factory=dict)
 
 
 class SurfaceDemand(BaseModel):
@@ -153,6 +155,8 @@ class Analysis(BaseModel):
     contrary: Optional[Contrary] = None
     conditional_position: str = ""
     suggested_wording: Optional[Wording] = None
+    # 原话全文，耦合检测要用。exclude=True 表示不进序列化。
+    raw_text: str = Field(default="", exclude=True)
 
 
 # ── 争点级（由代码构建，不经过模型）──────────────────────────────
@@ -170,8 +174,39 @@ class IssueCell(BaseModel):
     spoken: bool = Field(default=False, description="这个人有没有就这个争点说过话")
 
 
+# ── 争点绑定（正交维度，不改变 status）────────────────────────────
+
+CouplingKind = Literal["明示", "疑似"]
+CouplingResolution = Literal["independent", "dependent"]
+HeadlineKind = Literal["无争点", "各争点都有解", "部分有解", "需引入新变量",
+                       "信息不足", "存在未确认绑定", "已确认绑定"]
+
+
+class Coupling(BaseModel):
+    """一个"疑似绑定"信号。
+
+    ⚠️ **它不改变任何争点的 status。**
+       调解员对案子 5 的"金额=有解"勾了同意；把状态降级等于作废他的判断。
+       "单独看有解"和"组合后不一定成立"是两件事，必须分开表达。
+    """
+
+    signal_id: str
+    blocker: str = Field(description="硬的一边，如 apology")
+    dependent: str = Field(description="软的一边，如 money")
+    party: str
+    kind: CouplingKind = Field(description="同句有条件词=明示；只有硬+软共现=疑似")
+    evidence: str = Field(description="整句原话，逐字")
+    evidence_hash: str
+    source_index: int
+    resolution: Optional[CouplingResolution] = None
+
+
 class IssueStatus(BaseModel):
-    """一个争点的状态 —— **代码算出来的**。"""
+    """一个争点的状态 —— **代码算出来的**。
+
+    status 只表达"**单独看这个争点**，现有筹码够不够"。
+    绑定风险记在 coupled_with / coupling_note，不改 status。
+    """
 
     issue_code: str
     label: str
@@ -181,6 +216,12 @@ class IssueStatus(BaseModel):
     missing_variable: Optional[str] = Field(
         default=None,
         description="需引入新变量时，必须点名缺的是什么；点不出就是信息不足")
+    # 绑定提示（正交）
+    coupled_with: list[str] = Field(default_factory=list)
+    coupling_kind: Optional[CouplingKind] = None
+    coupling_ids: list[str] = Field(default_factory=list)
+    coupling_note: Optional[str] = None
+    confirm_question: Optional[str] = None
 
 
 class CaseAssessment(BaseModel):
@@ -188,6 +229,9 @@ class CaseAssessment(BaseModel):
 
     issues: list[IssueStatus] = Field(default_factory=list)
     headline: str = ""
+    headline_kind: HeadlineKind = "无争点"
+    couplings: list[Coupling] = Field(default_factory=list)
+    has_unconfirmed_coupling: bool = False
 
 
 class BriefView(BaseModel):

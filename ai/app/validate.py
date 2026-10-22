@@ -447,7 +447,8 @@ def check_overcommit(text: str, field: str) -> list[Finding]:
 
 # 语言里的"硬拒绝"和"可交换"标记。用来校对模型判的 negotiability。
 _HARD_REFUSAL = ("绝不", "坚决不", "不可能", "没得谈", "免谈", "休想",
-                 "想都别想", "不会同意", "绝不同意")
+                 "想都别想", "不会同意", "绝不同意", "不同意", "不能接受",
+                 "必须做到", "一定要", "一分不能少", "没商量", "不接受")
 _SOFT_EXCHANGE = ("如果", "除非", "只要", "若是", "要是", "的话")
 
 
@@ -481,6 +482,23 @@ def check_negotiability_consistency(analysis: Analysis) -> list[Finding]:
     return findings
 
 
+def check_issue_quote_verbatim(analysis: Analysis, source: str) -> list[Finding]:
+    """IssueRef.quote 必须逐字 —— 之前漏了，只有 hypotheses 和 surface 查了。"""
+    findings = []
+    for i, ref in enumerate(analysis.issues):
+        r = verbatim_ratio(ref.quote, source)
+        if r >= VERBATIM_THRESHOLD:
+            continue
+        findings.append(Finding(
+            code="issue_quote_not_verbatim",
+            severity="high" if r < 0.5 else "medium",
+            field=f"issues[{i}].quote",
+            message=f"争点引文与原文只重合 {r:.0%}，不是逐字引用",
+            evidence=ref.quote[:80],
+        ))
+    return findings
+
+
 def check_issue_coverage(analysis: Analysis, said: str) -> list[Finding]:
     """原话里明明提到了某类东西，模型却没标出对应争点。
 
@@ -489,12 +507,20 @@ def check_issue_coverage(analysis: Analysis, said: str) -> list[Finding]:
     """
     codes = {r.issue_code for r in analysis.issues}
     findings = []
-    if money_numbers(said) and "money" not in codes:
-        findings.append(Finding(
-            code="issue_missing", severity="medium", field="issues",
-            message="原话里提到了钱，但没有标出「金额」争点 —— 案件级会误判为信息不足",
-            evidence=said[:80],
-        ))
+
+    def miss(cond, code, hint):
+        if cond and code not in codes:
+            findings.append(Finding(
+                code="issue_missing", severity="medium", field="issues",
+                message=f"原话里提到了{hint}，但没有标出「{code}」争点 —— "
+                        "案件级会误判为信息不足，绑定检测也会静默失效",
+                evidence=said[:80],
+            ))
+
+    miss(bool(money_numbers(said)), "money", "钱")
+    miss(any(w in said for w in ("道歉", "认错", "对不起", "赔不是")), "apology", "道歉")
+    miss(any(w in said for w in ("拆", "改建", "违建", "占用")), "structure", "拆除/结构")
+    miss(any(w in said for w in ("流程", "协议", "书面", "签字", "以后")), "process", "流程")
     return findings
 
 
@@ -713,6 +739,7 @@ def validate(analysis: Analysis, ctx: CaseContext, source: str,
         findings += check_appellation(wt, ctx, "suggested_wording.text")
 
     # 争点层：漏标、立场自相矛盾
+    findings += check_issue_quote_verbatim(analysis, source)
     findings += check_issue_coverage(analysis, said_of(source, addressee))
     findings += check_stance_consistency(analysis)
     findings += check_negotiability_consistency(analysis)

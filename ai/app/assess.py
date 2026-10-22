@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+from .coupling import apply_couplings, detect, has_risky
 from .schema import (ISSUE_LABEL, Analysis, CaseAssessment, CaseContext,
                      IssueCell, IssueStatus)
 from .validate import money_numbers
@@ -138,6 +139,10 @@ def assess(utterances: list[tuple[str, Analysis]], ctx: CaseContext) -> CaseAsse
     """
     parties = ctx.parties or sorted({who for who, _ in utterances})
     codes = sorted({ref.issue_code for _, a in utterances for ref in a.issues})
+    # 原话里出现了钱，但模型一个金额争点都没标 —— 也要建这个争点。
+    # 否则整条金额线会凭空消失，而且看起来像"双方都没谈钱"。
+    if any(money_numbers(getattr(a, "raw_text", "") or "") for _, a in utterances):
+        codes = sorted(set(codes) | {"money"})
 
     issues: list[IssueStatus] = []
     for code in codes:
@@ -146,34 +151,65 @@ def assess(utterances: list[tuple[str, Analysis]], ctx: CaseContext) -> CaseAsse
             subset = [a for who, a in utterances
                       if who == party and any(r.issue_code == code for r in a.issues)]
             cells[party] = _cell(party, subset)
+            # ⚠️ 模型漏标争点时，"信息不足"会伪装成数据不足。
+            # 金额是最容易验的：原话里出现了钱，就说明他确实谈过钱。
+            if code == "money" and not cells[party].spoken:
+                raw = " ".join(getattr(a, "raw_text", "") or ""
+                               for who, a in utterances if who == party)
+                amts = money_numbers(raw)
+                if amts:
+                    cells[party].spoken = True
+                    cells[party].amounts.extend(amts)
         issues.append(_judge_issue(code, cells, ctx))
 
-    return CaseAssessment(issues=issues, headline=_headline(issues))
+    # ── 争点绑定：正交维度，**不改 status** ──
+    couplings = apply_couplings(issues, detect(utterances, ctx), ctx)
+    headline, kind = _headline(issues, couplings)
+
+    return CaseAssessment(
+        issues=issues,
+        headline=headline,
+        headline_kind=kind,
+        couplings=couplings,
+        has_unconfirmed_coupling=any(c.resolution is None for c in couplings),
+    )
 
 
 # 静态化限定：这是快照，不是判决。调解员明确提醒过"人会松动"。
 SNAPSHOT_NOTE = "（基于目前已说过的话；人会松动，有新信息要重算）"
 
 
-def _headline(issues: list[IssueStatus]) -> str:
-    """案件级只做聚合，不重新生成。"""
+def _headline(issues: list[IssueStatus], couplings=None) -> tuple[str, str]:
+    """案件级只做聚合，不重新生成。返回 (标题, 标题类型)。"""
     if not issues:
-        return "还没有足够的信息判断"
+        return "还没有足够的信息判断", "无争点"
     counts = {s: 0 for s in ("有解", "需引入新变量", "原则性对立", "信息不足")}
     for i in issues:
         counts[i.status] += 1
     n = len(issues)
-    if n == 0:
-        return ""
     parts = [f"{ISSUE_LABEL.get(i.issue_code, i.issue_code)}：{i.status}" for i in issues]
     detail = "；".join(parts)
 
+    # ⚠️ 有"有解"争点被绑定 → 标题绝不能裸着写"各争点都有解"/"部分有解"。
+    # 这是反方指出的问题：状态不改，但标题必须提醒。
+    risky = has_risky(couplings or [], issues)
+    if risky:
+        questions = "；".join(q for q in
+                              (i.confirm_question for i in issues if i.coupling_note) if q)
+        confirmed_dead = [c for c in risky
+                          if c.resolution == "dependent"
+                          and next((i for i in issues if i.issue_code == c.blocker), None)
+                          and next(i for i in issues if i.issue_code == c.blocker).status
+                          == "原则性对立"]
+        if confirmed_dead:
+            return f"已确认绑定，相关争点实际也谈不成 —— {detail}{SNAPSHOT_NOTE}", "已确认绑定"
+        return (f"注意：存在未确认的争点绑定，部分『有解』可能不成立 —— {detail}；"
+                f"先确认：{questions}{SNAPSHOT_NOTE}", "存在未确认绑定")
+
     if counts["有解"] == n:
-        head = "各争点都有解 —— " + detail
-    elif counts["信息不足"] == n:
-        head = "信息不足，还判断不了 —— " + detail
-    elif counts["有解"] and (counts["原则性对立"] or counts["需引入新变量"]):
-        head = "部分有解 —— " + detail
-    else:
-        head = "需引入新变量 —— " + detail
-    return head + SNAPSHOT_NOTE
+        return "各争点都有解 —— " + detail + SNAPSHOT_NOTE, "各争点都有解"
+    if counts["信息不足"] == n:
+        return "信息不足，还判断不了 —— " + detail + SNAPSHOT_NOTE, "信息不足"
+    if counts["有解"] and (counts["原则性对立"] or counts["需引入新变量"]):
+        return "部分有解 —— " + detail + SNAPSHOT_NOTE, "部分有解"
+    return "需引入新变量 —— " + detail + SNAPSHOT_NOTE, "需引入新变量"

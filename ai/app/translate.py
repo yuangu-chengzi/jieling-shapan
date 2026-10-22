@@ -225,6 +225,8 @@ def analyse(client: MaaSClient, ctx: CaseContext, who: str, said: str,
 
     out.redteam = red
     analysis.contrary = red.contrary if red.found else None
+    # 耦合检测要用整句原话，不是模型给的 quote
+    analysis.raw_text = said
 
     # ── 确定性校验 ──
     out.findings = validate(analysis, ctx, source, addressee=who)

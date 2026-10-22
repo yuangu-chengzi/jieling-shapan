@@ -57,7 +57,12 @@ def run_once(client: MaaSClient, case: dict) -> dict:
     if not utters:
         return {"status": {}, "error": "全部失败"}
     ca = assess(utters, ctx)
-    return {"status": {i.issue_code: i.status for i in ca.issues}, "headline": ca.headline}
+    return {
+        "status": {i.issue_code: i.status for i in ca.issues},
+        "headline": ca.headline,
+        "couplings": [f"{c.dependent}<-{c.blocker}" for c in ca.couplings],
+        "headline_kind": ca.headline_kind,
+    }
 
 
 def main() -> int:
@@ -104,6 +109,18 @@ def main() -> int:
 
     print("-" * 74)
     print(f"逐争点命中：{hit}/{total}")
+
+    # ── 绑定检查 ──
+    print()
+    print("=" * 74)
+    print("争点绑定检查（状态不变，只标出疑似绑定）")
+    print("-" * 74)
+    for row in results:
+        want = next((c.get("expected_coupling", []) for c in cases
+                     if c["case_id"] == row["case"]), [])
+        got = sorted({x for r in row["runs"] for x in r.get("couplings", [])})
+        ok = "OK" if sorted(want) == got else "X"
+        print(f"{row['case']:<22}预期={want or '无'}  实际={got or '无'}  {ok}")
 
     # 区分度：跨案子出现过的状态种类
     seen = sorted({s for row in results for r in row["runs"] for s in r["status"].values()})

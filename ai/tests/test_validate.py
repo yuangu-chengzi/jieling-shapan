@@ -543,6 +543,116 @@ def test_headline_carries_snapshot_qualifier():
     assert "目前已说过" in a.headline
 
 
+# ══════════════════════════════════════════════════════════════════
+# 争点绑定（coupling.py）—— 不改 status，只提示
+# ══════════════════════════════════════════════════════════════════
+
+COUPLE_CTX = CaseContext(
+    case_id="case_coupling",
+    summary="赵某家孩子练琴到深夜，楼下孙某要求道歉并赔偿。",
+    payer="赵某", receiver="孙某", parties=["孙某", "赵某"],
+)
+
+
+def say(party, refs, raw):
+    a = make_analysis(issues=refs)
+    a.raw_text = raw
+    return (party, a)
+
+
+def test_coupling_detected_same_sentence():
+    """真事：孙某「道歉必须做到，赔偿只要两千，好说」—— 钱和道歉疑似绑定。"""
+    utters = [
+        say("孙某", [
+            IssueRef(issue_code="apology", stance="要", negotiability="红线",
+                     quote="我要他当面道歉，这个必须做到"),
+            IssueRef(issue_code="money", stance="要", negotiability="开价",
+                     quote="赔偿我只要两千，这个好说"),
+        ], "他家孩子天天吵到半夜，我要他当面道歉，这个必须做到。赔偿我只要两千，这个好说。"),
+        say("赵某", [
+            IssueRef(issue_code="apology", stance="不要", negotiability="红线",
+                     quote="道歉？不可能，我没做错什么"),
+            IssueRef(issue_code="money", stance="要", negotiability="开价",
+                     quote="赔偿两千我可以给，这个没问题"),
+        ], "道歉？不可能，我没做错什么。赔偿两千我可以给，这个没问题。"),
+    ]
+    a = assess(utters, COUPLE_CTX)
+    money = next(i for i in a.issues if i.issue_code == "money")
+    # 状态不变 —— 调解员对「金额=有解」勾过同意
+    assert money.status == "有解"
+    # 但必须标出绑定
+    assert "apology" in money.coupled_with
+    assert money.confirm_question
+    # 标题不能裸写"有解"
+    assert a.headline_kind == "存在未确认绑定"
+    assert "有解" in a.headline and "不成立" in a.headline
+
+
+def test_coupling_respects_explicit_unbind():
+    """「一码归一码」= 明确解绑，不许连。"""
+    utters = [
+        say("孙某", [
+            IssueRef(issue_code="apology", stance="要", negotiability="红线",
+                     quote="道歉必须做到"),
+            IssueRef(issue_code="money", stance="要", negotiability="开价",
+                     quote="赔偿两千好说"),
+        ], "道歉必须做到，一码归一码，赔偿两千好说。"),
+        say("赵某", [
+            IssueRef(issue_code="apology", stance="不要", negotiability="红线",
+                     quote="不可能道歉"),
+            IssueRef(issue_code="money", stance="要", negotiability="开价",
+                     quote="两千可以给"),
+        ], "不可能道歉。两千可以给。"),
+    ]
+    a = assess(utters, COUPLE_CTX)
+    money = next(i for i in a.issues if i.issue_code == "money")
+    assert money.coupled_with == []
+    assert a.headline_kind != "存在未确认绑定"
+
+
+def test_coupling_respects_direction():
+    """付款方说「我不道歉、钱照给」—— apology 是「不要」，不能当 blocker。"""
+    utters = [
+        say("孙某", [
+            IssueRef(issue_code="apology", stance="要", negotiability="红线",
+                     quote="道歉必须做到"),
+        ], "道歉必须做到。"),
+        say("赵某", [
+            IssueRef(issue_code="apology", stance="不要", negotiability="红线",
+                     quote="我不道歉"),
+            IssueRef(issue_code="money", stance="要", negotiability="开价",
+                     quote="钱照给，没问题"),
+        ], "我不道歉，一码归一码，钱照给，没问题。"),
+    ]
+    a = assess(utters, COUPLE_CTX)
+    money = next(i for i in a.issues if i.issue_code == "money")
+    assert "apology" not in money.coupled_with
+
+
+def test_coupling_resolution_independent_drops_it():
+    """调解员确认「没关系」→ 不再显示。"""
+    utters = [
+        say("孙某", [
+            IssueRef(issue_code="apology", stance="要", negotiability="红线",
+                     quote="道歉必须做到"),
+            IssueRef(issue_code="money", stance="要", negotiability="开价",
+                     quote="赔偿两千好说"),
+        ], "道歉必须做到。赔偿两千好说。"),
+        say("赵某", [
+            IssueRef(issue_code="apology", stance="不要", negotiability="红线",
+                     quote="不可能道歉"),
+            IssueRef(issue_code="money", stance="要", negotiability="开价",
+                     quote="两千可以给"),
+        ], "不可能道歉。两千可以给。"),
+    ]
+    base = assess(utters, COUPLE_CTX)
+    sid = base.couplings[0].signal_id
+    ctx2 = COUPLE_CTX.model_copy(update={"coupling_resolutions": {sid: "independent"}})
+    a = assess(utters, ctx2)
+    money = next(i for i in a.issues if i.issue_code == "money")
+    assert money.coupled_with == []
+
+
 # ── 简单 runner（没装 pytest 时也能跑）──────────────────────────────
 
 def _run_all() -> int:
