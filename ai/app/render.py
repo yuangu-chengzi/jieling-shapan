@@ -40,6 +40,22 @@ def _warning(findings: list[Finding]) -> str | None:
     return f"⚠️ 本句有 {len(high)} 处高风险问题，结论仅供参考，不要照读"
 
 
+_HINT_ORDER = ["红线", "条件", "开价", "已让步", "情绪表达"]
+
+
+def _sentence_hint(analysis: Analysis) -> str | None:
+    """整句话给一句提示。
+
+    这句话可能同时碰到多个争点、性质不同（比如「道歉必须，钱好说」）。
+    取最需要提醒调解员的那一个 —— 红线优先，因为踩了它当场就崩。
+    """
+    negs = {r.negotiability for r in analysis.issues}
+    for key in _HINT_ORDER:
+        if key in negs:
+            return _NEGOTIABILITY_HINT.get(key)
+    return None
+
+
 def project_brief(analysis: Analysis, findings: list[Finding]) -> BriefView:
     """把完整分析压成几行。只做取舍，不做改写。"""
     main = _main_hypothesis(analysis)
@@ -60,7 +76,7 @@ def project_brief(analysis: Analysis, findings: list[Finding]) -> BriefView:
         main=main,
         contrary=contrary,
         say=say,
-        negotiate_hint=_NEGOTIABILITY_HINT.get(analysis.negotiability),
+        negotiate_hint=_sentence_hint(analysis),
         warning=warning,
     )
 

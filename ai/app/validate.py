@@ -452,33 +452,68 @@ _SOFT_EXCHANGE = ("如果", "除非", "只要", "若是", "要是", "的话")
 
 
 def check_negotiability_consistency(analysis: Analysis) -> list[Finding]:
-    """模型判的"性质"要和原话的字面标记对得上。
+    """每个争点上判的"性质"要和该争点引用的原话对得上。
 
-    真事：第 4 句「要么拆第三层，要么我开出我的条件来谈」被判成"条件"，
-    但它对 structure 的立场是"要拆"。整句性质和争点立场不是一回事 ——
-    这条检查的是**整句性质**和**字面标记**是否自相矛盾。
+    性质已经下沉到争点级（同一句话对不同争点可以有不同性质），
+    所以这里逐争点查，不再看整句。
     """
-    said = " ".join(r.quote for r in analysis.issues) or analysis.surface_demand.evidence
-    neg = analysis.negotiability
     findings = []
+    for i, ref in enumerate(analysis.issues):
+        said, neg = ref.quote, ref.negotiability
+        field = f"issues[{i}].negotiability"
 
-    hard = next((k for k in _HARD_REFUSAL if k in said), None)
-    if hard and neg != "红线":
-        findings.append(Finding(
-            code="negotiability_conflict", severity="medium",
-            field="negotiability",
-            message=f"原话里有「{hard}」，却把性质判成「{neg}」—— 至少是红线",
-            evidence=said[:100],
-        ))
+        hard = next((k for k in _HARD_REFUSAL if k in said), None)
+        if hard and neg != "红线":
+            findings.append(Finding(
+                code="negotiability_conflict", severity="medium", field=field,
+                message=f"「{ref.issue_code}」引用的原话里有「{hard}」，"
+                        f"性质却是「{neg}」—— 至少是红线",
+                evidence=said[:100],
+            ))
 
-    soft = next((k for k in _SOFT_EXCHANGE if k in said), None)
-    if soft and neg == "红线":
+        soft = next((k for k in _SOFT_EXCHANGE if k in said), None)
+        if soft and neg == "红线":
+            findings.append(Finding(
+                code="negotiability_conflict", severity="low", field=field,
+                message=f"原话里有「{soft}」，可能不是纯粹的红线",
+                evidence=said[:100],
+            ))
+    return findings
+
+
+def check_issue_coverage(analysis: Analysis, said: str) -> list[Finding]:
+    """原话里明明提到了某类东西，模型却没标出对应争点。
+
+    这是争点层最危险的静默错误：漏标一个争点，
+    案件级就会显示"这个争点信息不足"，而其实双方都谈过。
+    """
+    codes = {r.issue_code for r in analysis.issues}
+    findings = []
+    if money_numbers(said) and "money" not in codes:
         findings.append(Finding(
-            code="negotiability_conflict", severity="low",
-            field="negotiability",
-            message=f"原话里有「{soft}」，可能不是纯粹的红线，判成了「红线」",
-            evidence=said[:100],
+            code="issue_missing", severity="medium", field="issues",
+            message="原话里提到了钱，但没有标出「金额」争点 —— 案件级会误判为信息不足",
+            evidence=said[:80],
         ))
+    return findings
+
+
+def check_stance_consistency(analysis: Analysis) -> list[Finding]:
+    """争点立场要和该争点引用的原话对得上。
+
+    真事：第 4 句对 structure 的立场是「要拆」，但整句被判成「条件」。
+    整句性质可以模糊，**争点立场不能自相矛盾** —— 它是争点级计算的输入。
+    """
+    findings = []
+    for i, ref in enumerate(analysis.issues):
+        hard = next((k for k in _HARD_REFUSAL if k in ref.quote), None)
+        if hard and ref.stance == "要":
+            findings.append(Finding(
+                code="stance_conflict", severity="medium",
+                field=f"issues[{i}].stance",
+                message=f"「{ref.issue_code}」引用的原话里有「{hard}」，立场却是「要」",
+                evidence=ref.quote[:80],
+            ))
     return findings
 
 
@@ -528,6 +563,18 @@ def check_contrary_changes_action(analysis: Analysis) -> list[Finding]:
 
 def _sentences(text: str) -> Iterable[str]:
     return [s for s in re.split(r"[。！？\n]", text or "") if s.strip()]
+
+
+def said_of(source: str, addressee: str = "") -> str:
+    """从 source（案情 + 换行 + 原话）里取出原话部分。
+
+    translate.analyse 里 source = ctx.summary + "\\n" + said，
+    所以最后一段就是原话。
+    """
+    if not source:
+        return ""
+    parts = source.split("\n")
+    return parts[-1] if len(parts) > 1 else source
 
 
 def _snippet(text: str, term: str, width: int = 40) -> str:
@@ -605,7 +652,9 @@ def validate(analysis: Analysis, ctx: CaseContext, source: str,
         findings += check_overcommit(wt, "suggested_wording.text")
         findings += check_appellation(wt, ctx, "suggested_wording.text")
 
-    # 性质与字面标记的一致性
+    # 争点层：漏标、立场自相矛盾
+    findings += check_issue_coverage(analysis, said_of(source, addressee))
+    findings += check_stance_consistency(analysis)
     findings += check_negotiability_consistency(analysis)
 
     # 相反假设

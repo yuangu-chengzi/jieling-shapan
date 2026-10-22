@@ -89,12 +89,19 @@ class IssueRef(BaseModel):
 
     issue_code: IssueCode
     stance: Stance = Field(description="在这个争点上他要什么：要 / 不要 / 维持现状 / 不明")
+    negotiability: Negotiability = Field(
+        description="**在这个争点上**这句话是什么性质：开价 / 条件 / 红线 / 已让步 / 情绪表达")
     quote: str = Field(description="原话里对应这个争点的片段，逐字引用")
 
     @field_validator("stance", mode="before")
     @classmethod
     def _v_stance(cls, v):
         return _norm_enum(v, _STANCE_MAP, "不明")
+
+    @field_validator("negotiability", mode="before")
+    @classmethod
+    def _v_neg(cls, v):
+        return _norm_enum(v, _NEGOTIABILITY_MAP, "情绪表达")
 
 
 class Hypothesis(BaseModel):
@@ -144,15 +151,8 @@ class Analysis(BaseModel):
                                    description="这句话碰到的争点")
     hypotheses: list[Hypothesis] = Field(default_factory=list, max_length=3)
     contrary: Optional[Contrary] = None
-    negotiability: Negotiability = Field(
-        description="这句话的性质：开价 / 条件 / 红线 / 情绪表达 / 已让步")
     conditional_position: str = ""
     suggested_wording: Optional[Wording] = None
-
-    @field_validator("negotiability", mode="before")
-    @classmethod
-    def _v_neg(cls, v):
-        return _norm_enum(v, _NEGOTIABILITY_MAP, "情绪表达")
 
 
 # ── 争点级（由代码构建，不经过模型）──────────────────────────────

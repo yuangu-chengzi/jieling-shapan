@@ -24,7 +24,8 @@ from app.schema import (Analysis, CaseContext, Contrary, Hypothesis,
                         IssueRef, SurfaceDemand, Wording)
 from app.validate import (check_appellation, check_evidence_verbatim,
                           check_forbidden_terms, check_number_regression,
-                          check_negotiability_consistency, check_overcommit,
+                          check_issue_coverage, check_negotiability_consistency,
+                          check_overcommit, check_stance_consistency,
                           check_role_direction,
                           check_sides_with_other, check_suitability_conflict,
                           cn_to_number, extract_numbers, money_numbers,
@@ -58,13 +59,13 @@ def make_analysis(**over) -> Analysis:
             axis="情绪轴",
             evidence="王某起诉要求拆除第三层",       # 逐字来自案情
         ),
-        issues=[IssueRef(issue_code="structure", stance="要", quote="王某起诉要求拆除第三层")],
+        issues=[IssueRef(issue_code="structure", stance="要",
+                         negotiability="开价", quote="王某起诉要求拆除第三层")],
         hypotheses=[
             Hypothesis(hypothesis="母亲长期缺光影响健康，这是他最急的",
                        evidence="日照从每天5小时降到不足1小时", confidence="高"),
         ],
         contrary=None,
-        negotiability="开价",
         conditional_position="目前坚持拆除；若对方给出实质采光改善，可能松动",
         suggested_wording=None,
     )
@@ -201,18 +202,43 @@ def test_overcommit_ignores_hypothetical():
 def test_negotiability_conflict_when_hard_refusal():
     a = make_analysis(
         issues=[IssueRef(issue_code="structure", stance="不要",
-                         quote="这房子绝不拆，想都别想")],
-        negotiability="条件",
+                         negotiability="条件", quote="这房子绝不拆，想都别想")],
     )
     f = check_negotiability_consistency(a)
     assert f and f[0].code == "negotiability_conflict"
 
 
+def test_issue_missing_when_money_mentioned_but_not_tagged():
+    """原话提到钱却没标金额争点 —— 案件级会误判成信息不足。"""
+    a = make_analysis(issues=[IssueRef(issue_code="daylight", stance="要",
+                                       negotiability="开价", quote="我要的是阳光")])
+    f = check_issue_coverage(a, "最少给我三万块，不然免谈")
+    assert f and f[0].code == "issue_missing"
+
+
+def test_issue_coverage_ok_when_tagged():
+    a = make_analysis(issues=[IssueRef(issue_code="money", stance="要",
+                                       negotiability="开价", quote="最少给我三万块")])
+    assert check_issue_coverage(a, "最少给我三万块，不然免谈") == []
+
+
+def test_stance_conflict_when_quote_says_never():
+    a = make_analysis(issues=[IssueRef(issue_code="structure", stance="要",
+                                       negotiability="红线", quote="这房子绝不拆")])
+    f = check_stance_consistency(a)
+    assert f and f[0].code == "stance_conflict"
+
+
+def test_stance_ok_when_quote_matches():
+    a = make_analysis(issues=[IssueRef(issue_code="structure", stance="不要",
+                                       negotiability="红线", quote="这房子绝不拆")])
+    assert check_stance_consistency(a) == []
+
+
 def test_negotiability_ok_when_consistent():
     a = make_analysis(
         issues=[IssueRef(issue_code="structure", stance="不要",
-                         quote="这房子绝不拆，想都别想")],
-        negotiability="红线",
+                         negotiability="红线", quote="这房子绝不拆，想都别想")],
     )
     assert check_negotiability_consistency(a) == []
 
@@ -320,8 +346,12 @@ def test_brief_has_no_verdict():
 
 def test_brief_negotiability_hint_differs():
     """红线不该和开价给同一句提示。"""
-    hint_red = project_brief(make_analysis(negotiability="红线"), []).negotiate_hint
-    hint_offer = project_brief(make_analysis(negotiability="开价"), []).negotiate_hint
+    red = make_analysis(issues=[IssueRef(issue_code="structure", stance="不要",
+                                         negotiability="红线", quote="绝不拆")])
+    offer = make_analysis(issues=[IssueRef(issue_code="money", stance="要",
+                                           negotiability="开价", quote="给八千")])
+    hint_red = project_brief(red, []).negotiate_hint
+    hint_offer = project_brief(offer, []).negotiate_hint
     assert hint_red and hint_offer and hint_red != hint_offer
 
 
@@ -368,8 +398,8 @@ ASSESS_CTX = CaseContext(
 
 def utt(party, code, quote, negotiability="情绪表达", cond="", stance="要"):
     return (party, make_analysis(
-        issues=[IssueRef(issue_code=code, stance=stance, quote=quote)],
-        negotiability=negotiability,
+        issues=[IssueRef(issue_code=code, stance=stance,
+                         negotiability=negotiability, quote=quote)],
         conditional_position=cond,
     ))
 

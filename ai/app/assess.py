@@ -39,8 +39,10 @@ def _cell(party: str, analyses: list[Analysis]) -> IssueCell:
         for ref in a.issues:
             cell.quotes.append(ref.quote)
             cell.stances.append(ref.stance)
+            # 性质必须按争点取 —— 同一句话在不同争点上性质可以不同。
+            # 真事：孙某「要道歉、赔偿只要两千」，对道歉是红线，对钱是开价。
+            cell.negotiabilities.append(ref.negotiability)
             cell.amounts.extend(money_numbers(ref.quote))
-        cell.negotiabilities.append(a.negotiability)
         cell.amounts.extend(money_numbers(a.conditional_position))
         if a.issues:
             cell.spoken = True
