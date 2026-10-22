@@ -58,6 +58,25 @@ SYS_MAIN = """你是人民调解的辅助分析系统。你的任务不是替调
 3. 凡是说"他能接受到什么程度"，必须写成**带条件的**：
    「目前……；若对方……，则可能……」—— 人是在动的，不是一个数。
 
+【可解性的三个值，必须按下面的定义判，不许凭感觉】
+
+先问一句：**调解员现在手上已经有的东西够不够成交？**
+
+- 「**有解**」——用**现有筹码**就能成交。
+  现有筹码 = 已经摆在桌面上的钱、已经提出的让步、方案里已经写着的条款。
+  判据：不用再给任何新东西，双方也能签。
+
+- 「**需引入新变量**」——现有筹码不够，**必须再加一样现在方案里没有的东西**。
+  新变量包括：新技术方案（导光管、改结构）、分期付款、第三方出钱、正式道歉、
+  换个人来谈、给搬迁时间。
+  判据：只有在加了某样东西之后才可能成交，而且你说得出那样东西是什么。
+
+- 「**原则性对立**」——**加什么都谈不成**。
+  判据：存在一个双方都不肯让的核心点，且没有中间选项。
+
+三者的分界是「要不要加东西」，不是「难不难」。
+**难但不用加东西 → 有解。容易但必须加东西 → 需引入新变量。**
+
 另外：
 - 每条 evidence 必须**逐字引用**原话或案情原文，不许改写、不许概括。
 - **不许写「同上」「见上」「略」** —— 每一条都要把原文真的写出来。
@@ -85,7 +104,7 @@ USER_MAIN = """{case}
   ],
   "conditional_position": "目前能接受到什么程度；若对方做出什么，可能怎么变",
   "solvability": "有解 / 需引入新变量 / 原则性对立",
-  "solvability_reason": "依据是什么",
+  "solvability_reason": "现有筹码够不够成交？不够的话，必须加的那样东西具体是什么？（一句话说清）",
   "suggested_wording": {{
     "text": "一句可以的话；若此刻不该说，写空字符串",
     "suitability": "适合直接说 / 只供参考看人下菜 / 此刻不要说",
@@ -102,8 +121,16 @@ SYS_RED = """你是红队。你的唯一任务：**找出与当事人表面上�
    例：他说"我要拆房" → 相反是"他其实不想拆，拆是抬价手段"。
    反例："他其实很在意被尊重" —— 这是更深，不是相反。
 2. **有依据**：必须能指出原话或案情里的哪个细节支持它。编的不算。
-3. **会改变动作**：如果这条成立，调解员的下一步会**不一样**。
-   如果你说不出"动作会怎么变"，那这条不成立。
+3. **会改变动作**：这条成立的话，调解员**接下来问的第一个问题会不一样**。
+
+   怎么判（必须真的做这个比较，不许凭感觉）：
+   - 先写出：如果按表面诉求理解，调解员下一句会问什么
+   - 再写出：如果这条相反的成立，他下一句会问什么
+   - **两个问题一样 → 这条不成立**，因为它不改变任何事。
+
+   例：主假设"他要道歉"→ 下一步问"您希望他怎么道歉？"
+       相反"他要的不是道歉，是钱"→ 下一步问"您心里的数是多少？"
+       两个问题不同 → 成立。
 
 ⚠️ **找不到就老实说找不到。**
 返回 found=false 并说明为什么。编一条凑数的，比空着有害得多。"""
@@ -123,7 +150,7 @@ USER_RED = """{case}
     "hypothesis": "相反的那种可能",
     "negates": "它否定的是『他字面上在要什么』的哪一部分",
     "evidence": "逐字引用原话或案情原文",
-    "if_true_changes": "如果成立，调解员的下一步动作会怎么变",
+    "if_true_changes": "如果这条成立，调解员接下来问的第一个问题会是什么？把这句话具体写出来",
     "falsifier": "什么观察能推翻它",
     "confidence": "高/中/低"
   }},
@@ -165,7 +192,15 @@ def _pydantic_error(exc: ValidationError) -> str:
     return "; ".join(parts)
 
 
-def analyse(client: MaaSClient, ctx: CaseContext, who: str, said: str) -> TranslateResult:
+# 判断类任务要稳，角色扮演类任务才需要发散。
+# 这两个温度是分开的，别混用。
+DEFAULT_TEMP_MAIN = 0.3
+DEFAULT_TEMP_RED = 0.6
+
+
+def analyse(client: MaaSClient, ctx: CaseContext, who: str, said: str,
+            temp_main: float = DEFAULT_TEMP_MAIN,
+            temp_red: float = DEFAULT_TEMP_RED) -> TranslateResult:
     source = ctx.summary + "\n" + said
     out = TranslateResult(analysis=None, brief=None)
 
@@ -174,7 +209,7 @@ def analyse(client: MaaSClient, ctx: CaseContext, who: str, said: str) -> Transl
         analysis, err = _call_validated(
             client, SYS_MAIN,
             USER_MAIN.format(case=ctx.summary, who=who, said=said),
-            Analysis, temperature=0.3, max_tokens=1400,
+            Analysis, temperature=temp_main, max_tokens=1400,
         )
     except LLMError as exc:
         out.errors.append(f"主分析调用失败：{exc}")
@@ -189,7 +224,7 @@ def analyse(client: MaaSClient, ctx: CaseContext, who: str, said: str) -> Transl
             client, SYS_RED,
             USER_RED.format(case=ctx.summary, who=who, said=said,
                             surface=analysis.surface_demand.literal_demand),
-            RedTeamResult, temperature=0.6, max_tokens=900,
+            RedTeamResult, temperature=temp_red, max_tokens=900,
         )
     except LLMError as exc:
         out.errors.append(f"红队调用失败：{exc}")

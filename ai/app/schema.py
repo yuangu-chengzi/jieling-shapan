@@ -100,8 +100,8 @@ class Contrary(BaseModel):
     negates: str = Field(description="它否定的是 surface_demand 的哪一部分，逐字指出")
     evidence: str = Field(description="必须逐字引用原话或案情原文")
     if_true_changes: str = Field(
-        description="如果这条成立，调解员的下一步动作会怎么变。"
-                    "如果说不出来，说明它不成立 —— 那就别写进来")
+        description="如果这条成立，调解员接下来问的第一个问题（具体写出这句话）。"
+                    "如果和按表面诉求该问的一样，说明它不改变动作 —— 那就不成立")
     falsifier: str = Field(description="什么观察能推翻它")
     confidence: Confidence
 
