@@ -25,7 +25,8 @@ from app.schema import (Analysis, CaseContext, Contrary, Hypothesis,
 from app.validate import (check_appellation, check_evidence_verbatim,
                           check_forbidden_terms, check_number_regression,
                           check_issue_coverage, check_negotiability_consistency,
-                          check_overcommit, check_stance_consistency,
+                          check_overcommit, check_premature_proposal,
+                          check_stance_consistency, check_unverified_hardship,
                           check_role_direction,
                           check_sides_with_other, check_suitability_conflict,
                           cn_to_number, extract_numbers, money_numbers,
@@ -495,6 +496,51 @@ def test_headline_is_aggregation_not_a_new_verdict():
     a = assess(utters, ASSESS_CTX)
     assert "结构" in a.headline or "拆除" in a.headline
     assert a.headline.startswith("各争点都有解") is False
+
+
+# ── 先听后谈 / 困难主张未核实（调解员 Q3 第 4、5 条）──
+
+def test_premature_proposal_is_caught():
+    """对方还在发泄，措辞里却抛方案 —— 真事：第5句那句『比如…租个房子过渡』。"""
+    a = make_analysis(
+        issues=[IssueRef(issue_code="relocation", stance="不要",
+                         negotiability="情绪表达",
+                         quote="要是第三层拆了，我爸妈老婆孩子去哪儿住？")],
+        suggested_wording=Wording(
+            text="赵先生，我理解您担心家人没地方住。比如您这边愿不愿意接受一些补偿，去附近租个房子？",
+            suitability="适合直接说", why="先共情再给方案"),
+    )
+    f = check_premature_proposal(a)
+    assert f and f[0].code == "premature_proposal"
+
+
+def test_premature_proposal_ok_when_just_listening():
+    a = make_analysis(
+        issues=[IssueRef(issue_code="relocation", stance="不要",
+                         negotiability="情绪表达", quote="没地方住")],
+        suggested_wording=Wording(text="赵先生，我理解您担心家人没地方住，这事确实为难。",
+                                  suitability="适合直接说", why="只共情不给方案"),
+    )
+    assert check_premature_proposal(a) == []
+
+
+def test_unverified_hardship_is_flagged_low():
+    """他说的困难是主张不是事实，要提醒，但不定成错误。"""
+    a = make_analysis(issues=[IssueRef(issue_code="relocation", stance="不要",
+                                       negotiability="情绪表达",
+                                       quote="要是第三层拆了，我爸妈老婆孩子去哪儿住？")])
+    f = check_unverified_hardship(a)
+    assert f and f[0].code == "unverified_hardship" and f[0].severity == "low"
+
+
+def test_headline_carries_snapshot_qualifier():
+    """案件级结论必须标明是快照，不是判决。"""
+    utters = [
+        utt("王某", "structure", "要么拆第三层", "红线", stance="要"),
+        utt("赵某", "structure", "拆了没地方住", "红线", stance="不要"),
+    ]
+    a = assess(utters, ASSESS_CTX)
+    assert "目前已说过" in a.headline
 
 
 # ── 简单 runner（没装 pytest 时也能跑）──────────────────────────────

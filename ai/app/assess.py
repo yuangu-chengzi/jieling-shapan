@@ -151,6 +151,10 @@ def assess(utterances: list[tuple[str, Analysis]], ctx: CaseContext) -> CaseAsse
     return CaseAssessment(issues=issues, headline=_headline(issues))
 
 
+# 静态化限定：这是快照，不是判决。调解员明确提醒过"人会松动"。
+SNAPSHOT_NOTE = "（基于目前已说过的话；人会松动，有新信息要重算）"
+
+
 def _headline(issues: list[IssueStatus]) -> str:
     """案件级只做聚合，不重新生成。"""
     if not issues:
@@ -165,9 +169,11 @@ def _headline(issues: list[IssueStatus]) -> str:
     detail = "；".join(parts)
 
     if counts["有解"] == n:
-        return "各争点都有解 —— " + detail
-    if counts["信息不足"] == n:
-        return "信息不足，还判断不了 —— " + detail
-    if counts["有解"] and (counts["原则性对立"] or counts["需引入新变量"]):
-        return "部分有解 —— " + detail
-    return "需引入新变量 —— " + detail
+        head = "各争点都有解 —— " + detail
+    elif counts["信息不足"] == n:
+        head = "信息不足，还判断不了 —— " + detail
+    elif counts["有解"] and (counts["原则性对立"] or counts["需引入新变量"]):
+        head = "部分有解 —— " + detail
+    else:
+        head = "需引入新变量 —— " + detail
+    return head + SNAPSHOT_NOTE

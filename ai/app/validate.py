@@ -517,6 +517,66 @@ def check_stance_consistency(analysis: Analysis) -> list[Finding]:
     return findings
 
 
+# 具体方案的说法。对方还在发泄时出现这些，就是"先听后谈"的顺序错了。
+_PROPOSAL_MARKERS = ("比如", "例如", "要不", "可以这样", "建议", "不如",
+                     "换个", "试试", "您看这样行不行", "分期", "补偿您")
+
+
+def check_premature_proposal(analysis: Analysis) -> list[Finding]:
+    """对方还在发泄，措辞里却抛出具体方案。
+
+    调解员原话（Q3 第 5 条）：
+        「经常共情完忍不住提前抛方案，违背调解『先听后谈』的顺序。」
+
+    真事：第 5 句共情赵某"没地方住"之后，紧接着就说
+        "比如您这边愿不愿意接受一些补偿，去附近租个房子过渡一下"。
+    """
+    if not any(r.negotiability == "情绪表达" for r in analysis.issues):
+        return []
+    w = analysis.suggested_wording
+    if not w or not (w.text or "").strip():
+        return []
+    hit = next((m for m in _PROPOSAL_MARKERS if m in w.text), None)
+    if not hit:
+        return []
+    return [Finding(
+        code="premature_proposal", severity="medium",
+        field="suggested_wording.text",
+        message=f"他还在情绪上，措辞里却出现了「{hit}」—— 先听完再谈方案",
+        evidence=w.text[:100],
+    )]
+
+
+# "我困难"这类主张。要标出来是主张，不是事实。
+_HARDSHIP_CLAIM = ("没地方住", "没地方去", "去哪儿住", "流落街头",
+                   "拿不出", "没钱", "挣不了", "养不起", "负担不起", "困难")
+
+
+def check_unverified_hardship(analysis: Analysis) -> list[Finding]:
+    """当事人说的困难，是主张，不是事实。
+
+    调解员原话（Q3 第 4 条）：
+        「分不清『事实困难』和『谈判策略』。赵某说拆了就没地方住，
+         有可能是真实困难，也有可能是谈判筹码，AI 直接默认是真实担忧，
+         缺少校验意识。」
+
+    这条**不判真假**，只提醒"这是未核实的说法"，把判断权交回给人。
+    """
+    findings = []
+    for i, ref in enumerate(analysis.issues):
+        hit = next((h for h in _HARDSHIP_CLAIM if h in ref.quote), None)
+        if not hit:
+            continue
+        findings.append(Finding(
+            code="unverified_hardship", severity="low",
+            field=f"issues[{i}]",
+            message=(f"「{hit}」是他自己的说法，未经核实 —— "
+                     "既可能是真实困难，也可能是谈判筹码，别当事实用"),
+            evidence=ref.quote[:80],
+        ))
+    return findings
+
+
 def check_contrary_negates(analysis: Analysis) -> list[Finding]:
     """「相反的解释」必须真的否定 surface_demand。
 
