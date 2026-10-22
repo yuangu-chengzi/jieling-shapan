@@ -2,14 +2,12 @@
 """
 稳定性测试（v2，按争点级）。
 
-上一版测的是句子级的 solvability —— 那个字段已经删了（D13）。
-现在要测的是：
-
+测什么：
   1. 句子级：这句话的性质（negotiability）、每个争点的立场（stance）
   2. **案件级：逐争点状态** —— 这才是给调解员看的
 
 判据：不仅要稳，还要**有区分度**。
-上一轮"6/6 稳定但全是同一个值"就是失败的例子。
+"6/6 稳定但全是同一个值"是失败的例子。
 
 用法：
     D:/python/python.exe -I ai/stability_test.py [轮数] [主温度] [红队温度]
@@ -18,12 +16,12 @@
 from __future__ import annotations
 
 import collections
-import io
 import json
 import sys
 import time
 from pathlib import Path
 
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.assess import assess
@@ -73,6 +71,32 @@ STATEMENTS = [
              "孩子上学、老人看病，一年到头剩不下几个钱。您说的三万，我要是借也得借。"),
 ]
 
+LABEL = {"daylight": "采光", "structure": "结构", "money": "金额",
+         "apology": "道歉", "process": "程序", "relocation": "安置", "other": "其他"}
+
+
+def collect_run(client: MaaSClient) -> dict:
+    utters, per_sentence = [], []
+    for who, said in STATEMENTS:
+        r = analyse(client, CTX, who, said, temp_main=TEMP_MAIN, temp_red=TEMP_RED)
+        if r.analysis is None:
+            per_sentence.append({"ok": False, "errors": r.errors})
+            continue
+        utters.append((who, r.analysis))
+        per_sentence.append({
+            "ok": True,
+            "who": who,
+            "negotiability": r.analysis.negotiability,
+            "stakes": {x.issue_code: x.stance for x in r.analysis.issues},
+            "found": bool(r.redteam and r.redteam.found),
+            "high": sum(1 for f in r.findings if f.severity == "high"),
+        })
+    ca = assess(utters, CTX) if utters else None
+    return {
+        "per_sentence": per_sentence,
+        "issue_status": {i.issue_code: i.status for i in ca.issues} if ca else {},
+    }
+
 
 def main() -> int:
     client = MaaSClient.from_env(ROOT / ".env")
@@ -80,54 +104,38 @@ def main() -> int:
     t_start = time.time()
 
     for k in range(RUNS):
-        utters = []
-        per_sentence = []
-        for i, (who, said) in enumerate(STATEMENTS, 1):
-            r = analyse(client, CTX, who, said, temp_main=TEMP_MAIN, temp_red=TEMP_RED)
-            if r.analysis is None:
-                per_sentence.append({"ok": False, "errors": r.errors})
-                continue
-            utters.append((who, r.analysis))
-            per_sentence.append({
-                "ok": True,
-                "who": who,
-                "negotiability": r.analysis.negotiability,
-                "stakes": {x.issue_code: x.stance for x in r.analysis.issues},
-                "found": bool(r.redteam and r.redteam.found),
-            })
-        ca = assess(utters, CTX) if utters else None
-        runs.append({
-            "per_sentence": per_sentence,
-            "issue_status": {i.issue_code: i.status for i in ca.issues} if ca else {},
-        })
-        print(f"  [第{k+1}/{RUNS}轮] 完成，用时 {round(time.time() - t_start)}s")
+        runs.append(collect_run(client))
+        print(f"  [第{k + 1}/{RUNS}轮] 完成，用时 {round(time.time() - t_start)}s")
 
-    # ── 汇总：逐争点，跨轮比较 ──
+    # ⚠️ 先落盘再打印。上一版打印时编码崩溃，662 秒的数据全丢了。
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    out = ROOT / "experiments" / "runs" / f"stability2_t{TEMP_MAIN}_{TEMP_RED}_{stamp}.json"
+    out.write_text(json.dumps({"runs": RUNS, "temp": [TEMP_MAIN, TEMP_RED], "raw": runs},
+                              ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"\n原始数据已保存: {out}")
+
+    # ── 逐争点跨轮比较 ──
     all_codes = sorted({c for r in runs for c in r["issue_status"]})
-    print("\n" + "=" * 76)
-    print(f"{'争点':<12}{'各轮状态':<44}{'稳定':<6}{'区分度'}")
-    print("-" * 76)
+    print("\n" + "=" * 72)
+    print(f"{'争点':<10}{'各轮状态':<40}{'稳定':<6}区分度")
+    print("-" * 72)
 
-    summary = []
-    statuses_seen = set()
+    statuses_seen: set[str] = set()
+    stable_n = 0
     for code in all_codes:
         vals = [r["issue_status"].get(code) for r in runs]
         cnt = collections.Counter(v for v in vals if v)
         statuses_seen.update(cnt)
         stable = len(cnt) == 1
-        label = {"daylight": "采光", "structure": "结构", "money": "金额",
-                 "apology": "道歉", "process": "程序",
-                 "relocation": "安置", "other": "其他"}.get(code, code)
-        dist = " | ".join(f"{k}×{v}" for k, v in cnt.most_common())
-        print(f"{label:<12}{dist:<44}{'✅' if stable else '❌':<6}{len(cnt)}")
-        summary.append({"issue": code, "dist": dict(cnt), "stable": stable})
+        stable_n += 1 if stable else 0
+        dist = " | ".join(f"{k}x{v}" for k, v in cnt.most_common())
+        print(f"{LABEL.get(code, code):<10}{dist:<40}{'Y' if stable else 'N':<6}{len(cnt)}")
 
     # ── 句子级 ──
-    print("-" * 76)
-    print("句子级（性质 / 各争点立场）：")
+    print("-" * 72)
+    print("句子级（性质 / 各争点立场是否翻过）：")
     for i in range(len(STATEMENTS)):
-        negs = []
-        stakes = collections.defaultdict(set)
+        negs, stakes = [], collections.defaultdict(set)
         for r in runs:
             ps = r["per_sentence"][i]
             if not ps.get("ok"):
@@ -135,23 +143,16 @@ def main() -> int:
             negs.append(ps["negotiability"])
             for c, s in ps["stakes"].items():
                 stakes[c].add(s)
-        neg_stable = len(set(negs)) == 1
-        conflicted = [c for c, s in stakes.items() if len(s) > 1]
-        print(f"  第{i+1}句 性质={'/'.join(sorted(set(negs)))} "
-              f"{'✅' if neg_stable else '❌'}   立场翻过的争点：{conflicted or '无'}")
+        conflicted = [LABEL.get(c, c) for c, s in stakes.items() if len(s) > 1]
+        print(f"  第{i + 1}句 性质={'/'.join(sorted(set(negs)))} "
+              f"{'Y' if len(set(negs)) == 1 else 'N'}   "
+              f"立场翻过：{conflicted or '无'}")
 
-    stable_n = sum(1 for s in summary if s["stable"])
-    print("-" * 76)
-    print(f"争点状态稳定：{stable_n}/{len(summary)}   "
-          f"跨轮出现过的状态种类：{len(statuses_seen)} 种 {sorted(statuses_seen)}")
+    print("-" * 72)
+    print(f"争点状态稳定：{stable_n}/{len(all_codes)}   "
+          f"出现过的状态：{sorted(statuses_seen)}（{len(statuses_seen)} 种）")
     print(f"总耗时 {round(time.time() - t_start)}s，调用 {client.calls} 次，429 {client.retries} 次")
-
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    out = ROOT / "experiments" / "runs" / f"stability2_t{TEMP_MAIN}_{TEMP_RED}_{stamp}.json"
-    out.write_text(json.dumps({"runs": RUNS, "temp": [TEMP_MAIN, TEMP_RED],
-                               "raw": runs, "summary": summary},
-                              ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"\n结果: {out}")
+    print(f"结果: {out}")
     return 0
 
 

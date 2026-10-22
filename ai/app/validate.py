@@ -374,6 +374,114 @@ def check_appellation(text: str, ctx: CaseContext, field: str) -> list[Finding]:
     return findings
 
 
+# ── 站位与越权：调解员最容易犯、后果最直接的两类错 ──────────────────
+
+# 对方"难处"的说法。出现这些词就说明在替对方讲话。
+_HARDSHIP = ("不容易", "难处", "困难", "没地方住", "没地方去", "流落街头",
+             "拿不出", "也难", "也没办法", "条件不好", "压力大")
+
+
+def check_sides_with_other(text: str, ctx: CaseContext, field: str,
+                           addressee: str) -> list[Finding]:
+    """对甲说话时，替乙诉苦 —— 这是调解里最伤信任的一种错。
+
+    真事：对王某说「赵家真没地方住，你愿意接受合理补偿吗？」
+    王某刚说完"给钱就是打发叫花子"，这一句等于站到对面去了。
+
+    判据：这句话是对 addressee 说的，但里面同时出现了**对方**的称呼
+    和**对方的难处**。
+    """
+    if not text or not addressee:
+        return []
+    others = [p for p in ctx.allowed_appellations if p and p != addressee]
+    if not others:
+        return []
+    findings = []
+    for other in others:
+        aliases = list(ctx.allowed_appellations.get(other, [])) + [other]
+        # 「赵家」「王家」这类也认
+        aliases += [other[0] + "家"] if other else []
+        for sent in _sentences(text):
+            if not any(a and a in sent for a in aliases):
+                continue
+            hit = next((h for h in _HARDSHIP if h in sent), None)
+            if hit:
+                findings.append(Finding(
+                    # 定 medium 不定 high：联合调解时调解员**本来就要**转述对方立场，
+                    # 这个规则分不清"转述"和"站队"。误报会训练调解员忽略警告。
+                    code="sides_with_other", severity="medium", field=field,
+                    message=(f"这是对{addressee}说的话，却在替{other}诉苦（「{hit}」）"
+                             "—— 当事人会觉得你站到对面去了"),
+                    evidence=sent.strip()[:100],
+                ))
+                break
+    return findings
+
+
+# 调解员无权替当事人做的决定
+_OVERCOMMIT = ("不用拆", "不拆", "不用赔", "不用给", "不用还", "不必",
+               "保证他", "保证对方", "我让他", "我让他家")
+
+
+def check_overcommit(text: str, field: str) -> list[Finding]:
+    """调解员替某一方做承诺 —— 他没有这个权力。
+
+    真事：方案里写「咱们不拆第三层」，等于替原告放弃了核心诉求。
+    另一处是「动用维修基金」—— 那也不是调解员能处分的。
+    """
+    findings = []
+    for sent in _sentences(text or ""):
+        hit = next((k for k in _OVERCOMMIT if k in sent), None)
+        if not hit:
+            continue
+        # 排除"不拆的话……"这类假设句
+        if any(k in sent for k in ("如果", "要是", "假如", "若")):
+            continue
+        findings.append(Finding(
+            code="overcommit", severity="medium", field=field,
+            message=f"「{hit}」可能是在替当事人做决定 —— 调解员没有这个权力",
+            evidence=sent.strip()[:100],
+        ))
+    return findings
+
+
+# 语言里的"硬拒绝"和"可交换"标记。用来校对模型判的 negotiability。
+_HARD_REFUSAL = ("绝不", "坚决不", "不可能", "没得谈", "免谈", "休想",
+                 "想都别想", "不会同意", "绝不同意")
+_SOFT_EXCHANGE = ("如果", "除非", "只要", "若是", "要是", "的话")
+
+
+def check_negotiability_consistency(analysis: Analysis) -> list[Finding]:
+    """模型判的"性质"要和原话的字面标记对得上。
+
+    真事：第 4 句「要么拆第三层，要么我开出我的条件来谈」被判成"条件"，
+    但它对 structure 的立场是"要拆"。整句性质和争点立场不是一回事 ——
+    这条检查的是**整句性质**和**字面标记**是否自相矛盾。
+    """
+    said = " ".join(r.quote for r in analysis.issues) or analysis.surface_demand.evidence
+    neg = analysis.negotiability
+    findings = []
+
+    hard = next((k for k in _HARD_REFUSAL if k in said), None)
+    if hard and neg != "红线":
+        findings.append(Finding(
+            code="negotiability_conflict", severity="medium",
+            field="negotiability",
+            message=f"原话里有「{hard}」，却把性质判成「{neg}」—— 至少是红线",
+            evidence=said[:100],
+        ))
+
+    soft = next((k for k in _SOFT_EXCHANGE if k in said), None)
+    if soft and neg == "红线":
+        findings.append(Finding(
+            code="negotiability_conflict", severity="low",
+            field="negotiability",
+            message=f"原话里有「{soft}」，可能不是纯粹的红线，判成了「红线」",
+            evidence=said[:100],
+        ))
+    return findings
+
+
 def check_contrary_negates(analysis: Analysis) -> list[Finding]:
     """「相反的解释」必须真的否定 surface_demand。
 
@@ -442,8 +550,13 @@ def _aliases(name: str) -> list[str]:
 
 # ── 总入口 ──────────────────────────────────────────────────────────
 
-def validate(analysis: Analysis, ctx: CaseContext, source: str) -> list[Finding]:
-    """跑全部检查，返回发现。调用方根据 severity 决定怎么处理。"""
+def validate(analysis: Analysis, ctx: CaseContext, source: str,
+             addressee: str = "") -> list[Finding]:
+    """跑全部检查，返回发现。调用方根据 severity 决定怎么处理。
+
+    addressee = 这句话是说给谁听的（就是说话人自己）。
+    用于判断"是不是对甲说话却在替乙诉苦"。
+    """
     findings: list[Finding] = []
 
     # 方向检查 —— 只扫"建议性"字段。
@@ -485,10 +598,15 @@ def validate(analysis: Analysis, ctx: CaseContext, source: str) -> list[Finding]
     findings += check_unsourced_numbers(factual, source, "hypotheses")
     findings += check_number_regression(analysis, source)
 
-    # 称呼
+    # 措辞：站位、越权、称呼
     if analysis.suggested_wording:
-        findings += check_appellation(
-            analysis.suggested_wording.text, ctx, "suggested_wording.text")
+        wt = analysis.suggested_wording.text or ""
+        findings += check_sides_with_other(wt, ctx, "suggested_wording.text", addressee)
+        findings += check_overcommit(wt, "suggested_wording.text")
+        findings += check_appellation(wt, ctx, "suggested_wording.text")
+
+    # 性质与字面标记的一致性
+    findings += check_negotiability_consistency(analysis)
 
     # 相反假设
     findings += check_contrary_negates(analysis)

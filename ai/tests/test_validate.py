@@ -24,7 +24,9 @@ from app.schema import (Analysis, CaseContext, Contrary, Hypothesis,
                         IssueRef, SurfaceDemand, Wording)
 from app.validate import (check_appellation, check_evidence_verbatim,
                           check_forbidden_terms, check_number_regression,
-                          check_role_direction, check_suitability_conflict,
+                          check_negotiability_consistency, check_overcommit,
+                          check_role_direction,
+                          check_sides_with_other, check_suitability_conflict,
                           cn_to_number, extract_numbers, money_numbers,
                           validate)
 
@@ -159,6 +161,60 @@ def test_appellation_female_honorific_on_male_party():
     """回归：王某是男的，叫「王大姐」要报。"""
     f = check_appellation("王大姐您让一步吧", CTX, "say")
     assert f and f[0].code == "appellation"
+
+
+# ── 站位：对甲说话却替乙诉苦（真事：第2句那句「赵家真没地方住」）──
+
+def test_sides_with_other_is_caught():
+    f = check_sides_with_other(
+        "老哥，赵家真没地方住，你愿意接受合理补偿吗？", CTX, "say", "王某")
+    assert f and f[0].code == "sides_with_other" and f[0].severity == "medium"
+
+
+def test_sides_with_other_not_triggered_by_normal_empathy():
+    f = check_sides_with_other(
+        "王大哥，我理解您母亲需要亮堂的环境，这事确实难受。", CTX, "say", "王某")
+    assert f == []
+
+
+def test_sides_with_other_ignores_own_hardship():
+    """对赵某说话时，赵某自己的难处不算替对方说话。"""
+    f = check_sides_with_other(
+        "赵先生，我理解您担心家人没地方住，这事确实为难。", CTX, "say", "赵某")
+    assert f == []
+
+
+# ── 越权：替当事人做决定（真事：「咱们不拆第三层」）──
+
+def test_overcommit_is_caught():
+    f = check_overcommit("咱们不拆第三层，想想别的办法", "say")
+    assert f and f[0].code == "overcommit"
+
+
+def test_overcommit_ignores_hypothetical():
+    f = check_overcommit("如果不拆的话，还有别的办法吗？", "say")
+    assert f == []
+
+
+# ── 性质与字面矛盾 ──
+
+def test_negotiability_conflict_when_hard_refusal():
+    a = make_analysis(
+        issues=[IssueRef(issue_code="structure", stance="不要",
+                         quote="这房子绝不拆，想都别想")],
+        negotiability="条件",
+    )
+    f = check_negotiability_consistency(a)
+    assert f and f[0].code == "negotiability_conflict"
+
+
+def test_negotiability_ok_when_consistent():
+    a = make_analysis(
+        issues=[IssueRef(issue_code="structure", stance="不要",
+                         quote="这房子绝不拆，想都别想")],
+        negotiability="红线",
+    )
+    assert check_negotiability_consistency(a) == []
 
 
 # ── ⑤ 字段打架：suitability 说"适合直接说"，why 说不适合 ──

@@ -226,7 +226,7 @@ def analyse(client: MaaSClient, ctx: CaseContext, who: str, said: str,
     analysis.contrary = red.contrary if red.found else None
 
     # ── 确定性校验 ──
-    out.findings = validate(analysis, ctx, source)
+    out.findings = validate(analysis, ctx, source, addressee=who)
 
     # ── 投影 ──
     out.analysis = analysis
