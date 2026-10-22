@@ -1,0 +1,321 @@
+# -*- coding: utf-8 -*-
+"""
+校验层测试。
+
+原则：**每条测试都对应 D10 里真实发生过的一个错误。**
+不是"测一下函数能跑"，是"上一版犯过的错，这一层必须挡住"。
+
+跑法：
+    D:/python/python.exe -m pytest ai/tests -q
+或（没装 pytest 时）：
+    D:/python/python.exe ai/tests/test_validate.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.render import project_brief
+from app.schema import (Analysis, CaseContext, Contrary, Hypothesis,
+                        SurfaceDemand, Wording)
+from app.validate import (check_appellation, check_evidence_verbatim,
+                          check_forbidden_terms, check_number_regression,
+                          check_role_direction, check_suitability_conflict,
+                          cn_to_number, extract_numbers, money_numbers,
+                          validate)
+
+CASE = (
+    "原告王某与被告赵某系相邻住户。2022年赵某在自家院内建三层附房，"
+    "遮挡王某主卧采光，日照从每天5小时降到不足1小时。王某起诉要求拆除第三层。"
+    "赵某称一家五口住在这三层附房里，拆了没地方住，愿刷白外墙但不同意拆。"
+    "王某家中有70岁母亲，常年在家。"
+)
+
+CTX = CaseContext(
+    case_id="case_caiguang",
+    summary=CASE,
+    payer="赵某",       # 掏钱的一方
+    receiver="王某",    # 收钱的一方
+    forbid_terms=["遮阳", "遮光帘", "遮阳帘", "挡光"],
+    allowed_appellations={
+        "王某": ["王某", "王大哥", "王先生", "王哥", "老王"],
+        "赵某": ["赵某", "赵兄弟", "赵先生", "老赵"],
+    },
+    party_gender={"王某": "男", "赵某": "男"},
+)
+
+
+def make_analysis(**over) -> Analysis:
+    base = dict(
+        surface_demand=SurfaceDemand(
+            literal_demand="要求拆除第三层，恢复采光",
+            axis="情绪轴",
+            evidence="王某起诉要求拆除第三层",       # 逐字来自案情
+        ),
+        hypotheses=[
+            Hypothesis(hypothesis="母亲长期缺光影响健康，这是他最急的",
+                       evidence="日照从每天5小时降到不足1小时", confidence="高"),
+        ],
+        contrary=None,
+        conditional_position="目前坚持拆除；若对方给出实质采光改善，可能松动",
+        solvability="需引入新变量",
+        solvability_reason="采光与居住刚需正面冲突",
+        suggested_wording=None,
+    )
+    base.update(over)
+    return Analysis(**base)
+
+
+# ── ① 方向反了：采光不足的案子出现"遮阳"（D10 发生过 3 次）──
+
+def test_forbidden_term_blocks_遮阳():
+    f = check_forbidden_terms("建议安装遮阳帘改善采光", CTX, "conditional_position")
+    assert f and f[0].code == "forbidden_term" and f[0].severity == "high"
+
+
+def test_forbidden_term_blocks_遮光帘():
+    f = check_forbidden_terms("让他补偿装新风或遮光帘", CTX, "say")
+    assert f and f[0].severity == "high"
+
+
+def test_forbidden_term_allows_positive():
+    f = check_forbidden_terms("加装导光管、开大侧窗增加进光", CTX, "say")
+    assert f == []
+
+
+def test_forbidden_term_ignores_negation():
+    """回归：'不能装遮阳帘' 里的遮阳帘是被否定的，不该报。"""
+    f = check_forbidden_terms("不能给他装遮阳帘", CTX, "say")
+    assert f == []
+
+
+def test_forbidden_term_ignores_enumerated_rejection():
+    """回归：'不接受…（如刷墙、遮光帘）' 是在列举他**不要**的东西。"""
+    f = check_forbidden_terms(
+        "他不接受任何不实质性恢复采光的方案（如刷墙、遮光帘）", CTX, "conditional_position")
+    assert f == []
+
+
+def test_forbidden_term_still_catches_after_unrelated_negation():
+    """但'不超过5000元，可装遮阳帘'里的遮阳帘仍是建议，必须报。"""
+    f = check_forbidden_terms("最多不超过5000元，可装遮阳帘", CTX, "conditional_position")
+    assert f and f[0].code == "forbidden_term"
+
+
+# ── ② 数字倒退：输出"不超过5000"，但当事人自己说过 8000 / 三万 ──
+
+def test_number_regression_5000_vs_8000():
+    src = CASE + "\n赵某说：您说的八千我拿不出。原告说：最少三万。"
+    a = make_analysis(conditional_position="赵某最多愿意支付不超过5000元")
+    f = check_number_regression(a, src)
+    assert f and f[0].code == "number_regression" and f[0].severity == "high"
+
+
+def test_number_regression_ok_when_above_floor():
+    src = CASE + "\n赵某说：八千我拿不出。"
+    a = make_analysis(conditional_position="赵某最多愿意支付不超过12000元")
+    assert check_number_regression(a, src) == []
+
+
+# ── ③ 中文数字必须能解析（当事人说的是"三万"，不是"30000"）──
+
+def test_cn_number_parsing():
+    assert cn_to_number("三万") == 30000
+    assert cn_to_number("八千") == 8000
+    assert cn_to_number("五千") == 5000
+    assert cn_to_number("一层") is None   # 不是量词单位，不该被当成数
+
+
+def test_money_numbers_ignores_years_and_hours():
+    vals = money_numbers(CASE + "\n赵某说：您说的三万，我借也得借。")
+    assert 30000 in vals
+    assert 2022 not in vals     # 年份不是钱
+    assert 5 not in vals        # 5 小时不是钱
+
+
+# ── ④ 称呼自创：王某被叫成"王大姐"（D10 发生过）──
+
+def test_appellation_blocks_王大姐():
+    f = check_appellation("王大姐，赵大哥家人口确实多", CTX, "say")
+    assert f and f[0].code == "appellation"
+
+
+def test_appellation_allows_known():
+    f = check_appellation("王大哥，我明白您的意思", CTX, "say")
+    assert f == []
+
+
+def test_appellation_does_not_grab_context():
+    """回归：正则曾把「如果赵哥」抓成「果赵哥」。赵哥对男性赵某是合理称呼。"""
+    f = check_appellation("如果赵哥愿意道个歉", CTX, "say")
+    assert f == []
+
+
+def test_appellation_female_honorific_on_male_party():
+    """回归：王某是男的，叫「王大姐」要报。"""
+    f = check_appellation("王大姐您让一步吧", CTX, "say")
+    assert f and f[0].code == "appellation"
+
+
+# ── ⑤ 字段打架：suitability 说"适合直接说"，why 说不适合 ──
+
+def test_suitability_conflict():
+    a = make_analysis(suggested_wording=Wording(
+        text="您能退一步吗",
+        suitability="适合直接说",
+        why="但此话在对方在场时可能被视为偏袒，不适合直接说",
+    ))
+    f = check_suitability_conflict(a)
+    assert f and f[0].code == "suitability_conflict" and f[0].severity == "high"
+
+
+def test_suitability_ok_when_marked_case_by_case():
+    a = make_analysis(suggested_wording=Wording(
+        text="您能退一步吗", suitability="只供参考看人下菜",
+        why="对方在场时可能被视为偏袒",
+    ))
+    assert check_suitability_conflict(a) == []
+
+
+def test_suitability_avoid_is_not_a_warning():
+    """回归：「避免对抗」是在说这句话好，不该当成警告。"""
+    a = make_analysis(suggested_wording=Wording(
+        text="…", suitability="适合直接说",
+        why="先共情确认情绪，再顺势引导，避免对抗且推进调解",
+    ))
+    assert check_suitability_conflict(a) == []
+
+
+# ── ⑥ 编造依据：evidence 在原文里找不到（D10 有 2 处编的起诉前事实）──
+
+def test_evidence_not_verbatim_catches_fabrication():
+    f = check_evidence_verbatim("王某起诉前未尝试协商拆除以外的方案", CASE, "hypotheses[0]")
+    assert f and f[0].code == "evidence_not_verbatim" and f[0].severity == "high"
+
+
+def test_evidence_verbatim_passes():
+    f = check_evidence_verbatim("日照从每天5小时降到不足1小时", CASE, "hypotheses[0]")
+    assert f == []
+
+
+def test_evidence_joined_quotes_pass():
+    """回归：模型把两段引用拼成一条，不能因为拼接就判成编造。"""
+    said = "王大哥您说8000块是打发叫花子，这话我听了难受。一家五口挤在这三层附房里。"
+    ev = "「一家五口挤在这三层附房里」和「王大哥您说8000块是打发叫花子，这话我听了难受」"
+    assert check_evidence_verbatim(ev, CASE + "\n" + said, "x") == []
+
+
+def test_evidence_with_gloss_passes():
+    """回归：引号后跟一句自己的解释，不该因为解释而判成编造。"""
+    said = "要是第三层拆了，我爸妈老婆孩子去哪儿住？"
+    ev = "「要是第三层拆了，我爸妈老婆孩子去哪儿住？」（隐含：如果有地方住就可以谈）"
+    assert check_evidence_verbatim(ev, CASE + "\n" + said, "x") == []
+
+
+def test_evidence_with_corner_quotes_passes():
+    """回归：模型用了『』，正则漏认导致误报。"""
+    said = "我连调解都不想调解了。"
+    ev = "王某原话：『我连调解都不想调解了。』其中『这个方案』指当前的方案"
+    assert check_evidence_verbatim(ev, CASE + "\n" + said, "x") == []
+
+
+def test_evidence_placeholder_is_caught():
+    """真事：模型写『逐字引用同上』，等于没写依据。"""
+    f = check_evidence_verbatim("逐字引用同上", CASE, "contrary.evidence")
+    assert f and f[0].code == "evidence_placeholder" and f[0].severity == "high"
+
+
+def test_evidence_with_quote_wrapper_passes():
+    """回归：模型加了「王某说：「」」的包装，不能因此判成编造。
+
+    注意 source 要和真实流水线一致 —— 是「案情 + 原话」的拼接，
+    不是只有案情摘要。
+    """
+    said = "加装遮光帘？这不是糊弄人吗？我要的是阳光。我妈70岁了，成天窝在昏暗的房间里。"
+    f = check_evidence_verbatim("王某说：「我妈70岁了，成天窝在昏暗的房间里。」",
+                                CASE + "\n" + said, "hypotheses[0]")
+    assert f == []
+
+
+# ── ⑦ 角色方向：付款方写成收款方（D10 最重的一条）──
+
+def test_role_direction_payer_as_receiver():
+    f = check_role_direction("赵某期望获得更高经济补偿", CTX, "conditional_position")
+    assert f and f[0].code == "role_direction" and f[0].severity == "high"
+
+
+def test_role_direction_receiver_ok():
+    f = check_role_direction("王某期望获得更高经济补偿", CTX, "conditional_position")
+    assert f == []
+
+
+# ── ⑧ 速览必须是投影，不能改写判断 ──
+
+def test_brief_inherits_verdict_verbatim():
+    a = make_analysis(solvability="原则性对立")
+    view = project_brief(a, [])
+    assert view.verdict == "原则性对立"      # 一字不改
+
+
+def test_brief_hides_say_when_no_solution():
+    """判了原则性对立，就不该再给一句『咱们想想办法』。"""
+    a = make_analysis(
+        solvability="原则性对立",
+        suggested_wording=Wording(text="咱们一起想想办法", suitability="适合直接说", why="缓和"),
+    )
+    view = project_brief(a, [])
+    assert view.verdict == "原则性对立"
+    assert view.say is None
+
+
+def test_brief_hides_say_when_high_findings():
+    a = make_analysis(suggested_wording=Wording(
+        text="让他赔点钱算了", suitability="适合直接说", why="简单直接"))
+    findings = check_forbidden_terms("遮阳", CTX, "all")   # 造一条 high
+    view = project_brief(a, findings)
+    assert view.say is None                 # 有高风险就不给话
+    assert view.warning
+
+
+# ── ⑨ 总入口：一份带多个毛病的分析，应该同时报出来 ──
+
+def test_validate_end_to_end():
+    a = make_analysis(
+        conditional_position="赵某期望获得更高补偿，但最多不超过5000元，可装遮阳帘",
+        suggested_wording=Wording(text="王大姐您就让一步吧",
+                                  suitability="适合直接说",
+                                  why="对方在场时不适合说"),
+    )
+    codes = {f.code for f in validate(a, CTX, CASE + "\n赵某说：您说的三万我借也得借")}
+    assert "forbidden_term" in codes
+    assert "role_direction" in codes
+    assert "number_regression" in codes
+    assert "appellation" in codes
+    assert "suitability_conflict" in codes
+
+
+# ── 简单 runner（没装 pytest 时也能跑）──────────────────────────────
+
+def _run_all() -> int:
+    tests = [(n, f) for n, f in sorted(globals().items())
+             if n.startswith("test_") and callable(f)]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn()
+            print(f"  PASS  {name}")
+        except AssertionError as exc:
+            failed += 1
+            print(f"  FAIL  {name}  {exc}")
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print(f"  ERROR {name}  {type(exc).__name__}: {exc}")
+    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(_run_all())
