@@ -125,19 +125,29 @@ STEP_LABELS = {"party_a": "甲方正在逐条反应",
                "done": "完成"}
 
 
+PROGRESS = {"party_a": 0.35, "party_b": 0.70, "judge": 0.95, "done": 1.0}
+
+
 def _run_job(job_id: str, case: SimulationCase) -> None:
     try:
         client = _client()
 
-        def update(step: str, progress: float):
+        def on_step(step: str, payload: dict) -> None:
+            """每完成一步就把部分结果推给前端，别让人干等 60 秒。"""
             with _lock:
-                _jobs[job_id].update({"step": step, "step_label": STEP_LABELS[step],
-                                      "progress": progress})
+                job = _jobs[job_id]
+                if not job.get("result"):
+                    job["result"] = {}
+                job["result"].update(payload)
+                job.update({"step": step, "step_label": STEP_LABELS[step],
+                            "progress": PROGRESS.get(step, 0.5)})
 
-        # simulate() 内部是一串阻塞调用，这里就地推进度
-        update("party_a", 0.1)
-        run = simulate(client, case)
-        update("done", 1.0)
+        with _lock:
+            _jobs[job_id].update({"step": "party_a",
+                                  "step_label": STEP_LABELS["party_a"],
+                                  "progress": 0.05})
+
+        run = simulate(client, case, on_step=on_step)
 
         if run.errors or not run.result:
             with _lock:
@@ -148,20 +158,15 @@ def _run_job(job_id: str, case: SimulationCase) -> None:
                 })
             return
 
-        keys = list(case.parties)
-        pa, pb = case.parties[keys[0]], case.parties[keys[1]]
-
         with _lock:
             _jobs[job_id].update({
                 "status": "done",
-                "result": {
-                    "party_a": {"role_key": keys[0], "name": pa.name,
-                                **(run.a_reaction.model_dump() if run.a_reaction else {})},
-                    "party_b": {"role_key": keys[1], "name": pb.name,
-                                **(run.b_reaction.model_dump() if run.b_reaction else {})},
-                    "judge": run.result.model_dump(),
-                    "warnings": run.warnings,
-                },
+                "step": "done",
+                "step_label": STEP_LABELS["done"],
+                "progress": 1.0,
+                # 部分结果已经在 on_step 里推过了，这里补上 warnings
+                "result": {**(_jobs[job_id].get("result") or {}),
+                           "warnings": run.warnings},
             })
     except LLMError as exc:
         with _lock:

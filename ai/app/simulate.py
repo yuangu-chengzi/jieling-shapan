@@ -32,9 +32,20 @@ import json
 from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .llm import LLMError, MaaSClient, parse_json
+
+def _cid(v) -> str:
+    """clause_id 归一化。
+
+    模型会返回三种写法：1 / "1" / "第1条"。都收成 "1"。
+    pydantic v2 不会自动把 int 转 str，不处理的话整条结果直接作废。
+    """
+    t = str(v).strip()
+    t = t.removeprefix("第").removesuffix("条").strip()
+    return t
+
 
 Verdict = Literal["接受", "有条件接受", "拒绝"]
 Severity = Literal["deal_breaker", "negotiable", "minor"]
@@ -44,6 +55,11 @@ Overall = Literal["能成", "改一改能成", "谈不成"]
 class Clause(BaseModel):
     clause_id: str
     text: str
+
+    @field_validator("clause_id", mode="before")
+    @classmethod
+    def _v_cid(cls, v):
+        return _cid(v)
 
 
 class Persona(BaseModel):
@@ -66,6 +82,14 @@ class SimulationCase(BaseModel):
 class ClauseReaction(BaseModel):
     clause_id: str
     verdict: Verdict
+
+    # 模型经常把 clause_id 返回成数字 1 而不是字符串 "1"。
+    # pydantic v2 不会自动转，整条结果就废了 —— 真发生过。
+    @field_validator("clause_id", mode="before")
+    @classmethod
+    def _v_cid(cls, v):
+        return _cid(v)
+
     reason: str = Field(description="为什么。必须能指回人设或案情里的某一条")
     what_would_change: str = Field(
         description="什么条件下会转为接受。拒绝或有条件接受时必填；"
@@ -82,15 +106,34 @@ class PartyReaction(BaseModel):
 class RejectionPoint(BaseModel):
     clause_id: str
     raised_by: str
+
+    @field_validator("clause_id", mode="before")
+    @classmethod
+    def _v_cid(cls, v):
+        return _cid(v)
+
     point: str = Field(description="这条会在哪里被打回，一句话")
     severity: Severity
     fix: str = Field(description="建议怎么改这一条，要具体到能写进下一版方案")
 
 
 class SimulationResult(BaseModel):
+    """最终结果。rejection_points 由**代码**从双方反应里算，不问模型。"""
+
     rejection_points: list[RejectionPoint] = Field(default_factory=list)
+    overall: Overall = "改一改能成"
+    next_move: str = ""
+    cross_note: str = Field(default="", description="跨条款的观察，比如第4条依赖第3条")
+
+
+class JudgeVerdict(BaseModel):
+    """裁判只负责两件事：总体判断 + 跨条款观察。
+
+    ⚠️ 不让它重新列打回点 —— 那是代码能算的，重复一遍既慢又多一次编造。
+    """
     overall: Overall
-    next_move: str = Field(description="如果要改，第一个该动哪一条，怎么动")
+    next_move: str = Field(description="第一个该动哪一条，怎么动，一句话")
+    cross_note: str = Field(default="", description="跨条款的依赖或连锁，没有就留空")
 
 
 @dataclass
@@ -127,6 +170,8 @@ SYS_PARTY = """你在扮演一场调解里的**一方当事人**。
 另外：
 - 你的**私密底线**不能让对方知道 —— 但你要守住它。
 - reason 和 evidence 要能指回你人设或案情里的具体内容，**逐字引用**。
+- **每一条只写一句话，不超过 40 个字。** 你是坐在桌前说话，不是写报告。
+- evidence 只引原话里最关键的**半句**，不要整段复制。
 - 不要客气，不要因为对方是邻居就妥协。真人不会。
 
 只输出 JSON。"""
@@ -159,20 +204,16 @@ USER_PARTY = """案情：
   "bottom_line_hint": "你最多能让到哪（给裁判看，不给对方看）"
 }}"""
 
-SYS_JUDGE = """你是这次预演的**裁判**。你不判谁对谁错，
-你的任务是：把双方的逐条反应汇总成**可执行的打回点清单**。
+SYS_JUDGE = """你是这次预演的**裁判**。打回点清单已经由系统从双方反应里整理好了，
+**你不用重复列**。你只回答两件事：
 
-规则：
+1. `overall` —— 整体能不能成：能成 / 改一改能成 / 谈不成
+2. `next_move` —— 如果要改，**第一个该动哪一条，怎么动**。一句话，≤60 字。
 
-1. **一条打回点 = 一个条款上的一处阻挠。** 不要合并，不要写总评。
-2. `severity` 三级：
-   - `deal_breaker` —— 这条不过，整个方案就不成立
-   - `negotiable` —— 可以谈，但要改或要加东西
-   - `minor` —— 措辞或细节，改一下就行
-3. `fix` 必须**具体到能写进下一版方案**。
-   不要写"加强沟通"这种话；要写"把 30 天改成 45 天，并写明街道提供清运车辆"。
-4. **如果一方在每条上都"接受"，要在 next_move 里标出来** —— 那多半是没读进去，
-   或者底线给错了，不是真的全同意。
+另外可以补一条 `cross_note`：**跨条款的观察**，比如
+「第 4 条的让步以第 3 条为前提，第 3 条谈不成第 4 条也作废」。
+没有就留空。**这一条比复述打回点有用得多** —— 逐条的问题系统已经列出来了，
+你能看到的是条款之间的关系。
 
 只输出 JSON。"""
 
@@ -188,20 +229,47 @@ USER_JUDGE = """案情：
 乙方的逐条反应：
 {b_reaction}
 
-请汇总成打回点清单：
+输出：
 {{
-  "rejection_points": [
-    {{
-      "clause_id": "第几条",
-      "raised_by": "谁打回的",
-      "point": "这条会在哪里被打回，一句话",
-      "severity": "deal_breaker / negotiable / minor",
-      "fix": "建议怎么改，具体到能写进下一版方案"
-    }}
-  ],
   "overall": "能成 / 改一改能成 / 谈不成",
-  "next_move": "如果要改，第一个该动哪一条，怎么动"
+  "next_move": "第一个该动哪一条，怎么动（一句话，≤60字）",
+  "cross_note": "跨条款的观察；没有就留空"
 }}"""
+
+
+def _irreconcilable(r: ClauseReaction) -> bool:
+    """「拒绝」但说不出任何条件 —— 这才是真的死结。"""
+    w = (r.what_would_change or "").strip()
+    return r.verdict == "拒绝" and (not w or w.startswith("没有") or w in ("无", "无。"))
+
+
+def build_rejections(case: SimulationCase, a_name: str, a_react: PartyReaction,
+                     b_name: str, b_react: PartyReaction) -> list[RejectionPoint]:
+    """从双方反应里**用代码**整理打回点。
+
+    为什么不问模型：谁拒了哪一条、为什么、什么条件能接受 ——
+    全都在 reactions 里摆着。让模型再复述一遍，既慢又多一次编造机会。
+    """
+    points: list[RejectionPoint] = []
+    for clause in case.plan:
+        for name, react in ((a_name, a_react), (b_name, b_react)):
+            r = next((x for x in react.reactions if x.clause_id == clause.clause_id), None)
+            if not r or r.verdict == "接受":
+                continue
+            points.append(RejectionPoint(
+                clause_id=clause.clause_id,
+                raised_by=name,
+                point=r.reason or "（没说原因）",
+                severity="deal_breaker" if _irreconcilable(r) else "negotiable",
+                fix=r.what_would_change or "（没说清什么条件下会接受）",
+            ))
+    return points
+
+
+def _overall_from(points: list[RejectionPoint]) -> Overall:
+    if any(p.severity == "deal_breaker" for p in points):
+        return "谈不成"
+    return "改一改能成" if points else "能成"
 
 
 def _fmt_plan(plan: list[Clause]) -> str:
@@ -283,8 +351,21 @@ def _check_line_coverage(case: SimulationCase, reaction: PartyReaction | None,
 
 
 def simulate(client: MaaSClient, case: SimulationCase,
-             temp_party: float = 0.6, temp_judge: float = 0.3) -> SimRun:
+             temp_party: float = 0.6, temp_judge: float = 0.3,
+             on_step=None) -> SimRun:
+    """跑一次预演。
+
+    on_step(step, payload) 每完成一步就回调一次 —— 让前端能边跑边显示，
+    而不是干等 60 秒。这是把"等待时间"变成"可见进度"的关键。
+    """
     run = SimRun(result=None)
+
+    def emit(step: str, payload: dict) -> None:
+        if on_step:
+            try:
+                on_step(step, payload)
+            except Exception:  # noqa: BLE001
+                pass      # 回调失败不能影响预演 itself
     plan_txt = _fmt_plan(case.plan)
 
     keys = list(case.parties.keys())
@@ -301,7 +382,7 @@ def simulate(client: MaaSClient, case: SimulationCase,
             USER_PARTY.format(summary=case.summary, name=a.name, role=a.role,
                               position=a.position, bottom_line=a.bottom_line,
                               notes=a.notes, plan=plan_txt, opponent_block=""),
-            PartyReaction, temperature=temp_party, max_tokens=1400)
+            PartyReaction, temperature=temp_party, max_tokens=700)
     except LLMError as exc:
         run.errors.append(f"甲方调用失败：{exc}")
         return run
@@ -309,6 +390,8 @@ def simulate(client: MaaSClient, case: SimulationCase,
         run.errors.append(f"甲方输出不合 schema：{err}")
         return run
     run.a_reaction = a_react
+    emit("party_a", {"party_a": {"role_key": a_key, "name": a.name,
+                                 **a_react.model_dump()}})
 
     # ── 调用 2：乙方（能看到甲方的反应）──
     opponent_block = (
@@ -323,7 +406,7 @@ def simulate(client: MaaSClient, case: SimulationCase,
                               position=b.position, bottom_line=b.bottom_line,
                               notes=b.notes, plan=plan_txt,
                               opponent_block=opponent_block),
-            PartyReaction, temperature=temp_party, max_tokens=1400)
+            PartyReaction, temperature=temp_party, max_tokens=700)
     except LLMError as exc:
         run.errors.append(f"乙方调用失败：{exc}")
         return run
@@ -331,23 +414,43 @@ def simulate(client: MaaSClient, case: SimulationCase,
         run.errors.append(f"乙方输出不合 schema：{err2}")
         return run
     run.b_reaction = b_react
+    emit("party_b", {"party_b": {"role_key": b_key, "name": b.name,
+                                 **b_react.model_dump()}})
 
-    # ── 调用 3：裁判 ──
+    # ── 打回点：代码算，不问模型 ──
+    points = build_rejections(case, a.name, a_react, b.name, b_react)
+
+    # ── 调用 3：裁判（只给总体判断和下一步，输出很短）──
+    def _slim(r: PartyReaction) -> str:
+        return json.dumps([{"clause_id": x.clause_id, "verdict": x.verdict,
+                            "reason": x.reason,
+                            "what_would_change": x.what_would_change}
+                           for x in r.reactions], ensure_ascii=False)
+
+    verdict = None
+    err3 = ""
     try:
-        result, err3 = _call(
+        verdict, err3 = _call(
             client, SYS_JUDGE,
-            USER_JUDGE.format(
-                summary=case.summary, plan=plan_txt,
-                a_reaction=json.dumps(a_react.model_dump(), ensure_ascii=False),
-                b_reaction=json.dumps(b_react.model_dump(), ensure_ascii=False)),
-            SimulationResult, temperature=temp_judge, max_tokens=1600)
+            USER_JUDGE.format(summary=case.summary, plan=plan_txt,
+                              a_reaction=_slim(a_react), b_reaction=_slim(b_react)),
+            JudgeVerdict, temperature=temp_judge, max_tokens=350)
     except LLMError as exc:
-        run.errors.append(f"裁判调用失败：{exc}")
-        return run
-    if result is None:
-        run.errors.append(f"裁判输出不合 schema：{err3}")
-        return run
+        run.errors.append(f"裁判调用失败，用规则兜底：{exc}")
+
+    # 裁判挂了也要出结果 —— 打回点是代码算的，本来就不依赖它
+    overall = verdict.overall if verdict else _overall_from(points)
+    next_move = verdict.next_move if verdict else (
+        points[0].fix if points else "方案没有明显打回点，可以尝试推进")
+    cross_note = verdict.cross_note if verdict else ""
+    if verdict is None and err3:
+        run.warnings.append("裁判没给出总体判断，上面的结论是按打回点等级推出来的")
+
+    result = SimulationResult(rejection_points=points, overall=overall,
+                              next_move=next_move, cross_note=cross_note)
+
     run.result = result
+    emit("judge", {"judge": result.model_dump()})
 
     # ── 确定性检查 ──
     run.warnings += _check_too_agreeable(a.name, a_react)

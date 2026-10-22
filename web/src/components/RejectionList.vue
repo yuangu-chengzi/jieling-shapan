@@ -32,6 +32,10 @@ const verdictClass = computed(() => {
       <b>下一步：</b>{{ judge.next_move }}
     </div>
 
+    <div v-if="judge.cross_note" class="next-move" style="margin-top: 8px">
+      <b>条款之间的关联：</b>{{ judge.cross_note }}
+    </div>
+
     <div v-if="points.length" style="margin-top: 16px">
       <div style="font-size: 12px; color: var(--text-3); margin-bottom: 8px">
         打回点 · {{ points.length }} 条

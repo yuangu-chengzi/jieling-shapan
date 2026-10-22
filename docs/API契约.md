@@ -151,6 +151,7 @@
     "judge": {
       "overall": "谈不成",
       "next_move": "优先修改第3条…",
+      "cross_note": "第4条的放弃赔偿以第3条的道歉为前提，第3条不成立第4条也作废",
       "rejection_points": [
         {
           "clause_id": "3",
@@ -255,3 +256,4 @@
 | 日期 | 变更 |
 |---|---|
 | 2026-10-22 | 首版：cases / simulate / jobs / analyze / health |
+| 2026-10-22 | judge 增加 cross_note；rejection_points 改由代码计算（形状不变） |
