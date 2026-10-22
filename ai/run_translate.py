@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-跑完整流水线：主分析 → 红队 → 确定性校验 → 两个视图。
+跑完整流水线：句子级抽取 → 红队 → 校验 → 两个视图 → 争点级汇总。
 
 用法：
     D:/python/python.exe -I ai/run_translate.py
@@ -16,8 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from app.assess import assess
 from app.llm import MaaSClient
-from app.render import render_brief_md
+from app.render import render_brief_md, render_case_md
 from app.schema import CaseContext
 from app.translate import analyse
 
@@ -35,8 +36,8 @@ CTX = CaseContext(
     summary=CASE,
     payer="赵某",
     receiver="王某",
+    parties=["王某", "赵某"],
     forbid_terms=["遮阳", "遮光帘", "遮阳帘", "挡光"],
-    must_terms=[],
     allowed_appellations={
         "王某": ["王某", "王大哥", "王先生", "王哥", "老王", "王叔"],
         "赵某": ["赵某", "赵兄弟", "赵先生", "老赵", "赵老弟"],
@@ -70,15 +71,20 @@ def main() -> int:
         r = analyse(client, CTX, who, said)
         elapsed = time.time() - t0
         high = [f for f in r.findings if f.severity == "high"]
+        neg = r.analysis.negotiability if r.analysis else "—"
         print(f"[{i}/6] {who}  {elapsed:5.1f}s  "
-              f"分析={'OK' if r.analysis else 'FAIL'}  红队={'有' if r.redteam and r.redteam.found else '无'}  "
+              f"分析={'OK' if r.analysis else 'FAIL'}  "
+              f"性质={neg}  红队={'有' if r.redteam and r.redteam.found else '无'}  "
               f"高危={len(high)}")
         for e in r.errors:
             print(f"      ! {e}")
-        results.append({"who": who, "said": said, "elapsed": round(elapsed, 1),
-                        "result": r})
+        results.append({"who": who, "said": said, "elapsed": round(elapsed, 1), "result": r})
 
-    # ── 写 JSON ──
+    # ── 争点级汇总（纯代码）──
+    utters = [(row["who"], row["result"].analysis)
+              for row in results if row["result"].analysis]
+    case = assess(utters, CTX) if utters else None
+
     out_dir = ROOT / "experiments" / "runs"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -94,16 +100,21 @@ def main() -> int:
             "errors": r.errors,
         })
     jf = out_dir / f"pipeline_{stamp}.json"
-    jf.write_text(json.dumps({"case": CASE, "results": payload}, ensure_ascii=False, indent=2),
-                  encoding="utf-8")
+    jf.write_text(json.dumps({
+        "case": CASE,
+        "results": payload,
+        "case_assessment": case.model_dump() if case else None,
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # ── 写可读版 ──
     md = io.open(out_dir / "pipeline_readable.md", "w", encoding="utf-8", newline="\n")
-    md.write("# 流水线输出（主分析 + 红队 + 校验 + 投影）\n\n## 案情\n\n" + CASE + "\n\n")
+    md.write("# 流水线输出（句子级 + 争点级）\n\n## 案情\n\n" + CASE + "\n\n")
+    if case:
+        md.write("---\n\n## 争点级汇总（代码算，非模型生成）\n\n")
+        md.write(render_case_md(case) + "\n\n")
     for i, row in enumerate(results, 1):
         r = row["result"]
         md.write(f"\n---\n\n## 第 {i} 句 · {row['who']}\n\n> {row['said']}\n\n")
-        md.write("### 速览视图（从下面的分析投影出来，未改写）\n\n")
+        md.write("### 速览（从下面的分析投影，未改写）\n\n")
         md.write(render_brief_md(r.brief) + "\n\n" if r.brief else "（无）\n\n")
         md.write("### 校验发现\n\n")
         if not r.findings:
@@ -128,7 +139,12 @@ def main() -> int:
                      for f in row["result"].findings if f.severity == "high")
     print(f"\n调用 {client.calls} 次，429 重试 {client.retries} 次")
     print(f"高危发现合计 {total_high} 条")
-    print(f"JSON:   {jf}")
+    if case:
+        print("\n争点级汇总：")
+        for i in case.issues:
+            print(f"  {i.label:<10} {i.status:<8} {i.reason}")
+        print(f"  总体：{case.headline}")
+    print(f"\nJSON:   {jf}")
     print(f"可读版: {out_dir / 'pipeline_readable.md'}")
     return 0
 

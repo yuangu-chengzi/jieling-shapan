@@ -1,19 +1,18 @@
 # -*- coding: utf-8 -*-
 """
-稳定性测试：同一句话重复跑，看关键判断稳不稳。
+稳定性测试（v2，按争点级）。
 
-为什么要先测这个（而不是先找调解员打分）：
-    连续三次跑同样输入，红队 found 的结果是 3/6、3/6、0/6，而且哪几句能找到也在变。
-    如果这一版的输出自己都不稳定，打出来的分也不稳，评了也白评。
+上一版测的是句子级的 solvability —— 那个字段已经删了（D13）。
+现在要测的是：
 
-测什么：
-    1. 红队 found 稳不稳（能不能稳定地判"有没有相反的可能"）
-    2. solvability 稳不稳（有没有解）
-    3. 主假设（置信度最高的那条）文字会不会每次都变
-    4. 高危校验发现的数量
+  1. 句子级：这句话的性质（negotiability）、每个争点的立场（stance）
+  2. **案件级：逐争点状态** —— 这才是给调解员看的
 
-跑法：
-    D:/python/python.exe -I ai/stability_test.py
+判据：不仅要稳，还要**有区分度**。
+上一轮"6/6 稳定但全是同一个值"就是失败的例子。
+
+用法：
+    D:/python/python.exe -I ai/stability_test.py [轮数] [主温度] [红队温度]
 """
 
 from __future__ import annotations
@@ -27,16 +26,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from app.assess import assess
 from app.llm import MaaSClient
-from app.render import project_brief
 from app.schema import CaseContext
 from app.translate import analyse
 
 ROOT = Path(__file__).resolve().parents[1]
-
-# 用法：stability_test.py [轮数] [主分析温度] [红队温度]
-# 例如：stability_test.py 3 0.0 0.0
-RUNS = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+RUNS = int(sys.argv[1]) if len(sys.argv) > 1 else 3
 TEMP_MAIN = float(sys.argv[2]) if len(sys.argv) > 2 else 0.3
 TEMP_RED = float(sys.argv[3]) if len(sys.argv) > 3 else 0.6
 
@@ -52,6 +48,7 @@ CTX = CaseContext(
     summary=CASE,
     payer="赵某",
     receiver="王某",
+    parties=["王某", "赵某"],
     forbid_terms=["遮阳", "遮光帘", "遮阳帘", "挡光"],
     allowed_appellations={
         "王某": ["王某", "王大哥", "王先生", "王哥", "老王", "王叔"],
@@ -79,88 +76,82 @@ STATEMENTS = [
 
 def main() -> int:
     client = MaaSClient.from_env(ROOT / ".env")
-    rows = []
+    runs: list[dict] = []
     t_start = time.time()
 
-    for idx, (who, said) in enumerate(STATEMENTS, 1):
-        runs = []
-        for k in range(RUNS):
-            r = analyse(client, CTX, who, said,
-                        temp_main=TEMP_MAIN, temp_red=TEMP_RED)
+    for k in range(RUNS):
+        utters = []
+        per_sentence = []
+        for i, (who, said) in enumerate(STATEMENTS, 1):
+            r = analyse(client, CTX, who, said, temp_main=TEMP_MAIN, temp_red=TEMP_RED)
             if r.analysis is None:
-                runs.append({"ok": False, "errors": r.errors})
-                print(f"  [{idx}/{len(STATEMENTS)}] 第{k+1}次 失败")
+                per_sentence.append({"ok": False, "errors": r.errors})
                 continue
-            brief = project_brief(r.analysis, r.findings)
-            runs.append({
+            utters.append((who, r.analysis))
+            per_sentence.append({
                 "ok": True,
+                "who": who,
+                "negotiability": r.analysis.negotiability,
+                "stakes": {x.issue_code: x.stance for x in r.analysis.issues},
                 "found": bool(r.redteam and r.redteam.found),
-                "solvability": r.analysis.solvability,
-                "n_hypotheses": len(r.analysis.hypotheses),
-                "high": sum(1 for f in r.findings if f.severity == "high"),
-                "main": brief.main,
-                "contrary": brief.contrary,
-                "say_present": brief.say is not None,
             })
-            print(f"  [{idx}/{len(STATEMENTS)}] 第{k+1}次  "
-                  f"found={runs[-1]['found']}  {r.analysis.solvability}  "
-                  f"{round(time.time() - t_start)}s")
-        rows.append({"who": who, "said": said, "runs": runs})
-
-    # ── 汇总 ──
-    print("\n" + "=" * 78)
-    print(f"{'#':<3}{'found':<16}{'solvability':<34}{'主假设不同写法'}")
-    print("-" * 78)
-    summary = []
-    for idx, row in enumerate(rows, 1):
-        ok = [x for x in row["runs"] if x["ok"]]
-        if not ok:
-            print(f"{idx:<3}{'全部失败':<16}")
-            summary.append({"no": idx, "failed": True})
-            continue
-        found_vals = [x["found"] for x in ok]
-        solv_vals = [x["solvability"] for x in ok]
-        mains = {x["main"] for x in ok}
-        f_cnt = collections.Counter(found_vals)
-        s_cnt = collections.Counter(solv_vals)
-        f_str = "/".join(f"{'是' if k else '否'}{v}" for k, v in sorted(f_cnt.items()))
-        s_str = " | ".join(f"{k}×{v}" for k, v in s_cnt.most_common())
-        print(f"{idx:<3}{f_str:<16}{s_str:<34}{len(mains)}")
-        summary.append({
-            "no": idx, "who": row["who"],
-            "found_dist": {str(k): v for k, v in f_cnt.items()},
-            "solv_dist": dict(s_cnt),
-            "distinct_mains": len(mains),
-            "found_stable": len(f_cnt) == 1,
-            "solv_stable": len(s_cnt) == 1,
+        ca = assess(utters, CTX) if utters else None
+        runs.append({
+            "per_sentence": per_sentence,
+            "issue_status": {i.issue_code: i.status for i in ca.issues} if ca else {},
         })
+        print(f"  [第{k+1}/{RUNS}轮] 完成，用时 {round(time.time() - t_start)}s")
 
-    stable_f = sum(1 for s in summary if s.get("found_stable"))
-    stable_s = sum(1 for s in summary if s.get("solv_stable"))
-    print("-" * 78)
-    print(f"found 稳定：{stable_f}/6    solvability 稳定：{stable_s}/6")
+    # ── 汇总：逐争点，跨轮比较 ──
+    all_codes = sorted({c for r in runs for c in r["issue_status"]})
+    print("\n" + "=" * 76)
+    print(f"{'争点':<12}{'各轮状态':<44}{'稳定':<6}{'区分度'}")
+    print("-" * 76)
+
+    summary = []
+    statuses_seen = set()
+    for code in all_codes:
+        vals = [r["issue_status"].get(code) for r in runs]
+        cnt = collections.Counter(v for v in vals if v)
+        statuses_seen.update(cnt)
+        stable = len(cnt) == 1
+        label = {"daylight": "采光", "structure": "结构", "money": "金额",
+                 "apology": "道歉", "process": "程序",
+                 "relocation": "安置", "other": "其他"}.get(code, code)
+        dist = " | ".join(f"{k}×{v}" for k, v in cnt.most_common())
+        print(f"{label:<12}{dist:<44}{'✅' if stable else '❌':<6}{len(cnt)}")
+        summary.append({"issue": code, "dist": dict(cnt), "stable": stable})
+
+    # ── 句子级 ──
+    print("-" * 76)
+    print("句子级（性质 / 各争点立场）：")
+    for i in range(len(STATEMENTS)):
+        negs = []
+        stakes = collections.defaultdict(set)
+        for r in runs:
+            ps = r["per_sentence"][i]
+            if not ps.get("ok"):
+                continue
+            negs.append(ps["negotiability"])
+            for c, s in ps["stakes"].items():
+                stakes[c].add(s)
+        neg_stable = len(set(negs)) == 1
+        conflicted = [c for c, s in stakes.items() if len(s) > 1]
+        print(f"  第{i+1}句 性质={'/'.join(sorted(set(negs)))} "
+              f"{'✅' if neg_stable else '❌'}   立场翻过的争点：{conflicted or '无'}")
+
+    stable_n = sum(1 for s in summary if s["stable"])
+    print("-" * 76)
+    print(f"争点状态稳定：{stable_n}/{len(summary)}   "
+          f"跨轮出现过的状态种类：{len(statuses_seen)} 种 {sorted(statuses_seen)}")
     print(f"总耗时 {round(time.time() - t_start)}s，调用 {client.calls} 次，429 {client.retries} 次")
 
-    out = ROOT / "experiments" / "runs" / f"stability_{time.strftime('%Y%m%d-%H%M%S')}.json"
-    out.write_text(json.dumps({"runs": RUNS, "results": rows, "summary": summary},
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    out = ROOT / "experiments" / "runs" / f"stability2_t{TEMP_MAIN}_{TEMP_RED}_{stamp}.json"
+    out.write_text(json.dumps({"runs": RUNS, "temp": [TEMP_MAIN, TEMP_RED],
+                               "raw": runs, "summary": summary},
                               ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n结果: {out}")
-
-    md = io.open(ROOT / "experiments" / "runs" / ("stability_readable_t%s_%s.md" % (TEMP_MAIN, TEMP_RED)), "w",
-                 encoding="utf-8", newline="\n")
-    md.write(f"# 稳定性测试（每句 {RUNS} 次）\n\n")
-    for idx, row in enumerate(rows, 1):
-        md.write(f"\n## 第 {idx} 句 · {row['who']}\n\n> {row['said']}\n\n")
-        for k, x in enumerate(row["runs"], 1):
-            if not x["ok"]:
-                md.write(f"- 第{k}次：失败 {x.get('errors')}\n")
-                continue
-            md.write(f"- 第{k}次：found={x['found']} / {x['solvability']} / "
-                     f"高危{x['high']} / 给话={x['say_present']}\n")
-            md.write(f"  - 主假设：{x['main']}\n")
-        md.write("\n")
-    md.close()
-    print("可读版: " + str(ROOT / "experiments" / "runs" / ("stability_readable_t%s_%s.md" % (TEMP_MAIN, TEMP_RED))))
     return 0
 
 

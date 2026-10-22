@@ -19,8 +19,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.render import project_brief
+from app.assess import assess
 from app.schema import (Analysis, CaseContext, Contrary, Hypothesis,
-                        SurfaceDemand, Wording)
+                        IssueRef, SurfaceDemand, Wording)
 from app.validate import (check_appellation, check_evidence_verbatim,
                           check_forbidden_terms, check_number_regression,
                           check_role_direction, check_suitability_conflict,
@@ -55,14 +56,14 @@ def make_analysis(**over) -> Analysis:
             axis="情绪轴",
             evidence="王某起诉要求拆除第三层",       # 逐字来自案情
         ),
+        issues=[IssueRef(issue_code="structure", stance="要", quote="王某起诉要求拆除第三层")],
         hypotheses=[
             Hypothesis(hypothesis="母亲长期缺光影响健康，这是他最急的",
                        evidence="日照从每天5小时降到不足1小时", confidence="高"),
         ],
         contrary=None,
+        negotiability="开价",
         conditional_position="目前坚持拆除；若对方给出实质采光改善，可能松动",
-        solvability="需引入新变量",
-        solvability_reason="采光与居住刚需正面冲突",
         suggested_wording=None,
     )
     base.update(over)
@@ -254,21 +255,18 @@ def test_role_direction_receiver_ok():
 
 # ── ⑧ 速览必须是投影，不能改写判断 ──
 
-def test_brief_inherits_verdict_verbatim():
-    a = make_analysis(solvability="原则性对立")
-    view = project_brief(a, [])
-    assert view.verdict == "原则性对立"      # 一字不改
+def test_brief_has_no_verdict():
+    """句子级不许有"有没有解"这个字段 —— 那是争点级的事（D13）。"""
+    view = project_brief(make_analysis(), [])
+    assert not hasattr(view, "verdict")
+    assert view.negotiate_hint               # 但要有"这句话的性质"
 
 
-def test_brief_hides_say_when_no_solution():
-    """判了原则性对立，就不该再给一句『咱们想想办法』。"""
-    a = make_analysis(
-        solvability="原则性对立",
-        suggested_wording=Wording(text="咱们一起想想办法", suitability="适合直接说", why="缓和"),
-    )
-    view = project_brief(a, [])
-    assert view.verdict == "原则性对立"
-    assert view.say is None
+def test_brief_negotiability_hint_differs():
+    """红线不该和开价给同一句提示。"""
+    hint_red = project_brief(make_analysis(negotiability="红线"), []).negotiate_hint
+    hint_offer = project_brief(make_analysis(negotiability="开价"), []).negotiate_hint
+    assert hint_red and hint_offer and hint_red != hint_offer
 
 
 def test_brief_hides_say_when_high_findings():
@@ -295,6 +293,122 @@ def test_validate_end_to_end():
     assert "number_regression" in codes
     assert "appellation" in codes
     assert "suitability_conflict" in codes
+
+
+# ══════════════════════════════════════════════════════════════════
+# 争点级评估（assess.py）
+# 四态必须都能到得了 —— 否则又是一个"稳定但没用"的标签
+# ══════════════════════════════════════════════════════════════════
+
+ASSESS_CTX = CaseContext(
+    case_id="case_caiguang",
+    summary=CASE,
+    payer="赵某",
+    receiver="王某",
+    parties=["王某", "赵某"],
+    forbid_terms=["遮阳"],
+)
+
+
+def utt(party, code, quote, negotiability="情绪表达", cond="", stance="要"):
+    return (party, make_analysis(
+        issues=[IssueRef(issue_code=code, stance=stance, quote=quote)],
+        negotiability=negotiability,
+        conditional_position=cond,
+    ))
+
+
+def test_issue_info_insufficient_when_one_party_silent():
+    """只有一方表过态 → 信息不足，不许猜。"""
+    utters = [utt("王某", "apology", "连招呼都没打一声", "情绪表达")]
+    a = assess(utters, ASSESS_CTX)
+    st = next(i for i in a.issues if i.issue_code == "apology")
+    assert st.status == "信息不足"
+    assert "赵某" in st.reason
+
+
+def test_issue_irreconcilable_when_both_redline():
+    """立场相反 + 双方都划红线 → 原则性对立。"""
+    utters = [
+        utt("王某", "structure", "要么拆第三层恢复采光", "红线", stance="要"),
+        utt("赵某", "structure", "要是第三层拆了，我爸妈老婆孩子去哪儿住", "红线", stance="不要"),
+    ]
+    a = assess(utters, ASSESS_CTX)
+    st = next(i for i in a.issues if i.issue_code == "structure")
+    assert st.status == "原则性对立"
+
+
+def test_issue_opposed_but_not_both_redline_needs_variable():
+    """立场相反但只有一边是红线 → 需引入新变量，不是原则性对立。"""
+    utters = [
+        utt("王某", "structure", "要么拆第三层", "条件", stance="要"),
+        utt("赵某", "structure", "拆了没地方住", "红线", stance="不要"),
+    ]
+    a = assess(utters, ASSESS_CTX)
+    st = next(i for i in a.issues if i.issue_code == "structure")
+    assert st.status == "需引入新变量"
+    assert st.missing_variable
+
+
+def test_issue_money_overlap_is_solvable():
+    """付方出的 >= 收方要的 → 有解。"""
+    utters = [
+        utt("王某", "money", "最少给我三万", "开价", "最少三万"),
+        utt("赵某", "money", "我可以给四万", "开价", "最多四万"),
+    ]
+    a = assess(utters, ASSESS_CTX)
+    st = next(i for i in a.issues if i.issue_code == "money")
+    assert st.status == "有解"
+
+
+def test_issue_money_gap_needs_new_variable():
+    """付方给的 < 收方要的 → 需引入新变量，说明里要写出缺口。"""
+    utters = [
+        utt("王某", "money", "最少给我三万", "开价", "最少三万"),
+        utt("赵某", "money", "只能给八千", "开价", "最多八千"),
+    ]
+    a = assess(utters, ASSESS_CTX)
+    st = next(i for i in a.issues if i.issue_code == "money")
+    assert st.status == "需引入新变量"
+    assert st.missing_variable and "缺口" in st.missing_variable
+
+
+def test_all_four_states_reachable():
+    """四态都要能出现 —— 防止再退化成一个常数。"""
+    utters = [
+        utt("王某", "structure", "要么拆第三层", "红线", stance="要"),
+        utt("赵某", "structure", "拆了没地方住", "红线", stance="不要"),
+        utt("王某", "money", "最少三万", "开价", "最少三万"),
+        utt("赵某", "money", "只能八千", "开价", "最多八千"),
+        utt("王某", "daylight", "我要的是阳光", "已让步"),
+        utt("赵某", "daylight", "我出钱换采光瓦", "已让步"),
+        utt("王某", "apology", "连招呼都没打", "情绪表达"),
+    ]
+    a = assess(utters, ASSESS_CTX)
+    got = {i.status for i in a.issues}
+    assert got == {"有解", "需引入新变量", "原则性对立", "信息不足"}, got
+
+
+def test_opposed_view_not_downgraded_to_unknown():
+    """回归：两边立场明显相反，绝不能判成『信息不足』。"""
+    utters = [
+        utt("王某", "structure", "拆第三层", "条件", stance="要"),
+        utt("赵某", "structure", "我爸妈老婆孩子去哪儿住", "情绪表达", stance="不要"),
+    ]
+    a = assess(utters, ASSESS_CTX)
+    st = next(i for i in a.issues if i.issue_code == "structure")
+    assert st.status != "信息不足"
+
+
+def test_headline_is_aggregation_not_a_new_verdict():
+    """案件级只能是逐争点状态的聚合，不能冒出第四种说法。"""
+    utters = [
+        utt("王某", "structure", "要么拆第三层", "红线", stance="要"),
+        utt("赵某", "structure", "拆了没地方住", "红线", stance="不要"),
+    ]
+    a = assess(utters, ASSESS_CTX)
+    assert "结构" in a.headline or "拆除" in a.headline
+    assert a.headline.startswith("各争点都有解") is False
 
 
 # ── 简单 runner（没装 pytest 时也能跑）──────────────────────────────

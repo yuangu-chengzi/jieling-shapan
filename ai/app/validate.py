@@ -450,7 +450,6 @@ def validate(analysis: Analysis, ctx: CaseContext, source: str) -> list[Finding]
     # evidence 里出现"遮光帘"往往是当事人在**拒绝**它，不能当推荐处理。
     prescriptive: list[tuple[str, str]] = [
         ("conditional_position", analysis.conditional_position or ""),
-        ("solvability_reason", analysis.solvability_reason or ""),
     ]
     if analysis.suggested_wording:
         prescriptive.append(("suggested_wording.text", analysis.suggested_wording.text or ""))
@@ -472,7 +471,6 @@ def validate(analysis: Analysis, ctx: CaseContext, source: str) -> list[Finding]
 
     # 角色方向
     findings += check_role_direction(analysis.conditional_position, ctx, "conditional_position")
-    findings += check_role_direction(analysis.solvability_reason, ctx, "solvability_reason")
     if analysis.suggested_wording:
         findings += check_role_direction(
             analysis.suggested_wording.text, ctx, "suggested_wording.text")
