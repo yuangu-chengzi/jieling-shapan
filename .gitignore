@@ -5,6 +5,7 @@
 
 # 构建产物
 target/
+web/dist/
 __pycache__/
 *.pyc
 .venv/

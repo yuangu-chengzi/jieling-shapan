@@ -1,0 +1,280 @@
+:root {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --border: #e3e6eb;
+  --text: #1c1f23;
+  --text-2: #5a6069;
+  --text-3: #8b929c;
+  --accent: #2c5c86;
+  --accent-soft: #eaf1f8;
+  --ok: #2f7d4f;
+  --ok-soft: #e8f4ec;
+  --warn: #9a6b00;
+  --warn-soft: #fdf3e0;
+  --bad: #b3352f;
+  --bad-soft: #fbeceb;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(20, 25, 35, 0.04), 0 4px 16px rgba(20, 25, 35, 0.06);
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ── 顶栏 ── */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  height: 56px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+.brand {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+.brand .dot {
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.brand small {
+  font-weight: 400;
+  color: var(--text-3);
+  font-size: 12px;
+  margin-left: 8px;
+  letter-spacing: 0;
+}
+.spacer { flex: 1; }
+.model-tag {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ── 三栏 ── */
+.board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px minmax(420px, 1fr) 380px;
+  gap: 14px;
+  padding: 14px;
+  overflow: hidden;
+  min-height: 0;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.panel-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+}
+.panel-hd .sub {
+  font-weight: 400;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.panel-bd { padding: 14px; }
+
+.summary {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+/* ── 当事人卡 ── */
+.party {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px dashed var(--border);
+}
+.party:first-of-type { border-top: none; padding-top: 0; }
+.party-role {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.party-body { flex: 1; min-width: 0; }
+.party-name { font-weight: 600; margin-bottom: 2px; }
+.party-pos { color: var(--text-3); font-size: 12px; line-height: 1.6; }
+
+/* ── 条款卡 ── */
+.clause {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.clause + .clause { margin-top: 12px; }
+.clause-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #fafbfc;
+  border-bottom: 1px solid var(--border);
+}
+.clause-no {
+  flex: 0 0 auto;
+  width: 24px; height: 24px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  display: flex; align-items: center; justify-content: center;
+}
+.clause-text { flex: 1; min-width: 0; }
+.clause-bd { display: grid; grid-template-columns: 1fr 1fr; }
+.clause-bd > div { padding: 12px 14px; }
+.clause-bd > div + div { border-left: 1px solid var(--border); }
+
+/* ── 反应 ── */
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 20px;
+}
+.v-ok { background: var(--ok-soft); color: var(--ok); }
+.v-warn { background: var(--warn-soft); color: var(--warn); }
+.v-bad { background: var(--bad-soft); color: var(--bad); }
+
+.reason { color: var(--text-2); font-size: 13px; margin-top: 6px; }
+.cond {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.cond b { color: var(--text); font-weight: 600; }
+
+/* ── 打回点 ── */
+.reject {
+  display: flex;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px dashed var(--border);
+}
+.reject:first-of-type { border-top: none; padding-top: 0; }
+.sev {
+  flex: 0 0 auto;
+  width: 4px;
+  border-radius: 2px;
+}
+.sev-deal { background: var(--bad); }
+.sev-neg { background: var(--warn); }
+.sev-minor { background: var(--text-3); }
+.reject-body { flex: 1; min-width: 0; }
+.reject-point { font-weight: 600; font-size: 13px; }
+.reject-fix { margin-top: 6px; font-size: 12px; color: var(--text-2); }
+.reject-fix b { color: var(--text); }
+
+/* ── 结论 ── */
+.verdict-box {
+  padding: 14px;
+  border-radius: var(--radius);
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.vb-ok { background: var(--ok-soft); color: var(--ok); }
+.vb-warn { background: var(--warn-soft); color: var(--warn); }
+.vb-bad { background: var(--bad-soft); color: var(--bad); }
+
+.next-move {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.7;
+}
+.next-move b { color: var(--text); }
+
+/* ── 空状态 / 加载 ── */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 20px;
+  color: var(--text-3);
+  font-size: 13px;
+  text-align: center;
+}
+.hint {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* 可编辑条款 */
+.el-textarea__inner { font-family: inherit; }
+
+/* 窄屏退化为单列 */
+@media (max-width: 1180px) {
+  .board {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .col { overflow: visible; }
+}
