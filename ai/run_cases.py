@@ -62,6 +62,14 @@ def run_once(client: MaaSClient, case: dict) -> dict:
         "headline": ca.headline,
         "couplings": [f"{c.dependent}<-{c.blocker}" for c in ca.couplings],
         "headline_kind": ca.headline_kind,
+        # 完整记录，供生成评分表用
+        "issues_full": [
+            {"issue_code": i.issue_code, "label": i.label, "status": i.status,
+             "reason": i.reason, "missing_variable": i.missing_variable,
+             "coupled_with": i.coupled_with, "coupling_note": i.coupling_note,
+             "confirm_question": i.confirm_question}
+            for i in ca.issues
+        ],
     }
 
 

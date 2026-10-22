@@ -222,6 +222,9 @@ class IssueStatus(BaseModel):
     coupling_ids: list[str] = Field(default_factory=list)
     coupling_note: Optional[str] = None
     confirm_question: Optional[str] = None
+    # 调解员明确说：时机他平时想不到。所以问题之外还要给时机和影响。
+    when_to_ask: Optional[str] = None
+    impact: Optional[str] = None
 
 
 class CaseAssessment(BaseModel):

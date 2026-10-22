@@ -586,6 +586,9 @@ def test_coupling_detected_same_sentence():
     # 标题不能裸写"有解"
     assert a.headline_kind == "存在未确认绑定"
     assert "有解" in a.headline and "不成立" in a.headline
+    # 调解员明确说：时机他平时想不到，所以除了问题还要给时机和影响
+    assert money.when_to_ask and "复述" in money.when_to_ask
+    assert money.impact and "前置门槛" in money.impact
 
 
 def test_coupling_respects_explicit_unbind():

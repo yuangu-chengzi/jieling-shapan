@@ -55,6 +55,13 @@ DEMAND_WORDS = ("必须", "要求", "一定要")
 
 
 def _is_hard(ref) -> bool:
+    """只有**红线**才算硬信号。
+
+    ⚠️ 「条件」不能算硬。真踩过：张某「我可以给一万，但希望能签个协议」
+       被当成"对程序划红线"，于是误报出 money←process。
+       条件是可以交换的，通常能满足，不构成威胁；
+       只有他自己说了"绝不可能/必须做到"才是红线。
+    """
     q = ref.quote or ""
     h = any(w in q for w in HARD_WORDS)
     s = bool(SOFT_RE.search(q))
@@ -62,7 +69,7 @@ def _is_hard(ref) -> bool:
         return True
     if s and not h:
         return False
-    return ref.negotiability in ("红线", "条件")
+    return ref.negotiability == "红线"
 
 
 def _is_soft(ref) -> bool:
@@ -168,6 +175,11 @@ def apply_couplings(issues: list[IssueStatus], couplings: list[Coupling],
         dep.coupling_ids = sorted(set(dep.coupling_ids) | {c.signal_id})
         dep.coupling_kind = c.kind
 
+        # 调解员：提示太多会关掉。只有前提**本身很难谈成**时才给用户看的提示。
+        blk_status = by[c.blocker].status if c.blocker in by else None
+        if blk_status not in RISKY_BLOCKER_STATES and c.resolution != "dependent":
+            continue
+
         if c.resolution == "dependent" and by.get(c.blocker) \
                 and by[c.blocker].status == "原则性对立":
             dep.coupling_note = (f"已由调解员确认以「{blk_label}」为前提；"
@@ -183,15 +195,31 @@ def apply_couplings(issues: list[IssueStatus], couplings: list[Coupling],
             f"「{dep.label}」和「{blk_label}」是不是绑在一起的？"
             f"如果「{blk_label}」谈不成，「{dep.label}」还按现在说的算吗？")
 
+        # ⚠️ 调解员明确说：时机他自己平时想不到。所以除了问题，还要给时机。
+        dep.when_to_ask = (
+            "先分别把两边各自的诉求复述一遍、等他确认你理解对了，再问这句 —— "
+            "不要在对方还在发火、还在陈述事实的时候插进来，会打断情绪承接")
+
+        # 以及这句提示**改变了什么** —— 这才是它的价值所在
+        dep.impact = (
+            f"这改变了顺序：不要先把「{dep.label}」当成一个独立可达成的成果去攻；"
+            f"「{blk_label}」是前置门槛，前置不成，这个方案等于空谈")
+
     return kept
 
 
-def has_risky(couplings: list[Coupling], issues: list[IssueStatus]) -> list[Coupling]:
-    """"有解"的争点被一个**本身谈不成**的前提绑住了 —— 标题才需要警觉。
+# 只有这两种前提状态值得预警。
+# 调解员原话：「提示的价值，只用于【前置争点本身是原则对立、很难谈成】的捆绑场景，
+#            也就是高风险绑定才预警」「提示太多我会关掉」
+RISKY_BLOCKER_STATES = ("原则性对立", "需引入新变量")
 
-    注意：如果前提自己也「有解」，这个绑定不构成威胁。
-    例：张某「我可以给一万，但希望能签个协议」——
-    钱依赖程序，但程序本身好办，不算风险。
+
+def has_risky(couplings: list[Coupling], issues: list[IssueStatus]) -> list[Coupling]:
+    """"有解"的争点被一个**本身很难谈成**的前提绑住了 —— 只有这种才预警。
+
+    不预警的两种情况：
+      · 前提自己「有解」→ 程序性事项，调解员默认能同步处理，提示是噪音
+      · 前提「信息不足」→ 还没谈到，调解员自然会问到，不必额外提醒
     """
     by = {i.issue_code: i for i in issues}
     out = []
@@ -199,7 +227,7 @@ def has_risky(couplings: list[Coupling], issues: list[IssueStatus]) -> list[Coup
         dep, blk = by.get(c.dependent), by.get(c.blocker)
         if not dep or dep.status != "有解":
             continue
-        if blk and blk.status == "有解":
-            continue          # 前提自己就有解，不威胁
+        if not blk or blk.status not in RISKY_BLOCKER_STATES:
+            continue
         out.append(c)
     return out

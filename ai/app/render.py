@@ -108,6 +108,10 @@ def render_case_md(assessment: CaseAssessment) -> str:
         # 只显示状态不显示这句，等于这次修复没做
         if i.confirm_question:
             lines.append(f"  - **先问一句**：{i.confirm_question}")
+            if i.when_to_ask:
+                lines.append(f"  - **什么时候问**：{i.when_to_ask}")
+            if i.impact:
+                lines.append(f"  - **这意味着**：{i.impact}")
         for party, cell in i.cells.items():
             if cell.spoken:
                 neg = "、".join(sorted(set(cell.negotiabilities)))

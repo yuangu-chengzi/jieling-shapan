@@ -43,10 +43,7 @@
       "expected": {
         "money": "有解"
       },
-      "expected_coupling": [
-        "money<-process"
-      ],
-      "expected_headline_kind": "各争点都有解"
+      "expected_coupling": []
     },
     {
       "case_id": "B_money_gap",
