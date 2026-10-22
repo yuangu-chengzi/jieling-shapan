@@ -689,6 +689,8 @@ def test_simulation_too_agreeable_is_flagged():
     """全员接受 = 可疑。D7 实测模型太容易让步。"""
     w = _check_too_agreeable("甲", _react("接受", "接受"))
     assert w and "每一条" in w[0]
+    # 不许一口咬定可疑 —— 方案本来就可能偏向一方
+    assert "请核对" in w[0] and "可疑。" not in w[0]
 
 
 def test_simulation_too_agreeable_ok_with_one_rejection():

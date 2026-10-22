@@ -236,8 +236,10 @@ def _check_too_agreeable(name: str, reaction: PartyReaction | None) -> list[str]
     if not reaction or not reaction.reactions:
         return []
     if all(r.verdict == "接受" for r in reaction.reactions):
-        return [f"⚠️ {name} 对**每一条**都接受 —— 可疑。"
-                "可能是底线给得太松，或它没真读方案。别把这个结果当成方案合理。"]
+        return [f"{name} 对**每一条**都接受。两种可能："
+                "① 方案本来就偏向他 —— 那没问题；"
+                "② 底线给得太松，或者它没真读方案 —— 那这个结果不能当真。"
+                "请核对是哪种。"]
     return []
 
 
@@ -355,13 +357,16 @@ def simulate(client: MaaSClient, case: SimulationCase,
     run.warnings += _check_line_coverage(case, a_react, a.name)
     run.warnings += _check_line_coverage(case, b_react, b.name)
 
-    # 裁判漏掉的打回点：有人拒绝/有条件接受，但裁判没列出来
+    # 裁判漏掉的打回点 —— 只有「拒绝」漏列才算错。
+    # 「有条件接受」不报：双方对同一条提了同样的条件，那是共识不是打回点
+    # （真事：P1 第2条双方都要"先付钱再签放弃"，裁判不列是对的）。
     listed = {p.clause_id for p in result.rejection_points}
     for who, react in ((a.name, a_react), (b.name, b_react)):
         for r in react.reactions:
-            if r.verdict != "接受" and r.clause_id not in listed:
+            if r.verdict == "拒绝" and r.clause_id not in listed:
                 run.warnings.append(
-                    f"{who} 对第 {r.clause_id} 条是「{r.verdict}」，但裁判没把它列进打回点")
+                    f"⚠️ {who} **明确拒绝**了第 {r.clause_id} 条，"
+                    "但裁判没把它列进打回点 —— 裁判漏了")
 
     return run
 
