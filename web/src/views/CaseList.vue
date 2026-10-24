@@ -2,19 +2,13 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
+import CaseForm from '../components/CaseForm.vue'
 
 const emit = defineEmits(['open'])
 const cases = ref([])
 const loading = ref(true)
 const dialog = ref(false)
 const saving = ref(false)
-
-// 生活状况会并进人设喂给模型 —— 夜班、老人同住、孩子备考，
-// 这些直接决定当事人能让到哪一步。也可以自己填。
-const LIFE_OPTIONS = [
-  '上班族', '倒班/夜班', '退休', '全职在家', '独居', '与老人同住',
-  '有学龄孩子', '经济困难', '长期患病', '做小生意', '租客', '房东',
-]
 
 const blank = () => ({
   title: '',
@@ -120,54 +114,8 @@ onMounted(load)
       </div>
     </div>
 
-    <el-dialog v-model="dialog" title="新建案子" width="640px" :close-on-click-modal="false">
-      <el-form label-width="76px" label-position="right">
-        <el-form-item label="案子名">
-          <el-input v-model="form.title" placeholder="比如：楼上漏水赔偿" maxlength="40" />
-        </el-form-item>
-        <el-form-item label="案情">
-          <el-input
-            v-model="form.summary"
-            type="textarea"
-            :autosize="{ minRows: 3, maxRows: 8 }"
-            placeholder="谁和谁、因为什么、现在到什么程度了"
-          />
-        </el-form-item>
-
-        <div class="hint" style="margin: 6px 0 10px">
-          当事人。**「底线」是你自己的判断，不会给对方 agent 看到**——
-          但它是预演能不能准的关键，别空着。
-        </div>
-
-        <div v-for="(p, i) in form.parties" :key="i" class="party-form">
-          <div class="party-form-hd">第 {{ i + 1 }} 方</div>
-          <el-form-item label="身份">
-            <el-input v-model="p.role" style="width: 120px" />
-            <el-input v-model="p.name" placeholder="姓名" style="width: 140px; margin-left: 8px" />
-          </el-form-item>
-          <el-form-item label="公开立场">
-            <el-input v-model="p.position" placeholder="他在桌上会说的话" />
-          </el-form-item>
-          <el-form-item label="底线">
-            <el-input v-model="p.bottom_line" placeholder="你判断他最多能让到哪" />
-          </el-form-item>
-          <el-form-item label="生活状况">
-            <el-select
-              v-model="p.life_situation"
-              multiple
-              filterable
-              allow-create
-              default-first-option
-              :reserve-keyword="false"
-              placeholder="可选；也可以自己打。这些会并进人设"
-              style="width: 100%"
-            >
-              <el-option v-for="o in LIFE_OPTIONS" :key="o" :label="o" :value="o" />
-            </el-select>
-          </el-form-item>
-        </div>
-      </el-form>
-
+    <el-dialog v-model="dialog" title="新建案子" width="660px" :close-on-click-modal="false">
+      <CaseForm v-model="form" allow-remove-party />
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submit">建好</el-button>
@@ -231,17 +179,5 @@ onMounted(load)
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px dashed var(--border);
-}
-.party-form {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px 0;
-  margin-bottom: 10px;
-  background: #fafbfc;
-}
-.party-form-hd {
-  font-size: 12px;
-  color: var(--text-3);
-  margin-bottom: 6px;
 }
 </style>

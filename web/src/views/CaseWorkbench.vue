@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import CaseForm from '../components/CaseForm.vue'
 import ClauseCard from '../components/ClauseCard.vue'
 import RejectionList from '../components/RejectionList.vue'
 
@@ -21,6 +22,9 @@ const viewingRun = ref(null)      // 正在看的历史记录
 const error = ref('')
 const editing = ref(false)
 const saving = ref(false)
+const editDialog = ref(false)
+const editForm = ref(null)
+const editSaving = ref(false)
 let timer = null
 
 const running = computed(() => job.value?.status === 'running')
@@ -135,6 +139,37 @@ function stopPolling() {
   if (timer) { clearInterval(timer); timer = null }
 }
 
+function openEdit() {
+  // 深拷贝，改到一半点取消不能污染原数据
+  editForm.value = JSON.parse(JSON.stringify({
+    title: detail.value.title,
+    summary: detail.value.summary,
+    parties: detail.value.parties,
+  }))
+  editDialog.value = true
+}
+
+async function saveEdit() {
+  if (!editForm.value.title.trim()) return ElMessage.warning('案子得有个名字')
+  if (editForm.value.parties.some((p) => !p.name.trim()))
+    return ElMessage.warning('当事人不能留空')
+  editSaving.value = true
+  try {
+    await api.patchCase(props.caseId, {
+      title: editForm.value.title.trim(),
+      summary: editForm.value.summary.trim(),
+      parties: editForm.value.parties.map((p) => ({ ...p, name: p.name.trim() })),
+    })
+    editDialog.value = false
+    ElMessage.success('改好了')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    editSaving.value = false
+  }
+}
+
 async function refreshRuns() {
   try {
     const c = await api.getCase(props.caseId)
@@ -167,7 +202,16 @@ onBeforeUnmount(stopPolling)
         正在看历史记录（{{ viewingRun.created_at?.slice(0, 16).replace('T', ' ') }}）
       </el-tag>
       <div class="spacer" />
+      <el-button size="small" :disabled="running" @click="openEdit">编辑案子</el-button>
     </div>
+
+    <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
+      <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />
+      <template #footer>
+        <el-button @click="editDialog = false">取消</el-button>
+        <el-button type="primary" :loading="editSaving" @click="saveEdit">保存</el-button>
+      </template>
+    </el-dialog>
 
     <div class="board">
       <!-- 左 -->

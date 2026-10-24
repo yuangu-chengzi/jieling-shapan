@@ -71,10 +71,16 @@ const RUN_DETAIL = {
   },
 }
 
+let patchCalls = []
+
 function mockFetch() {
-  return vi.fn(async (url) => {
+  return vi.fn(async (url, opts = {}) => {
     const u = String(url)
     const ok = (body) => ({ ok: true, status: 200, json: async () => body })
+    if (opts.method === 'PATCH') {
+      patchCalls.push({ url: u, body: JSON.parse(opts.body) })
+      return ok({ case_id: 'c_1' })
+    }
     if (u.includes('/api/health')) return ok({ status: 'ok', llm: 'deepseek-v4-flash' })
     if (u.includes('/api/runs/')) return ok(RUN_DETAIL)
     if (/\/api\/cases\/c_1$/.test(u)) return ok(CASE_DETAIL)
@@ -92,6 +98,7 @@ async function mountApp() {
 
 describe('App 冒烟', () => {
   beforeEach(() => {
+    patchCalls = []
     global.fetch = mockFetch()
   })
 
@@ -133,5 +140,31 @@ describe('App 冒烟', () => {
     expect(t).toContain('改成书面说明')
     expect(t).toContain('第 2 条以第 1 条为前提')
     expect(t).toContain('请核对')
+  })
+
+  it('能编辑案子，保存时把改动发给后端', async () => {
+    const w = await mountApp()
+    await w.find('.case-card').trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    const btn = w.findAll('button').find((b) => b.text().includes('编辑案子'))
+    expect(btn).toBeTruthy()
+    await btn.trigger('click')
+    await flushPromises()
+
+    // 弹窗里的标题应预填成案子名
+    const titleInput = w.find('.el-dialog input')
+    expect(titleInput.element.value).toBe('练琴噪音')
+
+    await titleInput.setValue('练琴噪音（改）')
+    const save = w.findAll('button').find((b) => b.text().trim() === '保存')
+    await save.trigger('click')
+    await flushPromises()
+
+    expect(patchCalls.length).toBe(1)
+    expect(patchCalls[0].body.title).toBe('练琴噪音（改）')
+    // 不能把底线这类字段 PATCH 没了
+    expect(patchCalls[0].body.parties[0].bottom_line).toBe('道歉必须有')
   })
 })
