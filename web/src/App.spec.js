@@ -81,6 +81,20 @@ function mockFetch() {
       patchCalls.push({ url: u, body: JSON.parse(opts.body) })
       return ok({ case_id: 'c_1' })
     }
+    if (u.includes('/api/analyze')) {
+      return ok({
+        surface_demand: { literal_demand: '要求当面道歉', axis: '情绪轴',
+                          evidence: '这个必须做到' },
+        issues: [{ issue_code: 'apology', label: '道歉/尊重', stance: '要',
+                   negotiability: '红线', quote: '这个必须做到' }],
+        hypotheses: [],
+        contrary: null,
+        suggested_wording: { text: '我理解您要的是一句正式的道歉。',
+                             suitability: '适合直接说', why: '只共情不评判' },
+        findings: [{ code: 'premature_proposal', severity: 'medium',
+                     field: 'x', message: '他还在情绪上', evidence: '' }],
+      })
+    }
     if (u.includes('/api/health')) return ok({ status: 'ok', llm: 'deepseek-v4-flash' })
     if (u.includes('/api/runs/')) return ok(RUN_DETAIL)
     if (/\/api\/cases\/c_1$/.test(u)) return ok(CASE_DETAIL)
@@ -188,5 +202,31 @@ describe('App 冒烟', () => {
     expect(patchCalls[0].body.title).toBe('练琴噪音（改）')
     // 不能把底线这类字段 PATCH 没了
     expect(patchCalls[0].body.parties[0].bottom_line).toBe('道歉必须有')
+  })
+
+  it('翻译面板能出结果，红队没找到时要明说而不是留白', async () => {
+    const w = await mountApp()
+    await w.find('.case-card').trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    const btn = w.findAll('button').find((b) => b.text().includes('翻译一句话'))
+    expect(btn).toBeTruthy()
+    await btn.trigger('click')
+    await flushPromises()
+
+    // 填原话
+    const ta = w.find('.el-dialog textarea')
+    await ta.setValue('这个必须做到')
+    const go = w.findAll('button').find((b) => b.text().includes('看这句话'))
+    await go.trigger('click')
+    await flushPromises()
+
+    const t = w.text()
+    expect(t).toContain('要求当面道歉')
+    expect(t).toContain('道歉/尊重')
+    expect(t).toContain('红队没找到真正相反的可能')   // 不能留白
+    expect(t).toContain('我理解您要的是一句正式的道歉')
+    expect(t).toContain('他还在情绪上')
   })
 })

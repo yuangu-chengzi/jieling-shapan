@@ -5,6 +5,7 @@ import { api } from '../api'
 import CaseForm from '../components/CaseForm.vue'
 import ClauseCard from '../components/ClauseCard.vue'
 import RejectionList from '../components/RejectionList.vue'
+import TranslateDialog from '../components/TranslateDialog.vue'
 
 const props = defineProps({ caseId: { type: String, required: true } })
 const emit = defineEmits(['back'])
@@ -25,6 +26,7 @@ const saving = ref(false)
 const editDialog = ref(false)
 const editForm = ref(null)
 const editSaving = ref(false)
+const translateOpen = ref(false)
 let timer = null
 
 const running = computed(() => job.value?.status === 'running')
@@ -202,8 +204,15 @@ onBeforeUnmount(stopPolling)
         正在看历史记录（{{ viewingRun.created_at?.slice(0, 16).replace('T', ' ') }}）
       </el-tag>
       <div class="spacer" />
+      <el-button size="small" @click="translateOpen = true">翻译一句话</el-button>
       <el-button size="small" :disabled="running" @click="openEdit">编辑案子</el-button>
     </div>
+
+    <TranslateDialog
+      v-model="translateOpen"
+      :case-id="caseId"
+      :parties="detail?.parties || []"
+    />
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />

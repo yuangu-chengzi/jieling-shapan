@@ -445,10 +445,16 @@ def check_overcommit(text: str, field: str) -> list[Finding]:
     return findings
 
 
-# 语言里的"硬拒绝"和"可交换"标记。用来校对模型判的 negotiability。
-_HARD_REFUSAL = ("绝不", "坚决不", "不可能", "没得谈", "免谈", "休想",
-                 "想都别想", "不会同意", "绝不同意", "不同意", "不能接受",
-                 "必须做到", "一定要", "一分不能少", "没商量", "不接受")
+# ⚠️ 三类词必须分开，混在一起就分不清方向了（真踩过）：
+#    拒绝词 → 对应立场「不要」
+#    要求词 → 对应立场「要」
+#    硬信号（两者之和）→ 只用来判"是不是硬立场"，不分方向
+_REFUSAL_WORDS = ("绝不", "坚决不", "不可能", "没得谈", "免谈", "休想",
+                  "想都别想", "不会同意", "绝不同意", "不同意", "不能接受",
+                  "没商量", "不接受")
+_DEMAND_WORDS = ("必须做到", "一定要", "一分不能少", "必须", "非要")
+# 耦合检测只关心"硬不硬"，不关心往哪个方向硬
+_HARD_REFUSAL = _REFUSAL_WORDS + _DEMAND_WORDS
 _SOFT_EXCHANGE = ("如果", "除非", "只要", "若是", "要是", "的话")
 
 
@@ -532,13 +538,26 @@ def check_stance_consistency(analysis: Analysis) -> list[Finding]:
     """
     findings = []
     for i, ref in enumerate(analysis.issues):
-        hard = next((k for k in _HARD_REFUSAL if k in ref.quote), None)
-        if hard and ref.stance == "要":
+        q = ref.quote or ""
+        refusal = next((k for k in _REFUSAL_WORDS if k in q), None)
+        demand = next((k for k in _DEMAND_WORDS if k in q), None)
+        # 拒绝词 + 立场「要」= 打架
+        if refusal and ref.stance == "要":
             findings.append(Finding(
                 code="stance_conflict", severity="medium",
                 field=f"issues[{i}].stance",
-                message=f"「{ref.issue_code}」引用的原话里有「{hard}」，立场却是「要」",
-                evidence=ref.quote[:80],
+                message=f"原话里有拒绝词「{refusal}」，立场却是「要」",
+                evidence=q[:80],
+            ))
+        # 要求词 + 立场「不要」= 打架
+        # （「必须做到」「一分不能少」是**要求**，不是拒绝 ——
+        #   之前混进拒绝词表，把「必须做到 + 要」误报成矛盾）
+        elif demand and ref.stance == "不要":
+            findings.append(Finding(
+                code="stance_conflict", severity="medium",
+                field=f"issues[{i}].stance",
+                message=f"原话里有要求词「{demand}」，立场却是「不要」",
+                evidence=q[:80],
             ))
     return findings
 

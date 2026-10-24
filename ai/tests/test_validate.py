@@ -233,6 +233,27 @@ def test_stance_conflict_when_quote_says_never():
     assert f and f[0].code == "stance_conflict"
 
 
+def test_stance_demand_word_is_not_a_conflict():
+    """回归：「必须做到」是**要求**，对应立场「要」，不该报矛盾。
+
+    真事：孙某「我要他当面道歉，这个必须做到」被判成要求/红线，
+    结果 stance_conflict 误报 —— 因为「必须做到」之前被塞进了拒绝词表。
+    """
+    a = make_analysis(issues=[IssueRef(issue_code="apology", stance="要",
+                                       negotiability="红线",
+                                       quote="我要他当面道歉，这个必须做到")])
+    assert check_stance_consistency(a) == []
+
+
+def test_stance_demand_word_with_negative_stance_conflicts():
+    """要求词配上「不要」才是矛盾。"""
+    a = make_analysis(issues=[IssueRef(issue_code="apology", stance="不要",
+                                       negotiability="红线",
+                                       quote="这个必须做到")])
+    f = check_stance_consistency(a)
+    assert f and f[0].code == "stance_conflict"
+
+
 def test_stance_ok_when_quote_matches():
     a = make_analysis(issues=[IssueRef(issue_code="structure", stance="不要",
                                        negotiability="红线", quote="这房子绝不拆")])
