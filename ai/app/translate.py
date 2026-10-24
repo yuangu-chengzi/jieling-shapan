@@ -54,8 +54,16 @@ SYS_MAIN = """你是人民调解的辅助分析系统。你的任务不是替调
 
 【二】标出这句话碰到了哪些**争点**（issues），以及**他在这争点上站哪边**。
     一句话可以碰多个争点。
-    可选：daylight(采光/通风) structure(拆除/结构) money(金额/补偿)
-          apology(道歉/尊重) process(程序/协商) relocation(居住安置) other
+    可选（**只能从这六个里选**）：
+      daylight  采光 / 通风 / 日照 / 渗漏 / 滴水 / 通行 / 噪音
+      structure 拆除 / 搭建 / 改建 / 恢复原状 / 排除妨碍
+      money     金额 / 赔偿 / 损失 / 费用
+      apology   道歉 / 认错 / 尊重
+      process   协商程序本身的分歧（"没跟我商量就动工""不肯来谈"）
+                ⚠️ 单纯叙述"物业来看过""我报修过"**不算争点**，那是背景
+      relocation 搬迁 / 安置 / 居住
+
+    一句话确实什么都没碰到，就返回空数组 —— **不要硬凑一个码**。
 
     每个争点要给三样：
     · stance —— 他要什么：`要` / `不要` / `维持现状` / `不明`
@@ -100,7 +108,7 @@ USER_MAIN = """{case}
     "evidence": "原话里哪一句，逐字引用"
   }},
   "issues": [
-    {{"issue_code": "daylight|structure|money|apology|process|relocation|other",
+    {{"issue_code": "daylight|structure|money|apology|process|relocation",
       "stance": "要 / 不要 / 维持现状 / 不明",
       "negotiability": "开价 / 条件 / 红线 / 已让步 / 情绪表达",
       "quote": "原话里对应这个争点的片段，逐字引用"}}
