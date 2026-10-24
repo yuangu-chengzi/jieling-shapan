@@ -6,7 +6,7 @@ import time
 import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-BASE = "http://127.0.0.1:8100"
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8100"
 
 
 def call(path, method="GET", body=None):

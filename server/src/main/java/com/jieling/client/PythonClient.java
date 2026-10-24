@@ -1,0 +1,103 @@
+package com.jieling.client;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.function.Consumer;
+
+/**
+ * 调 Python 服务。
+ *
+ * <p>边界：Python **无状态**，一次调用一个纯函数，不碰业务表。
+ * 这里只发请求、读响应，不做任何业务判断。
+ *
+ * <p>预演用**流式**读 —— Python 每完成一步推一行 NDJSON，
+ * 我们转发给前端，用户就不用干等 30 秒。
+ */
+@Component
+public class PythonClient {
+
+    private static final Logger log = LoggerFactory.getLogger(PythonClient.class);
+
+    private final HttpClient http = HttpClient.newBuilder()
+            // ⚠️ 必须锁 HTTP/1.1。
+            // 默认会让客户端尝试 HTTP/2 升级（h2c），uvicorn 是纯 HTTP/1.1，
+            // 升级握手会把请求体吃掉 —— 服务端收到的是空 body，报 422。
+            // 这个坑排查了半天：日志里请求体明明是完整的 281 字节。
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
+    private final ObjectMapper mapper;
+    private final String baseUrl;
+    private final int timeoutSeconds;
+
+    public PythonClient(ObjectMapper mapper,
+                        @Value("${jieling.python.base-url}") String baseUrl,
+                        @Value("${jieling.python.timeout-seconds:180}") int timeoutSeconds) {
+        this.mapper = mapper;
+        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        this.timeoutSeconds = timeoutSeconds;
+    }
+
+    /** 分析一句话。同步返回，约 10 秒。 */
+    public JsonNode analyze(Object body) throws IOException, InterruptedException {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/internal/analyze"))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .timeout(Duration.ofSeconds(timeoutSeconds))
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        mapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() / 100 != 2) {
+            throw new IOException("Python 分析失败（HTTP " + resp.statusCode() + "）：" + resp.body());
+        }
+        return mapper.readTree(resp.body());
+    }
+
+    /**
+     * 跑预演。每收到一行就回调一次，最后一行是 {@code {"type":"done"}} 或 {@code {"type":"error"}}。
+     *
+     * <p>调用方负责在回调里更新 run 状态 —— 这里只管转发。
+     */
+    public void streamSimulate(Object body, Consumer<JsonNode> onEvent)
+            throws IOException, InterruptedException {
+        String payload = mapper.writeValueAsString(body);
+        // 之前出了个 "请求体为空" 的 422，查了半天 —— 日志先记下来
+        log.info("发往 Python 的预演请求：{} 字节，开头 {}", payload.length(),
+                payload.length() > 120 ? payload.substring(0, 120) : payload);
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/internal/simulate"))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .header("Accept", "application/x-ndjson")
+                .timeout(Duration.ofSeconds(timeoutSeconds))
+                .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<java.util.stream.Stream<String>> resp =
+                http.send(req, HttpResponse.BodyHandlers.ofLines());
+        if (resp.statusCode() / 100 != 2) {
+            // 把 Python 的返回体一起带出来 —— 只说 "HTTP 422" 没法查
+            String detail = resp.body().collect(java.util.stream.Collectors.joining("\n"));
+            throw new IOException("Python 预演失败（HTTP " + resp.statusCode() + "）：" + detail);
+        }
+        resp.body().forEach(line -> {
+            if (line == null || line.isBlank()) {
+                return;
+            }
+            try {
+                onEvent.accept(mapper.readTree(line));
+            } catch (Exception e) {
+                log.warn("跳过一行无法解析的流数据：{}", line, e);
+            }
+        });
+    }
+}

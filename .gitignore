@@ -4,6 +4,7 @@
 !.env.example
 
 # 构建产物
+server/target/
 target/
 web/dist/
 __pycache__/

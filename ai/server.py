@@ -17,6 +17,7 @@ HTTP 接口。形状严格按 docs/API契约.md。
 from __future__ import annotations
 
 import json
+import queue
 import threading
 import time
 import uuid
@@ -25,7 +26,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -46,6 +47,7 @@ app.add_middleware(
 )
 
 _executor = ThreadPoolExecutor(max_workers=2)
+NEWLINE = chr(10)   # NDJSON 的行分隔符。用常量，避免转义问题。
 _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
 
@@ -350,6 +352,84 @@ def analyze(body: AnalyzeIn):
         "suggested_wording": a.suggested_wording.model_dump() if a.suggested_wording else None,
         "findings": [f.model_dump() for f in r.findings],
     }
+
+
+# ── 内部接口（给 Java 调，不对外）────────────────────────────────────
+
+class InternalParty(BaseModel):
+    role: str
+    name: str
+    position: str = ""
+    bottom_line: str = ""
+    life_situation: list[str] = Field(default_factory=list)
+    notes: str = ""
+
+
+class InternalSimIn(BaseModel):
+    case_id: str
+    summary: str
+    parties: list[InternalParty]
+    plan: list[ClauseIn]
+
+
+@app.post("/internal/simulate")
+def internal_simulate(body: InternalSimIn):
+    """流式返回预演过程。Java 读这个流，把进度转给前端。
+
+    为什么用 NDJSON 流而不是轮询：
+    Java 是唯一写者，它要一边跑一边更新 run 状态。
+    同步等 40 秒再一次性返回，中间那段进度就丢了。
+    """
+    parties = {p.role: {"name": p.name, "role": p.role, "position": p.position,
+                        "bottom_line": p.bottom_line,
+                        "notes": _notes_with_life(p.model_dump())}
+               for p in body.parties}
+    case = SimulationCase.model_validate({
+        "case_id": body.case_id, "summary": body.summary,
+        "parties": parties, "plan": [c.model_dump() for c in body.plan],
+    })
+
+    q: queue.Queue = queue.Queue()
+
+    def worker() -> None:
+        try:
+            def on_step(step: str, payload: dict) -> None:
+                q.put({"type": "step", "step": step, "payload": payload})
+
+            run = simulate(_client(), case, on_step=on_step)
+            if run.errors or not run.result:
+                q.put({"type": "error",
+                       "message": "；".join(run.errors) or "预演没有产出结果"})
+            else:
+                keys = list(case.parties)
+                q.put({"type": "done", "result": {
+                    "party_a": {"role_key": keys[0],
+                                **run.a_reaction.model_dump()} if run.a_reaction else None,
+                    "party_b": {"role_key": keys[1],
+                                **run.b_reaction.model_dump()} if run.b_reaction else None,
+                    "judge": run.result.model_dump(),
+                    "warnings": run.warnings,
+                }})
+        except Exception as exc:  # noqa: BLE001
+            q.put({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+        finally:
+            q.put(None)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def gen():
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            yield json.dumps(item, ensure_ascii=False) + NEWLINE
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+@app.post("/internal/analyze")
+def internal_analyze(body: AnalyzeIn):
+    return analyze(body)
 
 
 # ── 静态前端 ────────────────────────────────────────────────────────

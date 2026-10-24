@@ -1,0 +1,60 @@
+server:
+  port: 8101
+
+spring:
+  application:
+    name: jieling-server
+  profiles:
+    active: ${JIELING_PROFILE:dev}
+
+  # ⚠️ 全局 snake_case —— 契约里字段一律 snake_case。
+  # 不配这个的话，Java 的 caseId 会输出成 caseId，前端就读不到了
+  # （上个项目被 camelCase/snake_case 咬过三次）。
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+  h2:
+    console:
+      enabled: true
+      path: /h2
+
+# Python 服务（无状态，只做分析和预演）
+# ⚠️ 这段必须放在 profile 分隔线之前，否则 dev profile 下读不到
+jieling:
+  python:
+    base-url: ${JIELING_PY_BASE_URL:http://127.0.0.1:8100}
+    timeout-seconds: ${JIELING_PY_TIMEOUT:180}
+
+logging:
+  level:
+    com.jieling: INFO
+    # 静态资源解析的调试日志（SpaConfig 里那行 debug）
+    com.jieling.config: DEBUG
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:mem:jieling;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+---
+spring:
+  config:
+    activate:
+      on-profile: mysql
+  datasource:
+    url: ${JIELING_DB_URL:jdbc:mysql://127.0.0.1:3306/jieling?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${JIELING_DB_USER:root}
+    password: ${JIELING_DB_PASSWORD:}
