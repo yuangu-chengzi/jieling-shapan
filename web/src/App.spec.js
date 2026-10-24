@@ -142,6 +142,28 @@ describe('App 冒烟', () => {
     expect(t).toContain('请核对')
   })
 
+  it('案子列表里就能编辑，不用点进去', async () => {
+    const w = await mountApp()
+    // 卡片上的「编辑」按钮
+    const editBtn = w.findAll('.case-card button').find((b) => b.text().trim() === '编辑')
+    expect(editBtn).toBeTruthy()
+    await editBtn.trigger('click')
+    await flushPromises()
+
+    // 不应该跳进工作台
+    expect(w.text()).toContain('新建案子')
+
+    const titleInput = w.find('.el-dialog input')
+    expect(titleInput.element.value).toBe('练琴噪音')
+    await titleInput.setValue('列表里改的')
+    const save = w.findAll('button').find((b) => b.text().trim() === '保存')
+    await save.trigger('click')
+    await flushPromises()
+
+    expect(patchCalls.length).toBe(1)
+    expect(patchCalls[0].body.title).toBe('列表里改的')
+  })
+
   it('能编辑案子，保存时把改动发给后端', async () => {
     const w = await mountApp()
     await w.find('.case-card').trigger('click')

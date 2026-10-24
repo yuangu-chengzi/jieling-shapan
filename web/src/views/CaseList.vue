@@ -9,6 +9,9 @@ const cases = ref([])
 const loading = ref(true)
 const dialog = ref(false)
 const saving = ref(false)
+const editDialog = ref(false)
+const editForm = ref(null)
+const editSaving = ref(false)
 
 const blank = () => ({
   title: '',
@@ -55,6 +58,40 @@ async function submit() {
     ElMessage.error(e.message)
   } finally {
     saving.value = false
+  }
+}
+
+const editId = ref('')
+
+function openEdit(c) {
+  // 深拷贝，改到一半点取消不能污染列表数据
+  editId.value = c.case_id
+  editForm.value = JSON.parse(JSON.stringify({
+    title: c.title,
+    summary: c.summary,
+    parties: c.parties,
+  }))
+  editDialog.value = true
+}
+
+async function saveEdit() {
+  if (!editForm.value.title.trim()) return ElMessage.warning('案子得有个名字')
+  if (editForm.value.parties.some((p) => !p.name.trim()))
+    return ElMessage.warning('当事人不能留空')
+  editSaving.value = true
+  try {
+    await api.patchCase(editId.value, {
+      title: editForm.value.title.trim(),
+      summary: editForm.value.summary.trim(),
+      parties: editForm.value.parties.map((p) => ({ ...p, name: p.name.trim() })),
+    })
+    editDialog.value = false
+    ElMessage.success('改好了')
+    load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    editSaving.value = false
   }
 }
 
@@ -109,7 +146,10 @@ onMounted(load)
         <div class="case-card-body">{{ c.summary || '（没有摘要）' }}</div>
         <div class="case-card-ft">
           <span class="hint">{{ c.parties.map((p) => p.name).join(' / ') }}</span>
-          <el-button link type="danger" size="small" @click.stop="remove(c)">删除</el-button>
+          <span @click.stop>
+            <el-button link type="primary" size="small" @click="openEdit(c)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="remove(c)">删除</el-button>
+          </span>
         </div>
       </div>
     </div>
@@ -119,6 +159,14 @@ onMounted(load)
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submit">建好</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
+      <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />
+      <template #footer>
+        <el-button @click="editDialog = false">取消</el-button>
+        <el-button type="primary" :loading="editSaving" @click="saveEdit">保存</el-button>
       </template>
     </el-dialog>
   </div>
