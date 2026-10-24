@@ -13,6 +13,7 @@
 
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -69,7 +70,14 @@ def main() -> int:
         safe = url.split("?")[0]
         print(f"  数据库：{safe}")
 
-    cmd = ["mvn", "-q", "-B", "spring-boot:run"]
+    # ⚠️ Windows 上 mvn 是 mvn.cmd，直接传 "mvn" 会 FileNotFoundError
+    mvn = shutil.which("mvn") or shutil.which("mvn.cmd") or shutil.which("mvn.bat")
+    if not mvn:
+        print("❌ 找不到 mvn。确认 Maven 在 PATH 里，或手动：")
+        print("   cd server && mvn -q -B spring-boot:run")
+        return 1
+
+    cmd = [mvn, "-q", "-B", "spring-boot:run"]
     return subprocess.call(cmd, cwd=SERVER, env=env)
 
 

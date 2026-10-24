@@ -69,8 +69,8 @@ def check(cid):
         ok += 1 if d["plans"][0]["note"] == "初稿·中文备注" else 0
         ok += 1 if "分两次付" in d["plans"][0]["clauses"][0]["text"] else 0
 
-    print(f"\n重启后数据完整性：{ok}/7")
-    return 0 if ok == 7 else 1
+    print(f"\n重启后数据完整性：{ok}/8")
+    return 0 if ok == 8 else 1
 
 
 def clean(cid):
