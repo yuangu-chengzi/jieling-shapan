@@ -18,7 +18,8 @@ import urllib.error
 import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-BASE = "http://127.0.0.1:8101"
+BASE = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1].startswith("http") else "http://127.0.0.1:8101"
+ARGS = [a for a in sys.argv[1:] if not a.startswith("http")]
 
 # 故意混入中文、数字、标点 —— 顺带验字符集
 MARK = "重启验证·中文标点（）【】123"
@@ -79,13 +80,13 @@ def clean(cid):
 
 
 if __name__ == "__main__":
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "seed"
+    cmd = ARGS[0] if ARGS else "seed"
     if cmd == "seed":
         seed()
-    elif cmd == "check" and len(sys.argv) > 2:
-        sys.exit(check(sys.argv[2]))
-    elif cmd == "clean" and len(sys.argv) > 2:
-        clean(sys.argv[2])
+    elif cmd == "check" and len(ARGS) > 1:
+        sys.exit(check(ARGS[1]))
+    elif cmd == "clean" and len(ARGS) > 1:
+        clean(ARGS[1])
     else:
         print(__doc__)
         sys.exit(2)
