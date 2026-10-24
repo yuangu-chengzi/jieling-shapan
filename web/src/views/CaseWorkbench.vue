@@ -185,6 +185,11 @@ onBeforeUnmount(stopPolling)
               <div class="party-body">
                 <div class="party-name">{{ p.name }}</div>
                 <div class="party-pos">{{ p.position }}</div>
+                <div v-if="p.life_situation?.length" class="life-tags">
+                  <el-tag v-for="t in p.life_situation" :key="t" size="small" effect="plain">
+                    {{ t }}
+                  </el-tag>
+                </div>
                 <div v-if="p.bottom_line" class="cond">
                   <b>底线（仅你可见）：</b>{{ p.bottom_line }}
                 </div>
@@ -335,4 +340,5 @@ onBeforeUnmount(stopPolling)
 .run-row:hover { background: var(--bg); }
 .run-row.active { background: var(--accent-soft); }
 .run-time { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.life-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 </style>

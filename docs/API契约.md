@@ -69,7 +69,8 @@
   "title": "练琴噪音",
   "summary": "…",
   "parties": [
-    {"role": "甲方", "name": "孙某", "position": "公开立场", "bottom_line": "私密底线", "notes": "性格、顾虑"}
+    {"role": "甲方", "name": "孙某", "position": "公开立场", "bottom_line": "私密底线",
+     "life_situation": ["倒班/夜班", "独居"], "notes": "性格、顾虑"}
   ]
 }
 ```
@@ -77,6 +78,9 @@
 响应 `201`：`{"case_id": "c_9f3a1b2c"}`
 
 > `bottom_line` 是调解员自己填的推断，**只在本系统内使用，不发给对方 agent**。
+>
+> `life_situation` 是可选的生活状况标签（夜班、老人同住、孩子备考…）。
+> 它会**并进人设的 notes 一起喂给模型** —— 这些直接影响当事人能让到哪一步。
 
 ### `GET /api/cases/{case_id}`
 
@@ -332,3 +336,4 @@
 |---|---|
 | 2026-10-22 | 首版：cases / simulate / jobs / analyze / health |
 | 2026-10-22 | judge 增加 cross_note；rejection_points 改由代码计算（形状不变） |
+| 2026-10-24 | 持久化端点；parties 增加可选字段 life_situation |

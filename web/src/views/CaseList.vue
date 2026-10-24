@@ -9,12 +9,19 @@ const loading = ref(true)
 const dialog = ref(false)
 const saving = ref(false)
 
+// 生活状况会并进人设喂给模型 —— 夜班、老人同住、孩子备考，
+// 这些直接决定当事人能让到哪一步。也可以自己填。
+const LIFE_OPTIONS = [
+  '上班族', '倒班/夜班', '退休', '全职在家', '独居', '与老人同住',
+  '有学龄孩子', '经济困难', '长期患病', '做小生意', '租客', '房东',
+]
+
 const blank = () => ({
   title: '',
   summary: '',
   parties: [
-    { role: '甲方', name: '', position: '', bottom_line: '', notes: '' },
-    { role: '乙方', name: '', position: '', bottom_line: '', notes: '' },
+    { role: '甲方', name: '', position: '', bottom_line: '', life_situation: [], notes: '' },
+    { role: '乙方', name: '', position: '', bottom_line: '', life_situation: [], notes: '' },
   ],
 })
 const form = reactive(blank())
@@ -143,6 +150,20 @@ onMounted(load)
           </el-form-item>
           <el-form-item label="底线">
             <el-input v-model="p.bottom_line" placeholder="你判断他最多能让到哪" />
+          </el-form-item>
+          <el-form-item label="生活状况">
+            <el-select
+              v-model="p.life_situation"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              :reserve-keyword="false"
+              placeholder="可选；也可以自己打。这些会并进人设"
+              style="width: 100%"
+            >
+              <el-option v-for="o in LIFE_OPTIONS" :key="o" :label="o" :value="o" />
+            </el-select>
           </el-form-item>
         </div>
       </el-form>

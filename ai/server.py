@@ -65,7 +65,9 @@ def _seed() -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
     for c in data["cases"]:
         parties = [{"role": k, "name": v["name"], "position": v["position"],
-                    "bottom_line": v["bottom_line"], "notes": v.get("notes", "")}
+                    "bottom_line": v["bottom_line"],
+                    "life_situation": v.get("life_situation", []),
+                    "notes": v.get("notes", "")}
                    for k, v in c["parties"].items()]
         store.create_case(c.get("title", c["case_id"]), c["summary"], parties,
                           case_id=c["case_id"])
@@ -88,6 +90,16 @@ def _err(status: int, code: str, message: str):
     raise HTTPException(status, detail={"error": {"code": code, "message": message}})
 
 
+def _notes_with_life(p: dict) -> str:
+    """把生活状况并进 notes —— 它是 persona 的一部分，模型要看得到。"""
+    life = p.get("life_situation") or []
+    base = (p.get("notes") or "").strip()
+    if not life:
+        return base
+    tag = "生活状况：" + "、".join(life)
+    return f"{tag}。{base}" if base else tag
+
+
 def _need_case(case_id: str) -> dict:
     c = store.get_case(case_id)
     if not c:
@@ -102,6 +114,8 @@ class PartyIn(BaseModel):
     name: str
     position: str = ""
     bottom_line: str = ""
+    # 生活状况：夜班、老人同住、孩子备考……这些直接决定他能不能让
+    life_situation: list[str] = Field(default_factory=list, max_length=12)
     notes: str = ""
 
 
@@ -265,7 +279,7 @@ def start_simulation(body: SimulateIn):
            "parties": {p["role"]: {"name": p["name"], "role": p["role"],
                                    "position": p.get("position", ""),
                                    "bottom_line": p.get("bottom_line", ""),
-                                   "notes": p.get("notes", "")}
+                                   "notes": _notes_with_life(p)}
                        for p in c["parties"]},
            "plan": clauses}
     case = SimulationCase.model_validate(raw)
