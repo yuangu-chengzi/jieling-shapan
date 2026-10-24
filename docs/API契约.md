@@ -41,42 +41,90 @@
 
 ## 一、案子
 
-### `GET /api/cases`
+> 三层：**案子 → 方案版本 → 预演记录**。
+> 预演记录里存的是**条款快照**，所以以后改了方案，历史记录也不会被污染。
 
-返回可选案子的列表（不含私密底线）。
+### `GET /api/cases`
 
 ```json
 {
   "cases": [
     {
-      "case_id": "P3_piano_noise",
+      "case_id": "c_9f3a1b2c",
       "title": "练琴噪音",
-      "summary": "赵某家孩子每晚练琴到十一点，楼下孙某多次上门理论…",
-      "clause_count": 4,
-      "parties": ["孙某", "赵某"]
+      "summary": "赵某家孩子每晚练琴到十一点…",
+      "parties": [{"role": "甲方", "name": "孙某", "position": "…", "bottom_line": "…"}],
+      "run_count": 3,
+      "created_at": "2026-10-24T10:00:00+08:00",
+      "updated_at": "2026-10-24T11:20:00+08:00"
     }
   ]
 }
 ```
 
-### `GET /api/cases/{case_id}`
-
-返回单个案子，含方案条款和双方**公开**立场。
-**不含下面 `POST /api/simulate` 才需要的私密底线。**
+### `POST /api/cases`
 
 ```json
 {
-  "case_id": "P3_piano_noise",
   "title": "练琴噪音",
   "summary": "…",
   "parties": [
-    {"role": "甲方", "name": "孙某", "position": "天天吵到半夜，我要他道歉，还要赔我两千块精神损失。"},
-    {"role": "乙方", "name": "赵某", "position": "孩子练琴是正当权利，我们没做错什么。赔偿可以给，但道歉不可能。"}
-  ],
-  "plan": [
-    {"clause_id": "1", "text": "赵某将孩子练琴时间调整为每晚九点前结束。"}
+    {"role": "甲方", "name": "孙某", "position": "公开立场", "bottom_line": "私密底线", "notes": "性格、顾虑"}
   ]
 }
+```
+
+响应 `201`：`{"case_id": "c_9f3a1b2c"}`
+
+> `bottom_line` 是调解员自己填的推断，**只在本系统内使用，不发给对方 agent**。
+
+### `GET /api/cases/{case_id}`
+
+```json
+{
+  "case_id": "c_9f3a1b2c",
+  "title": "练琴噪音",
+  "summary": "…",
+  "parties": [{"role": "甲方", "name": "孙某", "position": "…", "bottom_line": "…", "notes": "…"}],
+  "plans": [
+    {"plan_id": "p_a1b2", "version": 1, "clauses": [{"clause_id": "1", "text": "…"}],
+     "note": "初稿", "created_at": "…"}
+  ],
+  "runs": [
+    {"run_id": "r_x1", "plan_id": "p_a1b2", "status": "done",
+     "overall": "谈不成", "rejection_count": 2, "created_at": "…"}
+  ],
+  "created_at": "…", "updated_at": "…"
+}
+```
+
+### `PATCH /api/cases/{case_id}`
+
+只传要改的字段：`{"title": "...", "summary": "...", "parties": [...]}`
+
+### `DELETE /api/cases/{case_id}`
+
+连同它的方案版本和预演记录一起删。响应 `204`。
+
+---
+
+## 一·五、方案版本
+
+### `POST /api/cases/{case_id}/plans`
+
+```json
+{"clauses": [{"clause_id": "1", "text": "…"}], "note": "改了点3，缩短了期限"}
+```
+
+响应 `201`：`{"plan_id": "p_a1b2", "version": 2, "clauses": [...], "note": "…"}`
+
+> `version` 由后端自增，前端不要自己算。
+
+### `GET /api/plans/{plan_id}`
+
+```json
+{"plan_id": "p_a1b2", "case_id": "c_9f3a1b2c", "version": 2,
+ "clauses": [...], "note": "…", "created_at": "…"}
 ```
 
 ---
@@ -91,18 +139,26 @@
 
 ```json
 {
-  "case_id": "P3_piano_noise",
+  "case_id": "c_9f3a1b2c",
+  "plan_id": "p_a1b2",
   "plan": [
     {"clause_id": "1", "text": "赵某将孩子练琴时间调整为每晚九点前结束。"}
   ]
 }
 ```
 
+> `plan` 是**这次实际要跑的条款**（可能是在某个版本上临时改过还没保存的）。
+> `plan_id` 可选，传了就在预演记录里记下来自哪个版本。
+> **记录里存的是 `plan` 的快照，不是引用** —— 以后改了方案，旧记录不受影响。
+
 响应 `202 Accepted`：
 
 ```json
-{"job_id": "j_20261022_1830_7f3a"}
+{"job_id": "j_20261022_1830_7f3a", "run_id": "r_7c1e2d"}
 ```
+
+> 立刻轮询 `GET /api/jobs/{job_id}` 看进度；跑完之后完整结果也存进了
+> `runs` 表，可以用 `GET /api/runs/{run_id}` 随时取回。
 
 ### `GET /api/jobs/{job_id}`
 
@@ -181,6 +237,25 @@
   "progress": 0.66,
   "result": null,
   "error": {"code": "llm_error", "message": "模型调用超时"}
+}
+```
+
+---
+
+### `GET /api/runs/{run_id}`
+
+取回一次预演的完整记录（含当时的条款快照）。
+
+```json
+{
+  "run_id": "r_7c1e2d",
+  "case_id": "c_9f3a1b2c",
+  "plan_id": "p_a1b2",
+  "clauses": [{"clause_id": "1", "text": "…"}],
+  "status": "done",
+  "result": { "party_a": {}, "party_b": {}, "judge": {}, "warnings": [] },
+  "error": null,
+  "created_at": "2026-10-24T11:20:00+08:00"
 }
 ```
 

@@ -6,11 +6,12 @@ HTTP 接口。形状严格按 docs/API契约.md。
    1. 提供 /api/*
    2. 把 dist/ 当静态目录 serve
 
-以后换 Java 实现时，只要照契约实现 /api/*，前端那一坨原样放过去就行。
+⚠️ 持久化目前在 Python 侧（app/store.py，SQLite）。
+   项目定的最终架构是「Java 是唯一写者，Python 无状态」，
+   换 Java 时把 store 的实现换掉即可，**上层和前端都不用改**。
 
-跑法：
-    D:/python/python.exe -m uvicorn server:app --reload --port 8100
-（在 ai/ 目录下）
+跑法（在 ai/ 目录下）：
+    D:/python/python.exe -m uvicorn server:app --port 8100
 """
 
 from __future__ import annotations
@@ -24,10 +25,11 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app import store
 from app.llm import LLMError, MaaSClient
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
@@ -35,14 +37,12 @@ from app.translate import analyse
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT.parent / "web" / "dist"
 
-app = FastAPI(title="解铃沙盘 API", version="0.1.0")
+app = FastAPI(title="解铃沙盘 API", version="0.2.0")
 
-# 开发时 Vite 跑在 5173，需要跨域
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["*"], allow_headers=["*"],
 )
 
 _executor = ThreadPoolExecutor(max_workers=2)
@@ -50,90 +50,168 @@ _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
 
 
-# ── 数据 ────────────────────────────────────────────────────────────
+# ── 启动：建表 + 播种预置案子 ────────────────────────────────────────
 
-def _load_plans() -> dict:
-    data = json.loads((ROOT / "cases/plans.json").read_text(encoding="utf-8"))
-    return {c["case_id"]: c for c in data["cases"]}
+def _seed() -> None:
+    """把 ai/cases/plans.json 里的三个预置案子灌进库（只在空库时做）。
+
+    case_id 保持不变（P1_… / P2_… / P3_…），这样已有的脚本和测试还能用。
+    """
+    if store.list_cases():
+        return
+    path = ROOT / "cases" / "plans.json"
+    if not path.exists():
+        return
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for c in data["cases"]:
+        parties = [{"role": k, "name": v["name"], "position": v["position"],
+                    "bottom_line": v["bottom_line"], "notes": v.get("notes", "")}
+                   for k, v in c["parties"].items()]
+        store.create_case(c.get("title", c["case_id"]), c["summary"], parties,
+                          case_id=c["case_id"])
+        store.create_plan(c["case_id"], c["plan"], note="预置方案")
 
 
-PLANS = _load_plans()
+@app.on_event("startup")
+def _startup() -> None:
+    store.init()
+    _seed()
 
+
+# ── 工具 ────────────────────────────────────────────────────────────
 
 def _client() -> MaaSClient:
     return MaaSClient.from_env(ROOT.parent / ".env")
 
 
+def _err(status: int, code: str, message: str):
+    raise HTTPException(status, detail={"error": {"code": code, "message": message}})
+
+
+def _need_case(case_id: str) -> dict:
+    c = store.get_case(case_id)
+    if not c:
+        _err(404, "case_not_found", f"没有这个案子：{case_id}")
+    return c
+
+
 # ── 案子 ────────────────────────────────────────────────────────────
+
+class PartyIn(BaseModel):
+    role: str
+    name: str
+    position: str = ""
+    bottom_line: str = ""
+    notes: str = ""
+
+
+class CaseIn(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    summary: str = ""
+    parties: list[PartyIn] = Field(default_factory=list, max_length=4)
+
+
+class CasePatch(BaseModel):
+    title: str | None = None
+    summary: str | None = None
+    parties: list[PartyIn] | None = None
+
 
 @app.get("/api/health")
 def health():
     try:
-        client = _client()
-        model = client.model
+        model = _client().model
     except Exception:  # noqa: BLE001
         model = "未配置"
-    return {"status": "ok", "llm": model, "version": "0.1.0"}
+    return {"status": "ok", "llm": model, "version": "0.2.0"}
 
 
 @app.get("/api/cases")
 def list_cases():
-    out = []
-    for c in PLANS.values():
-        out.append({
-            "case_id": c["case_id"],
-            "title": c.get("title", c["case_id"]),
-            "summary": c["summary"],
-            "clause_count": len(c["plan"]),
-            "parties": [p["name"] for p in c["parties"].values()],
-        })
-    return {"cases": out}
+    return {"cases": store.list_cases()}
+
+
+@app.post("/api/cases", status_code=201)
+def create_case(body: CaseIn):
+    if len(body.parties) < 2:
+        _err(400, "not_enough_parties", "至少要两方当事人")
+    cid = store.create_case(body.title, body.summary,
+                            [p.model_dump() for p in body.parties])
+    return {"case_id": cid}
 
 
 @app.get("/api/cases/{case_id}")
 def get_case(case_id: str):
-    c = PLANS.get(case_id)
-    if not c:
-        raise HTTPException(404, detail={"error": {"code": "case_not_found",
-                                                   "message": f"没有这个案子：{case_id}"}})
-    return {
-        "case_id": c["case_id"],
-        "title": c.get("title", c["case_id"]),
-        "summary": c["summary"],
-        # ⚠️ 只返回公开立场，bottom_line 是私密的，绝不下发
-        "parties": [{"role": k, "name": v["name"], "position": v["position"]}
-                    for k, v in c["parties"].items()],
-        "plan": c["plan"],
-    }
+    c = _need_case(case_id)
+    c["plans"] = store.list_plans(case_id)
+    c["runs"] = store.list_runs(case_id)
+    return c
 
 
-# ── 预演（异步）─────────────────────────────────────────────────────
+@app.patch("/api/cases/{case_id}")
+def patch_case(case_id: str, body: CasePatch):
+    _need_case(case_id)
+    payload = body.model_dump(exclude_none=True)
+    if "parties" in payload:
+        payload["parties"] = [dict(p) for p in payload["parties"]]
+    if not store.update_case(case_id, **payload):
+        _err(400, "nothing_to_update", "没有要改的字段")
+    return {"case_id": case_id}
+
+
+@app.delete("/api/cases/{case_id}", status_code=204)
+def delete_case(case_id: str):
+    _need_case(case_id)
+    store.delete_case(case_id)
+    return Response(status_code=204)
+
+
+# ── 方案版本 ────────────────────────────────────────────────────────
 
 class ClauseIn(BaseModel):
     clause_id: str
     text: str
 
 
+class PlanIn(BaseModel):
+    clauses: list[ClauseIn] = Field(min_length=1, max_length=12)
+    note: str = ""
+
+
+@app.post("/api/cases/{case_id}/plans", status_code=201)
+def create_plan(case_id: str, body: PlanIn):
+    _need_case(case_id)
+    return store.create_plan(case_id, [c.model_dump() for c in body.clauses], body.note)
+
+
+@app.get("/api/plans/{plan_id}")
+def get_plan(plan_id: str):
+    p = store.get_plan(plan_id)
+    if not p:
+        _err(404, "plan_not_found", "没有这个方案版本")
+    return p
+
+
+# ── 预演（异步）─────────────────────────────────────────────────────
+
 class SimulateIn(BaseModel):
     case_id: str
     plan: list[ClauseIn] = Field(min_length=1, max_length=12)
+    plan_id: str | None = None
 
 
 STEP_LABELS = {"party_a": "甲方正在逐条反应",
                "party_b": "乙方正在逐条反应",
-               "judge": "裁判正在汇总打回点",
+               "judge": "裁判正在汇总",
                "done": "完成"}
-
-
 PROGRESS = {"party_a": 0.35, "party_b": 0.70, "judge": 0.95, "done": 1.0}
 
 
-def _run_job(job_id: str, case: SimulationCase) -> None:
+def _run_job(job_id: str, run_id: str, case: SimulationCase) -> None:
     try:
         client = _client()
 
         def on_step(step: str, payload: dict) -> None:
-            """每完成一步就把部分结果推给前端，别让人干等 60 秒。"""
             with _lock:
                 job = _jobs[job_id]
                 if not job.get("result"):
@@ -150,52 +228,56 @@ def _run_job(job_id: str, case: SimulationCase) -> None:
         run = simulate(client, case, on_step=on_step)
 
         if run.errors or not run.result:
+            msg = "；".join(run.errors) or "预演没有产出结果"
             with _lock:
-                _jobs[job_id].update({
-                    "status": "failed",
-                    "error": {"code": "simulate_failed",
-                              "message": "；".join(run.errors) or "预演没有产出结果"},
-                })
+                _jobs[job_id].update({"status": "failed",
+                                      "error": {"code": "simulate_failed", "message": msg}})
+            store.finish_run(run_id, None, msg)
             return
 
+        result = {**(_jobs[job_id].get("result") or {}), "warnings": run.warnings}
         with _lock:
-            _jobs[job_id].update({
-                "status": "done",
-                "step": "done",
-                "step_label": STEP_LABELS["done"],
-                "progress": 1.0,
-                # 部分结果已经在 on_step 里推过了，这里补上 warnings
-                "result": {**(_jobs[job_id].get("result") or {}),
-                           "warnings": run.warnings},
-            })
+            _jobs[job_id].update({"status": "done", "step": "done",
+                                  "step_label": STEP_LABELS["done"], "progress": 1.0,
+                                  "result": result})
+        store.finish_run(run_id, result)
     except LLMError as exc:
         with _lock:
             _jobs[job_id].update({"status": "failed",
                                   "error": {"code": "llm_error", "message": str(exc)}})
+        store.finish_run(run_id, None, str(exc))
     except Exception as exc:  # noqa: BLE001
+        msg = f"{type(exc).__name__}: {exc}"
         with _lock:
             _jobs[job_id].update({"status": "failed",
-                                  "error": {"code": "internal", "message": f"{type(exc).__name__}: {exc}"}})
+                                  "error": {"code": "internal", "message": msg}})
+        store.finish_run(run_id, None, msg)
 
 
 @app.post("/api/simulate", status_code=202)
 def start_simulation(body: SimulateIn):
-    c = PLANS.get(body.case_id)
-    if not c:
-        raise HTTPException(404, detail={"error": {"code": "case_not_found",
-                                                   "message": f"没有这个案子：{body.case_id}"}})
+    c = _need_case(body.case_id)
+    if len(c["parties"]) < 2:
+        _err(400, "not_enough_parties", "至少要两方当事人")
 
-    raw = dict(c)
-    raw["plan"] = [cl.model_dump() for cl in body.plan]
+    clauses = [cl.model_dump() for cl in body.plan]
+    raw = {"case_id": c["case_id"], "summary": c["summary"],
+           "parties": {p["role"]: {"name": p["name"], "role": p["role"],
+                                   "position": p.get("position", ""),
+                                   "bottom_line": p.get("bottom_line", ""),
+                                   "notes": p.get("notes", "")}
+                       for p in c["parties"]},
+           "plan": clauses}
     case = SimulationCase.model_validate(raw)
 
     job_id = f"j_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}"
+    run_id = store.create_run(body.case_id, clauses, body.plan_id)
     with _lock:
-        _jobs[job_id] = {"job_id": job_id, "status": "running", "step": "party_a",
-                         "step_label": STEP_LABELS["party_a"], "progress": 0.05,
-                         "result": None, "error": None}
-    _executor.submit(_run_job, job_id, case)
-    return {"job_id": job_id}
+        _jobs[job_id] = {"job_id": job_id, "run_id": run_id, "status": "running",
+                         "step": "party_a", "step_label": STEP_LABELS["party_a"],
+                         "progress": 0.05, "result": None, "error": None}
+    _executor.submit(_run_job, job_id, run_id, case)
+    return {"job_id": job_id, "run_id": run_id}
 
 
 @app.get("/api/jobs/{job_id}")
@@ -203,12 +285,19 @@ def get_job(job_id: str):
     with _lock:
         job = _jobs.get(job_id)
         if not job:
-            raise HTTPException(404, detail={"error": {"code": "job_not_found",
-                                                       "message": "没有这个作业"}})
+            _err(404, "job_not_found", "没有这个作业")
         return dict(job)
 
 
-# ── 单句分析（同步）─────────────────────────────────────────────────
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: str):
+    r = store.get_run(run_id)
+    if not r:
+        _err(404, "run_not_found", "没有这条预演记录")
+    return r
+
+
+# ── 单句分析（同步）──────────────────────────────────────────────────
 
 class AnalyzeIn(BaseModel):
     case_id: str
@@ -218,28 +307,24 @@ class AnalyzeIn(BaseModel):
 
 @app.post("/api/analyze")
 def analyze(body: AnalyzeIn):
-    c = PLANS.get(body.case_id)
-    if not c:
-        raise HTTPException(404, detail={"error": {"code": "case_not_found",
-                                                   "message": f"没有这个案子：{body.case_id}"}})
     from app.schema import CaseContext, ISSUE_LABEL
 
-    keys = list(c["parties"])
+    c = _need_case(body.case_id)
+    if len(c["parties"]) < 2:
+        _err(400, "not_enough_parties", "至少要两方当事人")
+    roles = [p["role"] for p in c["parties"]]
     ctx = CaseContext(
         case_id=c["case_id"], summary=c["summary"],
-        payer=c["parties"][keys[1]]["name"], receiver=c["parties"][keys[0]]["name"],
-        parties=[v["name"] for v in c["parties"].values()],
-        allowed_appellations={},
-        party_gender={},
+        payer=c["parties"][1]["name"], receiver=c["parties"][0]["name"],
+        parties=[p["name"] for p in c["parties"]],
+        allowed_appellations={}, party_gender={},
     )
     try:
         r = analyse(_client(), ctx, body.party, body.text)
     except LLMError as exc:
-        raise HTTPException(502, detail={"error": {"code": "llm_error",
-                                                   "message": str(exc)}}) from exc
+        _err(502, "llm_error", str(exc))
     if not r.analysis:
-        raise HTTPException(502, detail={"error": {"code": "analyse_failed",
-                                                   "message": "；".join(r.errors) or "分析失败"}})
+        _err(502, "analyse_failed", "；".join(r.errors) or "分析失败")
 
     a = r.analysis
     return {
@@ -260,7 +345,6 @@ if DIST.exists():
 
     @app.get("/{rest:path}")
     def spa(rest: str):
-        """SPA 兜底：不是 /api 的路径都交给前端路由。"""
         if rest.startswith("api/"):
             raise HTTPException(404)
         idx = DIST / "index.html"

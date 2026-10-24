@@ -12,6 +12,7 @@ __pycache__/
 node_modules/
 
 # 运行时
+ai/data/
 logs/
 *.log
 .pytest_cache/

@@ -9,7 +9,7 @@ const props = defineProps({
   nameB: { type: String, default: '乙方' },
   editable: { type: Boolean, default: false },
 })
-const emit = defineEmits(['update:text'])
+const emit = defineEmits(['update:text', 'remove'])
 
 // 枚举值直接来自后端，前端不维护映射表（见 API契约）
 const CLS = {
@@ -37,6 +37,13 @@ function cls(r) {
         />
         <span v-else>{{ clause.text }}</span>
       </div>
+      <el-button
+        v-if="editable"
+        link
+        type="danger"
+        size="small"
+        @click="emit('remove')"
+      >删</el-button>
     </div>
 
     <div v-if="reactionA || reactionB" class="clause-bd">

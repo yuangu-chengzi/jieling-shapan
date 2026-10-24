@@ -12,27 +12,40 @@ async function req(path, options = {}) {
     headers: { 'Content-Type': 'application/json' },
     ...options,
   })
+  if (res.status === 204) return null
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const msg = body?.detail?.error?.message || body?.error?.message || `请求失败（${res.status}）`
+    const msg =
+      body?.detail?.error?.message || body?.error?.message || `请求失败（${res.status}）`
     throw new Error(msg)
   }
   return body
 }
 
+const json = (method, data) => ({ method, body: JSON.stringify(data) })
+
 export const api = {
   health: () => req('/health'),
+
+  // 案子
   listCases: () => req('/cases'),
   getCase: (id) => req(`/cases/${id}`),
-  simulate: (caseId, plan) =>
-    req('/simulate', {
-      method: 'POST',
-      body: JSON.stringify({ case_id: caseId, plan }),
-    }),
+  createCase: (data) => req('/cases', json('POST', data)),
+  patchCase: (id, data) => req(`/cases/${id}`, json('PATCH', data)),
+  deleteCase: (id) => req(`/cases/${id}`, { method: 'DELETE' }),
+
+  // 方案版本
+  createPlan: (caseId, clauses, note = '') =>
+    req(`/cases/${caseId}/plans`, json('POST', { clauses, note })),
+  getPlan: (planId) => req(`/plans/${planId}`),
+
+  // 预演
+  simulate: (caseId, plan, planId = null) =>
+    req('/simulate', json('POST', { case_id: caseId, plan, plan_id: planId })),
   getJob: (id) => req(`/jobs/${id}`),
+  getRun: (id) => req(`/runs/${id}`),
+
+  // 单句分析
   analyze: (caseId, party, text) =>
-    req('/analyze', {
-      method: 'POST',
-      body: JSON.stringify({ case_id: caseId, party, text }),
-    }),
+    req('/analyze', json('POST', { case_id: caseId, party, text })),
 }
