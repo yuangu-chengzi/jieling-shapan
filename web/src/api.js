@@ -48,4 +48,14 @@ export const api = {
   // 单句分析
   analyze: (caseId, party, text) =>
     req('/analyze', json('POST', { case_id: caseId, party, text })),
+
+  // ── 多轮对抗预演 ──
+  createNegotiation: (caseId, plan, maxRounds = 6) =>
+    req('/negotiations', json('POST', { case_id: caseId, plan, max_rounds: maxRounds })),
+  getNegotiation: (negId) => req(`/negotiations/${negId}`),
+  stepNegotiation: (negId) => req(`/negotiations/${negId}/step`, { method: 'POST' }),
+  finishNegotiation: (negId) => req(`/negotiations/${negId}/finish`, { method: 'POST' }),
+  updatePersona: (negId, patch) =>
+    req(`/negotiations/${negId}/personas`, json('PATCH', patch)),
+  listNegotiations: (caseId) => req(`/cases/${caseId}/negotiations`),
 }

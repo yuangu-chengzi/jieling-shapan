@@ -47,6 +47,16 @@ public final class Dtos {
             @NotNull @Size(min = 1, max = 12) List<Clause> plan
     ) {}
 
+    /** 调解员中途改人设用。role 指明改谁，其余只传要改的字段。 */
+    public record PersonaPatch(@NotBlank String role, String position, String bottomLine,
+                               List<String> lifeSituation, String notes) {}
+
+    public record NegotiateCreate(
+            @NotBlank String caseId,
+            @NotNull @Size(min = 1, max = 12) List<Clause> plan,
+            Integer maxRounds
+    ) {}
+
     public record Analyze(
             @NotBlank String caseId,
             @NotBlank String party,

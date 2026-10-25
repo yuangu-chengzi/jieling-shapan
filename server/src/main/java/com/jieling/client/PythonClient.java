@@ -65,6 +65,30 @@ public class PythonClient {
         return mapper.readTree(resp.body());
     }
 
+    /** 跑一轮对抗预演。状态整个发过去，拿回下一轮。 */
+    public JsonNode negotiateStep(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/negotiate/step", body);
+    }
+
+    /** 对话结束，出推荐方案。 */
+    public JsonNode negotiateFinalize(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/negotiate/finalize", body);
+    }
+
+    private JsonNode postJson(String path, Object body) throws IOException, InterruptedException {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .timeout(Duration.ofSeconds(timeoutSeconds))
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        mapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() / 100 != 2) {
+            throw new IOException("Python 调用失败（HTTP " + resp.statusCode() + "）：" + resp.body());
+        }
+        return mapper.readTree(resp.body());
+    }
+
     /**
      * 跑预演。每收到一行就回调一次，最后一行是 {@code {"type":"done"}} 或 {@code {"type":"error"}}。
      *

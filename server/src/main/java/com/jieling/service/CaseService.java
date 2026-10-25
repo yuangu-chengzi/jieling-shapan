@@ -8,6 +8,7 @@ import com.jieling.domain.RunEntity;
 import com.jieling.dto.Dtos;
 import com.jieling.repo.CaseRepo;
 import com.jieling.repo.PlanRepo;
+import com.jieling.repo.NegotiationRepo;
 import com.jieling.repo.RunRepo;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -28,12 +29,15 @@ public class CaseService {
     private final CaseRepo cases;
     private final PlanRepo plans;
     private final RunRepo runs;
+    private final NegotiationRepo negotiations;
     private final ObjectMapper mapper;
 
-    public CaseService(CaseRepo cases, PlanRepo plans, RunRepo runs, ObjectMapper mapper) {
+    public CaseService(CaseRepo cases, PlanRepo plans, RunRepo runs,
+                       NegotiationRepo negotiations, ObjectMapper mapper) {
         this.cases = cases;
         this.plans = plans;
         this.runs = runs;
+        this.negotiations = negotiations;
         this.mapper = mapper;
     }
 
@@ -105,6 +109,7 @@ public class CaseService {
         if (!cases.existsById(caseId)) {
             return false;
         }
+        negotiations.deleteByCaseId(caseId);
         runs.deleteByCaseId(caseId);
         plans.deleteByCaseId(caseId);
         cases.deleteById(caseId);

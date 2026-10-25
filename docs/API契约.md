@@ -133,7 +133,110 @@
 
 ---
 
-## 二、方案预演（异步）
+## 一·六、多轮对抗预演 ⭐ 产品主流程
+
+> **一轮一个请求**，不是一个请求跑完整场。
+> 因为调解员要在轮次之间改人设 —— 那是产品的一部分，不是可选项。
+
+### `POST /api/negotiations`
+
+```json
+{
+  "case_id": "c_1",
+  "plan": [{"clause_id": "1", "text": "九点前结束练琴"}],
+  "max_rounds": 6
+}
+```
+
+响应 `201`：完整状态
+
+```json
+{
+  "neg_id": "n_abc123",
+  "case_id": "c_1",
+  "status": "running",
+  "max_rounds": 6,
+  "round_no": 0,
+  "plan": [{"clause_id": "1", "text": "九点前结束练琴"}],
+  "personas": {
+    "甲方": {"name": "孙某", "role": "甲方", "position": "…", "bottom_line": "…",
+             "life_situation": [], "notes": ""},
+    "乙方": {"name": "赵某", "role": "乙方", "position": "…", "bottom_line": "…",
+             "life_situation": [], "notes": ""}
+  },
+  "turns": []
+}
+```
+
+> `personas` 从案子的当事人初始化。`bottom_line` 是调解员填的推断，**只在系统内使用**。
+
+### `POST /api/negotiations/{neg_id}/step`
+
+跑一轮（一个人说一次话）。响应是完整状态，`turns` 多一条。
+
+每个 `turn` 有两层：
+
+```json
+{
+  "round_no": 3,
+  "speaker": "甲方",
+  "speech": "你说了这么多还是不肯道歉？那两千块我可以不要，但道歉不能免。",
+
+  "position": "坚持必须道歉，赔偿可以放弃",
+  "acceptable_if": "对方当面道歉",
+  "conceded": "明确表示可以放弃两千元赔偿",
+  "probing": "试探对方是否愿意在调解员面前正式道歉"
+}
+```
+
+**`speech` 是对方能听到的；后四项只有分析层能看到。**
+立场随轮次移动的过程，就是底线被试探出来的过程。
+
+### `PATCH /api/negotiations/{neg_id}/personas`
+
+调解员中途改人设。只传要改的字段：
+
+```json
+{"role": "乙方", "bottom_line": "其实可以接受书面致歉，但绝不当面说对不起"}
+```
+
+响应是完整状态。**下一轮立刻生效；已经说过的话不变 —— 那是历史。**
+
+### `POST /api/negotiations/{neg_id}/finish`
+
+对话结束，出推荐方案。
+
+```json
+{
+  "recommendation": {
+    "plan": [
+      {"clause_id": "1", "text": "九点前结束练琴"},
+      {"clause_id": "2", "text": "手写道歉信，表明歉意但不承认练琴本身有错"}
+    ],
+    "why": "乙方第4轮拒绝当面道歉，甲方第3轮坚持…因此引入书面道歉作为替代",
+    "zopa": [
+      {"issue": "道歉形式", "a_needs": "当面诚恳道歉", "b_offers": "绝不道歉",
+       "overlap": "没有", "note": ""}
+    ],
+    "unresolved": ["道歉的字面定义"],
+    "next_move": "分头沟通：问甲方能否接受书面形式"
+  }
+}
+```
+
+> `zopa[].overlap` 只能是 `有` / `没有` / `需要新变量`。
+> 说"没有"是允许的，也是常对的 —— 不要硬凑一个方案。
+
+### `GET /api/cases/{case_id}/negotiations`
+
+列表，每条只给概要（neg_id / status / round_no / max_rounds / created_at）。
+
+---
+
+## 二、方案预演（异步，旧版单轮评估）
+
+> ⚠️ **这是旧的一轮评估，产品主流程已经换成上面的一·六。**
+> 保留是因为它快（30 秒），适合快速扫一眼；但它不是对抗预演。
 
 预演一次约 **50–60 秒**（3 次模型调用）。**必须异步**，不能做成点了转圈等。
 
@@ -337,3 +440,4 @@
 | 2026-10-22 | 首版：cases / simulate / jobs / analyze / health |
 | 2026-10-22 | judge 增加 cross_note；rejection_points 改由代码计算（形状不变） |
 | 2026-10-24 | 持久化端点；parties 增加可选字段 life_situation |
+| 2026-10-25 | **多轮对抗预演**（一·六），成为产品主流程；旧的单轮评估降级为快速扫一眼 |

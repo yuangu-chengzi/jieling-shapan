@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 
 from app import store
 from app.llm import LLMError, MaaSClient
+from app import negotiate as ng
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
 
@@ -430,6 +431,81 @@ def internal_simulate(body: InternalSimIn):
 @app.post("/internal/analyze")
 def internal_analyze(body: AnalyzeIn):
     return analyze(body)
+
+
+# ── 内部接口：多轮对抗预演（给 Java 调）────────────────────────────
+
+class NegPersona(BaseModel):
+    name: str
+    role: str = ""
+    position: str = ""
+    bottom_line: str = ""
+    life_situation: list[str] = Field(default_factory=list)
+    notes: str = ""
+
+
+class NegTurn(BaseModel):
+    round_no: int = 0
+    speaker: str = ""
+    speech: str = ""
+    position: str = ""
+    acceptable_if: str = ""
+    conceded: str = ""
+    probing: str = ""
+
+
+class NegStateIn(BaseModel):
+    case_id: str
+    summary: str
+    plan: list[ClauseIn]
+    personas: dict[str, NegPersona]
+    turns: list[NegTurn] = Field(default_factory=list)
+    max_rounds: int = 6
+
+
+def _to_state(body: NegStateIn) -> ng.NegState:
+    return ng.NegState(
+        case_id=body.case_id, summary=body.summary,
+        plan=[ng.Clause(**c.model_dump()) for c in body.plan],
+        personas={k: ng.Persona(**v.model_dump()) for k, v in body.personas.items()},
+        turns=[ng.Turn(**t.model_dump()) for t in body.turns],
+        max_rounds=body.max_rounds,
+    )
+
+
+@app.post("/internal/negotiate/step")
+def internal_negotiate_step(body: NegStateIn):
+    """跑一轮，返回这一轮 + 是否已到轮数上限。
+
+    Java 持有全部状态，这里只负责「根据当前状态算出下一轮」。
+    """
+    state = _to_state(body)
+    if state.done:
+        return {"done": True, "turn": None, "warning": "已经到轮数上限"}
+    try:
+        turn = ng.step(_client(), state)
+    except Exception as exc:  # noqa: BLE001
+        return {"done": False, "turn": None, "warning": f"{type(exc).__name__}: {exc}"}
+    if turn is None:
+        return {"done": False, "turn": None,
+                "warning": state.warnings[-1] if state.warnings else "本轮失败"}
+    return {"done": state.done, "turn": turn.model_dump(), "warning": None}
+
+
+@app.post("/internal/negotiate/finalize")
+def internal_negotiate_finalize(body: NegStateIn):
+    """对话结束，出推荐方案。"""
+    state = _to_state(body)
+    if not state.turns:
+        _err(400, "no_turns", "还没有任何对话，无法生成推荐方案")
+    try:
+        rec = ng.finalize(_client(), state)
+    except Exception as exc:  # noqa: BLE001
+        _err(502, "finalize_failed", f"{type(exc).__name__}: {exc}")
+    if rec is None:
+        _err(502, "finalize_failed",
+             state.warnings[-1] if state.warnings else "分析师没有产出结果")
+    return {"recommendation": rec.model_dump(), "warnings": state.warnings}
 
 
 # ── 静态前端 ────────────────────────────────────────────────────────
