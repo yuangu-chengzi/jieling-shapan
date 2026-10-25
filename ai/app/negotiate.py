@@ -1,0 +1,375 @@
+# -*- coding: utf-8 -*-
+"""
+多轮对抗预演。
+
+## 和旧版（simulate.py）的根本区别
+
+旧版：方案 → 双方各表态一次 → 裁判汇总。**那是个方案评价器。**
+
+这一版：方案 → 双方**来回对话多轮**，每轮只暴露一点信息 → 最后给**推荐方案**。
+底线不是一次说清的，是**被对方一轮一轮逼出来的**。
+
+## 每一轮的产物
+
+每个当事人说话时，除了解释性的 `speech`（对方能看到），
+还要给出**只有分析层能看到**的四项：
+
+    position       我现在的立场
+    acceptable_if  什么条件下我能接受（还没到就写"还不能"）
+    conceded       这一轮我让了什么
+    probing        我这一轮在试探对方什么
+
+**立场随轮次移动的过程，就是底线被试探出来的过程。**
+
+## 人在回路
+
+每轮结束，调解员可以改人设（公开立场 / 私密底线 / 生活状况），下一轮立刻生效。
+这就是「你可以在过程中修改他们形象，使得结果更准确」。
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+from .llm import LLMError, MaaSClient, parse_json
+
+Role = Literal["甲方", "乙方"]
+
+
+class Clause(BaseModel):
+    clause_id: str
+    text: str
+
+
+class Persona(BaseModel):
+    """一个当事人的设定。bottom_line 是私密的，对方 agent 看不到。"""
+
+    name: str
+    role: str = ""
+    position: str = Field(description="公开立场")
+    bottom_line: str = Field(description="私密底线，只有他自己的 agent 看得到")
+    life_situation: list[str] = Field(default_factory=list)
+    notes: str = ""
+
+
+class Turn(BaseModel):
+    """一轮发言。speech 是说出口的，其余四项是内部状态。"""
+
+    # 这两个由代码填，不由模型给 —— 模型只需要产出发言内容
+    round_no: int = 0
+    speaker: str = ""
+    speech: str = Field(description="说出口的话")
+    position: str = Field(description="当前立场")
+    acceptable_if: str = Field(description="什么条件下能接受；还不能就写「还不能」")
+    conceded: str = Field(description="这一轮让了什么；没让写「无」")
+    probing: str = Field(description="这一轮在试探对方什么")
+
+
+class ZopaItem(BaseModel):
+    issue: str = Field(description="争点，如 金额 / 道歉 / 工期")
+    a_needs: str = Field(description="甲方在这上面的最低要求")
+    b_offers: str = Field(description="乙方在这上面最多能给到")
+    overlap: Literal["有", "没有", "需要新变量"]
+    note: str = ""
+
+
+class Recommendation(BaseModel):
+    """整场预演的结论 —— 给调解员看的东西。"""
+
+    plan: list[Clause] = Field(description="推荐方案，逐条")
+    why: str = Field(description="为什么这么改，要指回对话里的哪一句")
+    zopa: list[ZopaItem] = Field(default_factory=list)
+    unresolved: list[str] = Field(default_factory=list, description="还没解决的")
+    next_move: str = Field(description="调解员下一步最先做的那件事")
+
+
+@dataclass
+class NegState:
+    case_id: str
+    summary: str
+    plan: list[Clause]
+    personas: dict[str, Persona]       # key: 甲方 / 乙方，**可变**
+    turns: list[Turn] = field(default_factory=list)
+    max_rounds: int = 6
+    recommendation: Recommendation | None = None
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def round_no(self) -> int:
+        return len(self.turns)
+
+    @property
+    def done(self) -> bool:
+        return self.round_no >= self.max_rounds
+
+    def speaker(self) -> str:
+        """轮流说话。"""
+        keys = list(self.personas.keys())
+        return keys[self.round_no % len(keys)]
+
+    def transcript_text(self) -> str:
+        if not self.turns:
+            return "（还没人说话）"
+        lines = []
+        for t in self.turns:
+            lines.append(f"第{t.round_no}轮 {t.speaker}：{t.speech}")
+        return "\n".join(lines)
+
+    def internal_text(self) -> str:
+        """内部立场变化 —— 只给最后的分​​析师看，不给对方。"""
+        if not self.turns:
+            return "（无）"
+        out = []
+        for t in self.turns:
+            out.append(f"第{t.round_no}轮 {t.speaker}\n"
+                       f"  立场：{t.position}\n"
+                       f"  可接受条件：{t.acceptable_if}\n"
+                       f"  本轮让步：{t.conceded}\n"
+                       f"  在试探：{t.probing}")
+        return "\n".join(out)
+
+
+SYS_PARTY = """你在扮演一场调解里的**一方当事人**。你不是调解员，不是助手，你是坐在这张桌子上的人。
+
+{turn_rule}
+
+**三条铁律：**
+
+1. **你只为自己的利益说话，不是为了让调解员好做。**
+   该拒绝就拒绝，该强硬就强硬。真人不会因为对方开口就点头。
+
+2. **你的底线不能直接说出来。**
+   对方试探你时，你可以含糊、可以反问、可以把话题岔开、可以说"你先把你的数说出来"。
+   **只有对方给的条件真的触到你底线时，你才松口，而且要表现得不情愿。**
+
+3. **每一轮至少要透露一点信息，但不要全说。**
+   真人谈判就是这样：既不能全交底，也不能一句话不说。
+
+**另外：**
+- 说话要像真人，不要写报告，不要列举一二三。
+- 你的让步必须是**具体的**（数字、期限、条件），不是"我可以考虑"。
+- 如果对方这轮说的完全没触及你的底线，就明确拒绝，并说出你真正想要什么。
+
+只输出 JSON。"""
+
+USER_PARTY = """案情：
+{summary}
+
+你是：{name}（{role}）
+你的公开立场：{position}
+你的私密底线（**绝对不能说出口，但要守住**）：{bottom_line}
+生活状况：{life}
+补充：{notes}
+
+调解员提出的方案：
+{plan}
+
+到目前为止的对话：
+{transcript}
+
+第 {round_no} 轮，轮到你说话。
+
+输出：
+{{
+  "speech": "你说出口的话，像真人说话，不要写报告",
+  "position": "你现在的立场（一句话，给自己和分析看）",
+  "acceptable_if": "什么条件下你会接受；还不能接受就写「还不能」",
+  "conceded": "这一轮你让了什么，要具体；没让就写「无」",
+  "probing": "你这一轮在试探对方什么"
+}}"""
+
+
+SYS_ANALYST = """你是这次预演的分析师。你读完了整场对话，**包括双方没说出口的东西**。
+
+你不是裁判，不判谁对谁错。你的任务是根据这场对话，给调解员一份**能直接用的东西**：
+
+1. **推荐方案** —— 逐条写。要基于你看到的信息，判断哪一版最可能被两边同时接受。
+   不要写"双方各退一步"这种废话，要写具体的数字、期限、条件。
+2. **逐争点的接受区间** —— 甲方最低要什么、乙方最多能给什么、有没有重合。
+3. **还没解决的** —— 哪些是真的卡死了。
+4. **下一步** —— 调解员最先该做的那一件事。
+
+⚠️ **注意**：
+- 有些"条件"是嘴上说的，有些是**试探中被逼出来的**（看内部立场的变化）。
+  后者更可信。
+- 如果反复试探后双方区间**没有重合**，就直说没有，不要硬凑一个方案。
+- `why` 要能指回对话里具体哪一句。
+
+只输出 JSON。"""
+
+USER_ANALYST = """案情：
+{summary}
+
+调解员最初提的方案：
+{plan}
+
+**对话记录（双方说出口的）：**
+{transcript}
+
+**内部立场变化（双方没说出口的，只有你能看到）：**
+{internal}
+
+请输出：
+{{
+  "plan": [
+    {{"clause_id": "1", "text": "推荐方案的第一条，要具体"}},
+    {{"clause_id": "2", "text": "第二条"}}
+  ],
+  "why": "为什么这么改，指回对话里的具体句子",
+  "zopa": [
+    {{"issue": "争点名", "a_needs": "甲方最低要求", "b_offers": "乙方最多能给",
+      "overlap": "有 / 没有 / 需要新变量", "note": ""}}
+  ],
+  "unresolved": ["还没解决的"],
+  "next_move": "调解员下一步最先做的那件事"
+}}"""
+
+
+def _fmt_plan(plan: list[Clause]) -> str:
+    return "\n".join(f"{c.clause_id}. {c.text}" for c in plan)
+
+
+def _call(client: MaaSClient, system: str, user: str, model_cls,
+          *, temperature: float, max_tokens: int):
+    prompt = user
+    last = ""
+    for attempt in range(2):
+        raw = client.chat(system, prompt, temperature=temperature, max_tokens=max_tokens)
+        try:
+            return model_cls.model_validate(parse_json(raw)), ""
+        except json.JSONDecodeError as exc:
+            last = f"JSON 解析失败：{exc}"
+        except ValidationError as exc:
+            last = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
+                             for e in exc.errors())
+        if attempt == 0:
+            prompt = (user + f"\n\n⚠️ 上一次输出有格式问题：{last}\n"
+                             "请严格按上面的 JSON 结构重出，只输出 JSON。")
+    return None, last
+
+
+def _party_system(turn_no: int, total: int) -> str:
+    if turn_no == 1:
+        rule = "这是**开场**。调解员刚把方案摆上桌，你要说出你的第一反应。"
+    elif turn_no >= total:
+        rule = "这是**最后一轮**。你要给出最终立场：接，还是不接，什么条件。"
+    else:
+        rule = "这是**中局**。对方刚说完，你要回应他，同时继续争取你的利益。"
+    return SYS_PARTY.format(turn_rule=rule)
+
+
+def step(client: MaaSClient, state: NegState, *,
+         temperature: float = 0.7) -> Turn | None:
+    """跑一轮（一个人说一次话）。返回这一轮，失败返回 None。"""
+    if state.done:
+        return None
+    who = state.speaker()
+    p = state.personas[who]
+    life = "、".join(p.life_situation) if p.life_situation else "（未填）"
+
+    turn_no = state.round_no + 1
+    system = _party_system(turn_no, state.max_rounds)
+    user = USER_PARTY.format(
+        summary=state.summary, name=p.name, role=p.role or who,
+        position=p.position, bottom_line=p.bottom_line, life=life,
+        notes=p.notes or "（无）", plan=_fmt_plan(state.plan),
+        transcript=state.transcript_text(), round_no=turn_no)
+
+    turn, err = _call(client, system, user, Turn,
+                      temperature=temperature, max_tokens=700)
+    if turn is None:
+        state.warnings.append(f"第{turn_no}轮 {who} 输出不合 schema：{err}")
+        return None
+
+    turn.round_no = turn_no
+    turn.speaker = who
+    state.turns.append(turn)
+    return turn
+
+
+def finalize(client: MaaSClient, state: NegState, *,
+             temperature: float = 0.3) -> Recommendation | None:
+    """对话结束，出推荐方案。"""
+    user = USER_ANALYST.format(
+        summary=state.summary, plan=_fmt_plan(state.plan),
+        transcript=state.transcript_text(), internal=state.internal_text())
+    rec, err = _call(client, SYS_ANALYST, user, Recommendation,
+                     temperature=temperature, max_tokens=1400)
+    if rec is None:
+        state.warnings.append(f"分析师输出不合 schema：{err}")
+        return None
+    state.recommendation = rec
+    return rec
+
+
+def update_persona(state: NegState, role: str, **changes) -> None:
+    """调解员中途改人设。下一轮立刻生效。"""
+    p = state.personas.get(role)
+    if not p:
+        raise ValueError(f"没有这个当事人：{role}")
+    for k, v in changes.items():
+        if v is None:
+            continue
+        if hasattr(p, k):
+            setattr(p, k, v)
+    state.warnings.append(
+        f"第 {state.round_no} 轮后，调解员调整了「{p.name}」的设定："
+        + "、".join(changes.keys()))
+
+
+def render(state: NegState) -> str:
+    lines = [f"# 对抗预演 · {state.case_id}", ""]
+
+    lines += ["## 方案", ""]
+    for c in state.plan:
+        lines.append(f"{c.clause_id}. {c.text}")
+
+    lines += ["", "## 对话（双方说出口的）", ""]
+    for t in state.turns:
+        lines.append(f"**第{t.round_no}轮 · {t.speaker}**")
+        lines.append(f"> {t.speech}")
+        lines.append(f"*（站在 {t.position}；让步：{t.conceded}；试探：{t.probing}）*")
+        lines.append("")
+
+    if state.recommendation:
+        r = state.recommendation
+        lines += ["## 推荐方案", ""]
+        for c in r.plan:
+            lines.append(f"{c.clause_id}. {c.text}")
+        lines += ["", f"**为什么**：{r.why}", ""]
+
+        if r.zopa:
+            lines += ["## 接受区间", "", "| 争点 | 甲方最低 | 乙方最多 | 重合 |", "|---|---|---|---|"]
+            for z in r.zopa:
+                lines.append(f"| {z.issue} | {z.a_needs} | {z.b_offers} | {z.overlap} |")
+            lines.append("")
+
+        if r.unresolved:
+            lines += ["## 还没解决的", ""]
+            for u in r.unresolved:
+                lines.append(f"- {u}")
+            lines.append("")
+
+        lines += [f"**下一步**：{r.next_move}"]
+
+    if state.warnings:
+        lines += ["", "## ⚠️ 检查", ""]
+        for w in state.warnings:
+            lines.append(f"- {w}")
+
+    return "\n".join(lines)
+
+
+def run(client: MaaSClient, state: NegState) -> NegState:
+    """跑完整场（命令行用）。UI 那边是一轮一轮调的。"""
+    while not state.done:
+        if step(client, state) is None:
+            break
+    if not state.done:
+        state.warnings.append(f"只完成了 {state.round_no}/{state.max_rounds} 轮")
+    finalize(client, state)
+    return state
