@@ -490,7 +490,10 @@ def internal_negotiate_step(body: NegStateIn):
     if turn is None:
         return {"done": False, "turn": None,
                 "warning": state.warnings[-1] if state.warnings else "本轮失败"}
-    return {"done": state.done, "turn": turn.model_dump(), "warning": None}
+    # ⚠️ 这里会把「让步与底线冲突」之类的核对结果带回去 ——
+    # 界面上要看得见，不能让分析层自己知道而调解员不知道
+    return {"done": state.done, "turn": turn.model_dump(), "warning": None,
+            "warnings": state.warnings}
 
 
 @app.post("/internal/negotiate/finalize")

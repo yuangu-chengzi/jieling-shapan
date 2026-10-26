@@ -54,7 +54,10 @@ const EMPTY_NEG = {
 const TURN = {
   round_no: 1, speaker: '甲方',
   speech: '道歉和调整时间这是必须的，但让我放弃赔偿？不行。',
-  position: '赔偿不能就这么算了', acceptable_if: '还不能', conceded: '无',
+  position: '赔偿不能就这么算了', acceptable_if: '还不能',
+  conceded: '同意当面向赵某口头致歉',
+  // ⚠️ 盲评里调解员指出的那个假让步：方某底线写着「绝不道歉」，这一轮却让了致歉
+  concession_source: '主动给的', concession_risk: '道歉',
   probing: '试探对方对赔偿的态度',
 }
 
@@ -246,6 +249,8 @@ describe('App 冒烟', () => {
     expect(t).toContain('第 1 轮')
     expect(t).toContain('道歉和调整时间这是必须的')   // 说出口的话
     expect(t).toContain('试探对方对赔偿的态度')       // 内部状态也显示了
+    // ⭐ 让步与底线冲突时必须标出来 —— 调解员得知道这条不能当边界用
+    expect(t).toContain('与底线冲突')
   })
 
   it('预演开着的时候改了条款，要明说谈的还是旧版', async () => {

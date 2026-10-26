@@ -204,6 +204,11 @@ public class NegotiationService {
         if (turn == null || turn.isNull()) {
             out.put("warning", resp.path("warning").asText("这一轮没产出结果"));
         }
+        // 让步核对的结果（比如「与底线冲突」）要一起上去 —— 不能让分析层知道而调解员不知道
+        JsonNode warns = resp.path("warnings");
+        if (warns.isArray() && !warns.isEmpty()) {
+            out.put("warnings", warns);
+        }
         return out;
     }
 

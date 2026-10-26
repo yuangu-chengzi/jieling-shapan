@@ -35,6 +35,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from . import concession as cc
 from .llm import LLMError, MaaSClient, parse_json
 
 Role = Literal["甲方", "乙方"]
@@ -57,9 +58,9 @@ class Persona(BaseModel):
 
 
 class Turn(BaseModel):
-    """一轮发言。speech 是说出口的，其余四项是内部状态。"""
+    """一轮发言。speech 是说出口的，其余是内部状态。"""
 
-    # 这两个由代码填，不由模型给 —— 模型只需要产出发言内容
+    # 这几个由代码填，不由模型给 —— 模型只需要产出发言内容
     round_no: int = 0
     speaker: str = ""
     speech: str = Field(description="说出口的话")
@@ -67,6 +68,17 @@ class Turn(BaseModel):
     acceptable_if: str = Field(description="什么条件下能接受；还不能就写「还不能」")
     conceded: str = Field(description="这一轮让了什么；没让写「无」")
     probing: str = Field(description="这一轮在试探对方什么")
+
+    # ── 让步的可信度（见 concession.py）──────────────────────────
+    concession_source: Literal["换来的", "主动给的", "没让"] = Field(
+        default="没让",
+        description="这一轮的让步怎么来的：换来的 = 对方给了具体条件我才让；"
+                    "主动给的 = 没人逼我，我自己提的；没让 = 这一轮没让步")
+    concession_trigger: str = Field(
+        default="",
+        description="如果是「换来的」，把对方那句话**原样抄一小段**过来；否则留空")
+    # ⚠️ 下面这个由代码判，不接受模型的答案
+    concession_risk: str = Field(default="", description="（代码填）与本人底线冲突的争点")
 
 
 class ZopaItem(BaseModel):
@@ -138,10 +150,12 @@ class NegState:
             return "（无）"
         out = []
         for t in self.turns:
+            mark = cc.label(t)
+            mark = f"  ← {mark}" if mark else ""
             out.append(f"第{t.round_no}轮 {t.speaker}\n"
                        f"  立场：{t.position}\n"
                        f"  可接受条件：{t.acceptable_if}\n"
-                       f"  本轮让步：{t.conceded}\n"
+                       f"  本轮让步：{t.conceded}{mark}\n"
                        f"  在试探：{t.probing}")
         return "\n".join(out)
 
@@ -166,6 +180,21 @@ SYS_PARTY = """你在扮演一场调解里的**一方当事人**。你不是调�
 - 说话要像真人，不要写报告，不要列举一二三。
 - 你的让步必须是**具体的**（数字、期限、条件），不是"我可以考虑"。
 - 如果对方这轮说的完全没触及你的底线，就明确拒绝，并说出你真正想要什么。
+
+**关于让步，必须老实交代：**
+
+让步分两种，性质完全不同：
+
+- **换来的**：对方明确给了某个具体条件（数字、期限、某项义务），你**因为这个才**松口。
+  要能指出对方是哪句话。`concession_trigger` 把那一小段**原样抄过来**。
+- **主动给的**：没人逼你，你自己为了表示诚意先让一步。
+
+⚠️ **不许对不存在的条件说"换来的"。** 对方上一句里没有具体条件，你只能说主动给的。
+被拆穿的话这一轮会作废重来。
+
+⚠️ **不许让出你底线里写明绝不让的东西。**
+如果这一轮你忍不住在底线上松了口，那不是"灵活"，那是你没守住角色 ——
+分析层会把它标成"与底线冲突"，并且**不会把它当成对方的真实边界**。
 
 只输出 JSON。"""
 
@@ -192,7 +221,9 @@ USER_PARTY = """案情：
   "position": "你现在的立场（一句话，给自己和分析看）",
   "acceptable_if": "什么条件下你会接受；还不能接受就写「还不能」",
   "conceded": "这一轮你让了什么，要具体；没让就写「无」",
-  "probing": "你这一轮在试探对方什么"
+  "probing": "你这一轮在试探对方什么",
+  "concession_source": "换来的 / 主动给的 / 没让（三选一，不许含糊）",
+  "concession_trigger": "如果填「换来的」，把对方那句话原样抄一小段过来；否则留空"
 }}"""
 
 
@@ -211,6 +242,21 @@ SYS_ANALYST = """你是这次预演的分析师。你读完了整场对话，**�
   后者更可信。
 - 如果反复试探后双方区间**没有重合**，就直说没有，不要硬凑一个方案。
 - `why` 要能指回对话里具体哪一句。
+
+⚠️ **让步分三档，内部记录里会标出来，别一视同仁：**
+
+| 标记 | 意思 | 能不能当边界用 |
+|---|---|---|
+| `← 换来的` | 对方给了具体条件才让的 | ✅ 可以，这是真的交换 |
+| `← 主动给的` | 没人逼，自己先让一步 | ⚠️ 打七折，更像客气话 |
+| `← ⚠️ 与底线冲突（X）` | 他让了 X，而 X 恰好是他底线里写明绝不让的 | ❌ **绝对不行** |
+
+**最重要的一条**：标了「与底线冲突」的让步是**模拟出来的松动，真人不会这么让**。
+推荐方案**不要建在这上面**。
+
+如果实在绕不开（不写这条方案就不成立），必须在该条的 `note` 或 `why` 里写明：
+「这条基于第 N 轮 X 的一句松动，与他的底线有出入，**需要当面核实**」。
+**不许装作没看见。**
 
 ⚠️ **`overlap` 只能填三个词之一，一个字都不能多**：
 
@@ -373,6 +419,9 @@ def step(client: MaaSClient, state: NegState, *,
 
     turn.round_no = rnd
     turn.speaker = who
+    # ⚠️ 让步可信度由代码核，模型说「换来的」不算数
+    prev = state.turns[-1] if state.turns else None
+    state.warnings.extend(cc.audit(turn, prev, p))
     state.turns.append(turn)
     return turn
 

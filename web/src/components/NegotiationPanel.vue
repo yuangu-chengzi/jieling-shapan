@@ -110,9 +110,20 @@ function sig(list) {
   return JSON.stringify((list || []).map((c) => [String(c.clause_id), (c.text || '').trim()]))
 }
 
-const hasInner = (t) =>
-  !!t.probing ||
-  (!!t.conceded && t.conceded !== '无') ||
+/**
+ * 这一轮有没有「让步」可显示。
+ *
+ * ⚠️ 优先看代码判的 `concession_source`：模型常把「没让」写成
+ * 「无（只是承认了对方的好意，但未做实质性让步）」这种长句，
+ * 光比字符串 `=== '无'` 会把它当成让步显示出来。
+ * 老记录没有这个字段，退回原来的判断。
+ */
+const hasConcession = (t) => {
+  if (t.concession_source) return t.concession_source !== '没让'
+  return !!t.conceded && t.conceded !== '无'
+}
+
+const hasInner = (t) => !!t.probing || hasConcession(t) ||
   (!!t.acceptable_if && t.acceptable_if !== '还不能')
 
 /**
@@ -192,6 +203,10 @@ async function step() {
       const next = await api.stepNegotiation(neg.value.neg_id)
       neg.value = next
       if (next.warning) ElMessage.warning(next.warning)
+      // 让步核对的结果（如「与底线冲突」）—— 调解员必须看见，不能只有分析层知道
+      for (const w of next.warnings || []) {
+        ElMessage({ message: w, type: 'warning', duration: 7000 })
+      }
       if (turns.value.length <= before) break   // 没产出就别继续打，否则会把一次失败刷成两条
     }
   } catch (e) {
@@ -446,8 +461,18 @@ watch(() => turns.value.length, async () => {
             <!-- 内部状态：给调解员看的，不是当事人说的话，视觉上必须分开 -->
             <div v-if="hasInner(t)" class="inner">
               <span class="inner-tag">仅你可见</span>
-              <span v-if="t.conceded && t.conceded !== '无'" class="inner-i">
+              <span v-if="hasConcession(t)" class="inner-i">
                 <b>让步</b>{{ t.conceded }}
+                <!-- 让步的可信度：与底线冲突的不能当对方真实边界用 -->
+                <em v-if="t.concession_risk" class="src src-bad">
+                  ⚠️ 与底线冲突（{{ t.concession_risk }}）
+                </em>
+                <em v-else-if="t.concession_source === '换来的'" class="src src-ok">
+                  换来的
+                </em>
+                <em v-else-if="t.concession_source === '主动给的'" class="src src-meh">
+                  主动给的
+                </em>
               </span>
               <span v-if="t.acceptable_if && t.acceptable_if !== '还不能'" class="inner-i">
                 <b>可接受</b>{{ t.acceptable_if }}
@@ -755,6 +780,13 @@ watch(() => turns.value.length, async () => {
   padding: 0 6px; border-radius: 3px;
 }
 .inner-i b { color: var(--text-2); font-weight: 600; margin-right: 4px; }
+.src {
+  margin-left: 6px; padding: 0 6px; border-radius: 3px;
+  font-style: normal; font-size: 11px;
+}
+.src-ok { background: var(--ok-soft); color: var(--ok); }
+.src-meh { background: var(--bg); color: var(--text-3); }
+.src-bad { background: var(--bad-soft); color: var(--bad); font-weight: 600; }
 
 /* ── 推荐方案 ── */
 .rec {
