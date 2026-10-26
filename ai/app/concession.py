@@ -192,9 +192,11 @@ def audit_recommendation(clauses, personas) -> list[str]:
         for role, p in (personas or {}).items():
             topic = conflicts_bottom_line(text, getattr(p, "bottom_line", "") or "")
             if topic:
+                # ⚠️ 这段话会直接显示在界面上，**不要写 markdown** ——
+                #    上一次把加粗星号写进来了，界面上原样显示了两个星号
                 notes.append(
                     f"第{c.clause_id}条要求「{p.name}（{role}）」在「{topic}」上让步，"
-                    f"但他的人设底线写着绝不让 —— 这条是推演出来的折中，**没有当事人答应过**，"
+                    f"但他的人设底线写着绝不让 —— 这条是推演出来的折中，没有当事人答应过，"
                     f"摆上桌之前必须当面确认"
                 )
     return notes

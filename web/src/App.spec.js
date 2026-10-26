@@ -93,6 +93,8 @@ const FINISHED_NEG = {
     ],
     unresolved: ['道歉的字面定义'],
     next_move: '分头沟通',
+    // ⚠️ 代码扫出来的「这条是推演出来的折中，当事人没答应过」
+    caution: ['第 2 条要求「赵某（乙方）」在「道歉」上让步，但他的人设底线写着绝不让'],
   },
 }
 
@@ -289,6 +291,9 @@ describe('App 冒烟', () => {
     expect(t).toContain('道歉形式')
     expect(t).toContain('没有')          // 接受区间里「没有重合」
     expect(t).toContain('分头沟通')      // 下一步
+    // ⭐ 推演出来的折中必须红框标出来，不能让它混在正常条款里
+    expect(t).toContain('当事人并没有答应过')
+    expect(t).toContain('他的人设底线写着绝不让')
   })
 
   it('AI 出方案：三份不同倾向的候选，选一份填进方案桌', async () => {
