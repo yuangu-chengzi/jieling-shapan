@@ -198,7 +198,14 @@ def _rec_text(state: NegState) -> str:
     r = state.recommendation
     if not r:
         return "（还没有推荐方案）"
-    return _fmt_plan(r.plan) + f"\n\n为什么：{r.why}"
+    txt = _fmt_plan(r.plan) + f"\n\n为什么：{r.why}"
+    # ⚠️ 上一版被代码标出「当事人没答应过」的地方，调整时必须一起给它看 ——
+    #    不然它会在新一版里原样再踩一遍（实测：练琴案连着两次写了书面道歉）
+    if getattr(r, "caution", None):
+        txt += ("\n\n⚠️ 上一版里，下面这些地方是推演出来的折中、**没有当事人答应过**：\n"
+                + "\n".join(f"- {c}" for c in r.caution)
+                + "\n新方案要避开它们，或者明确说明这一次为什么能成。")
+    return txt
 
 
 def _call(client: MaaSClient, system: str, user: str, model_cls, *,

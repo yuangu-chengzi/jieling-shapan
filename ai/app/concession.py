@@ -97,9 +97,12 @@ def _really_conceded(conceded: str, syns: tuple[str, ...]) -> bool:
             i = conceded.find(s, start)
             if i < 0:
                 break
-            # 往前看 8 个字。实测「拒绝使用**歉意或道歉**字样」这种，
-            # 否定词离第二个同义词有 6 个字，窗口给 4 就漏了。
-            head = conceded[max(0, i - 8):i]
+            # 往前看一段找否定词。窗口大小的来历：
+            #   4 字 —— 漏了「拒绝使用**歉意或道歉**字样」（离 6 字）
+            #   8 字 —— 漏了「**不涉及任何一方的**道歉或认错表述」（离 11 字）
+            # 中文的否定常常管住一个并列短语，「不涉及 A 或 B」里 B 离否定词很远。
+            # 窗口再放大有把真让步也吞掉的风险，所以到 16 为止，不再加。
+            head = conceded[max(0, i - 16):i]
             if not any(c in head for c in _DROP_CUES):
                 return True
             start = i + len(s)
@@ -194,9 +197,13 @@ def audit_recommendation(clauses, personas) -> list[str]:
             if topic:
                 # ⚠️ 这段话会直接显示在界面上，**不要写 markdown** ——
                 #    上一次把加粗星号写进来了，界面上原样显示了两个星号
+                #
+                # 措辞不要写「要求他让步」：条款的主语未必是他。
+                # 比如「孙某声明接受赵某的致歉」，主语是孙某，但这条里出现了道歉，
+                # 照样值得核一遍 —— 说成「要求赵某让步」会让人觉得工具读不懂句子。
                 notes.append(
-                    f"第{c.clause_id}条要求「{p.name}（{role}）」在「{topic}」上让步，"
-                    f"但他的人设底线写着绝不让 —— 这条是推演出来的折中，没有当事人答应过，"
+                    f"第{c.clause_id}条里出现了「{topic}」，而「{p.name}（{role}）」"
+                    f"的人设底线写着绝不让 —— 这条是推演出来的折中，没有当事人答应过，"
                     f"摆上桌之前必须当面确认"
                 )
     return notes
