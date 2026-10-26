@@ -2,6 +2,7 @@ package com.jieling.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jieling.domain.CaseEntity;
 import com.jieling.domain.PlanEntity;
 import com.jieling.domain.RunEntity;
@@ -120,13 +121,23 @@ public class CaseService {
 
     @Transactional
     public Map<String, Object> createPlan(String caseId, Dtos.PlanCreate req) {
+        return planView(createPlanEntity(caseId, req.clauses(), req.note()));
+    }
+
+    /**
+     * 存一个新版本，返回实体。
+     *
+     * <p>方案调整（NegotiationService）也走这里 —— 手工存版本和 AI 调整出来的版本
+     * 必须是同一套规则，否则版本号迟早撞车。
+     */
+    @Transactional
+    public PlanEntity createPlanEntity(String caseId, List<Dtos.Clause> clauses, String note) {
         int next = plans.countByCaseId(caseId) + 1;
         String id = "p_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
-        PlanEntity p = new PlanEntity(id, caseId, next, writeJson(req.clauses()),
-                req.note());
+        PlanEntity p = new PlanEntity(id, caseId, next, writeJson(clauses), note);
         plans.save(p);
         cases.findById(caseId).ifPresent(c -> { c.touch(); cases.save(c); });
-        return planView(p);
+        return p;
     }
 
     public Optional<Map<String, Object>> plan(String planId) {
@@ -137,7 +148,7 @@ public class CaseService {
         });
     }
 
-    private Map<String, Object> planView(PlanEntity p) {
+    public Map<String, Object> planView(PlanEntity p) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("plan_id", p.getPlanId());
         m.put("version", p.getVersion());
@@ -215,6 +226,27 @@ public class CaseService {
         } catch (Exception e) {
             throw new IllegalStateException("序列化失败", e);
         }
+    }
+
+    /**
+     * 当事人的设定，按 role 做键：{@code {"甲方": {...}, "乙方": {...}}}。
+     *
+     * <p>预演和方案起草都从这里取 —— 两处各写一份，迟早对不上。
+     */
+    public ObjectNode personasOf(CaseEntity c) {
+        ObjectNode personas = mapper.createObjectNode();
+        for (JsonNode p : parse(c.getPartiesJson())) {
+            ObjectNode one = mapper.createObjectNode();
+            one.put("name", p.path("name").asText());
+            one.put("role", p.path("role").asText());
+            one.put("position", p.path("position").asText(""));
+            one.put("bottom_line", p.path("bottom_line").asText(""));
+            one.set("life_situation", p.path("life_situation").isArray()
+                    ? p.get("life_situation") : mapper.createArrayNode());
+            one.put("notes", p.path("notes").asText(""));
+            personas.set(p.path("role").asText(), one);
+        }
+        return personas;
     }
 
     /** 给预演服务用：把一个案子的实体整理成 Python 需要的输入。 */

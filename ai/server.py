@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 from app import store
 from app.llm import LLMError, MaaSClient
 from app import negotiate as ng
+from app import plan_gen as pg
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
 
@@ -506,6 +507,62 @@ def internal_negotiate_finalize(body: NegStateIn):
         _err(502, "finalize_failed",
              state.warnings[-1] if state.warnings else "分析师没有产出结果")
     return {"recommendation": rec.model_dump(), "warnings": state.warnings}
+
+
+# ── 内部接口：方案生成 / 方案调整（给 Java 调）──────────────────────
+
+class PlanOptionsIn(BaseModel):
+    case_id: str = ""
+    summary: str
+    parties: dict[str, NegPersona]
+    count: int = 3
+
+
+@app.post("/internal/plan-options")
+def internal_plan_options(body: PlanOptionsIn):
+    """起草几份倾向不同的初始方案。
+
+    ⚠️ 结果**不落库** —— Java 那边拿到只是显示，调解员选中才存版本。
+    """
+    personas = {k: ng.Persona(**v.model_dump()) for k, v in body.parties.items()}
+    count = max(2, min(4, body.count))
+    try:
+        options, warnings = pg.generate_options(
+            _client(), body.case_id, body.summary, personas, count)
+    except Exception as exc:  # noqa: BLE001
+        _err(502, "options_failed", f"{type(exc).__name__}: {exc}")
+    return {"options": [o.model_dump() for o in options], "warnings": warnings}
+
+
+class ReviseIn(NegStateIn):
+    lean: str = "balanced"
+    note: str = ""
+    # 分析师上一轮的推荐方案。有就一起给它看，没有也能调。
+    recommendation: dict | None = None
+
+
+@app.post("/internal/negotiate/revise")
+def internal_negotiate_revise(body: ReviseIn):
+    """看完预演，把方案往某个方向调一次。
+
+    `changed` 由 Python 这边的代码逐条 diff 出来，不是模型自述的 ——
+    模型只负责写新条款和说明为什么。
+    """
+    if body.lean not in ("toward_a", "balanced", "toward_b"):
+        _err(400, "bad_lean", f"lean 只能是 toward_a / balanced / toward_b，收到 {body.lean}")
+    state = _to_state(body)
+    if body.recommendation:
+        state.recommendation = ng.Recommendation.model_validate(body.recommendation)
+    try:
+        rev, changed, warnings = pg.revise(_client(), state, body.lean, body.note)
+    except Exception as exc:  # noqa: BLE001
+        _err(502, "revise_failed", f"{type(exc).__name__}: {exc}")
+    if rev is None:
+        _err(502, "revise_failed", warnings[-1] if warnings else "没有产出结果")
+    return {"clauses": [c.model_dump() for c in rev.clauses],
+            "changed": changed, "why": rev.why,
+            "deltas": [d.model_dump() for d in rev.deltas],
+            "warnings": warnings}
 
 
 # ── 静态前端 ────────────────────────────────────────────────────────

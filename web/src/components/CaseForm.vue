@@ -1,14 +1,9 @@
 <script setup>
 // 新建案子和编辑案子共用这一个表单。
 // ⚠️ 别在两边各写一套 —— 字段一多就必然对不上。
-const model = defineModel({ type: Object, required: true })
+import { LIFE_OPTIONS } from '../constants'
 
-// 生活状况会并进人设喂给模型 —— 夜班、老人同住、孩子备考，
-// 这些直接决定当事人能让到哪一步。也可以自己填。
-const LIFE_OPTIONS = [
-  '上班族', '倒班/夜班', '退休', '全职在家', '独居', '与老人同住',
-  '有学龄孩子', '经济困难', '长期患病', '做小生意', '租客', '房东',
-]
+const model = defineModel({ type: Object, required: true })
 
 defineProps({
   allowRemoveParty: { type: Boolean, default: false },
@@ -41,7 +36,7 @@ function removeParty(i) {
     </el-form-item>
 
     <div class="hint" style="margin: 6px 0 10px">
-      「底线」是你自己的判断，**不会给对方 agent 看到**，
+      「底线」是你自己的判断，<b>不会给对方 agent 看到</b>，
       但它是预演准不准的关键，别空着。
     </div>
 

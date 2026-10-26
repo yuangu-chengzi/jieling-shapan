@@ -30,7 +30,7 @@ public class NegotiationController {
     public ResponseEntity<Map<String, Object>> create(@Valid @RequestBody Dtos.NegotiateCreate req) {
         int rounds = req.maxRounds() == null ? 6 : Math.max(2, Math.min(12, req.maxRounds()));
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(service.create(req.caseId(), req.plan(), rounds));
+                .body(service.create(req.caseId(), req.planId(), req.plan(), rounds));
     }
 
     @GetMapping("/negotiations/{negId}")
@@ -52,6 +52,18 @@ public class NegotiationController {
     @PostMapping("/negotiations/{negId}/finish")
     public Map<String, Object> finish(@PathVariable String negId) throws Exception {
         return service.finish(negId);
+    }
+
+    /**
+     * 看完预演，把方案往某个方向调一次。
+     *
+     * <p>**会直接存成一个新版本**，响应里带回新版本和逐条改动 ——
+     * 逐条改动是 Python 那边用代码 diff 出来的，不是模型自述的。
+     */
+    @PostMapping("/negotiations/{negId}/revise")
+    public Map<String, Object> revise(@PathVariable String negId,
+                                      @Valid @RequestBody Dtos.Revise req) throws Exception {
+        return service.revise(negId, req.lean(), req.note());
     }
 
     @GetMapping("/cases/{caseId}/negotiations")

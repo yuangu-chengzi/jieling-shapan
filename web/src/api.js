@@ -39,6 +39,11 @@ export const api = {
     req(`/cases/${caseId}/plans`, json('POST', { clauses, note })),
   getPlan: (planId) => req(`/plans/${planId}`),
 
+  // AI 起草候选方案。⚠️ 约 30 秒，界面上必须给等待提示。
+  // 结果不落库 —— 选中才填进方案桌，再走「存为版本」。
+  planOptions: (caseId, count = 3) =>
+    req(`/cases/${caseId}/plan-options`, json('POST', { count })),
+
   // 预演
   simulate: (caseId, plan, planId = null) =>
     req('/simulate', json('POST', { case_id: caseId, plan, plan_id: planId })),
@@ -50,12 +55,19 @@ export const api = {
     req('/analyze', json('POST', { case_id: caseId, party, text })),
 
   // ── 多轮对抗预演 ──
-  createNegotiation: (caseId, plan, maxRounds = 6) =>
-    req('/negotiations', json('POST', { case_id: caseId, plan, max_rounds: maxRounds })),
+  // plan_id 传的是「这条方案来自哪一版」，服务端据此算出显示用的 plan_label。
+  // 手写的方案没有版本，传 null 就行。
+  createNegotiation: (caseId, plan, maxRounds = 6, planId = null) =>
+    req('/negotiations', json('POST', { case_id: caseId, plan_id: planId, plan, max_rounds: maxRounds })),
   getNegotiation: (negId) => req(`/negotiations/${negId}`),
   stepNegotiation: (negId) => req(`/negotiations/${negId}/step`, { method: 'POST' }),
   finishNegotiation: (negId) => req(`/negotiations/${negId}/finish`, { method: 'POST' }),
   updatePersona: (negId, patch) =>
     req(`/negotiations/${negId}/personas`, json('PATCH', patch)),
   listNegotiations: (caseId) => req(`/cases/${caseId}/negotiations`),
+
+  // 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b
+  // ⚠️ 服务端会**直接存成一个新版本**，返回里带新版本 + 逐条改动（代码 diff 的）
+  revisePlan: (negId, lean, note = '') =>
+    req(`/negotiations/${negId}/revise`, json('POST', { lean, note })),
 }

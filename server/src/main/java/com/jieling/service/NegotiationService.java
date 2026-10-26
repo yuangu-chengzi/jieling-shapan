@@ -7,11 +7,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jieling.client.PythonClient;
 import com.jieling.domain.CaseEntity;
 import com.jieling.domain.NegotiationEntity;
+import com.jieling.domain.PlanEntity;
 import com.jieling.dto.Dtos;
 import com.jieling.repo.NegotiationRepo;
+import com.jieling.repo.PlanRepo;
 import com.jieling.web.NotFound;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,13 +33,15 @@ import java.util.UUID;
 public class NegotiationService {
 
     private final NegotiationRepo repo;
+    private final PlanRepo planRepo;
     private final CaseService caseService;
     private final PythonClient python;
     private final ObjectMapper mapper;
 
-    public NegotiationService(NegotiationRepo repo, CaseService caseService,
+    public NegotiationService(NegotiationRepo repo, PlanRepo planRepo, CaseService caseService,
                               PythonClient python, ObjectMapper mapper) {
         this.repo = repo;
+        this.planRepo = planRepo;
         this.caseService = caseService;
         this.python = python;
         this.mapper = mapper;
@@ -44,33 +49,61 @@ public class NegotiationService {
 
     // ── 创建 ────────────────────────────────────────────────────────
 
-    public Map<String, Object> create(String caseId, List<Dtos.Clause> plan, int maxRounds) {
+    public Map<String, Object> create(String caseId, String planId,
+                                      List<Dtos.Clause> plan, int maxRounds) {
         CaseEntity c = caseService.entity(caseId)
                 .orElseThrow(() -> new NotFound("没有这个案子：" + caseId));
 
         // 人设从案子里的当事人初始化
-        JsonNode parties = caseService.parse(c.getPartiesJson());
-        ObjectNode personas = mapper.createObjectNode();
-        for (JsonNode p : parties) {
-            ObjectNode one = mapper.createObjectNode();
-            one.put("name", p.path("name").asText());
-            one.put("role", p.path("role").asText());
-            one.put("position", p.path("position").asText(""));
-            one.put("bottom_line", p.path("bottom_line").asText(""));
-            one.set("life_situation", p.path("life_situation").isArray()
-                    ? p.get("life_situation") : mapper.createArrayNode());
-            one.put("notes", p.path("notes").asText(""));
-            personas.set(p.path("role").asText(), one);
-        }
+        ObjectNode personas = caseService.personasOf(c);
         if (personas.size() < 2) {
             throw new IllegalArgumentException("至少要两方当事人");
         }
 
         String id = "n_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        String[] tag = planTag(caseId, planId, plan);
         NegotiationEntity e = new NegotiationEntity(id, caseId, maxRounds,
-                caseService.writeJson(plan), personas.toString());
+                caseService.writeJson(plan), tag[0], tag[1], personas.toString());
         repo.save(e);
         return view(e);
+    }
+
+    /**
+     * 算出「本场预演基于哪一版」，返回 {plan_id, plan_label}。
+     *
+     * <p>⚠️ 光看 plan_id 不够：调解员可能改了条款但**还没存版本**，
+     * 那时候谈的既不是 v3 也不是 v4。所以要用条款内容再核一遍。
+     * 这个判断只能在后端做 —— 前端算的话，换个客户端就对不上了。
+     */
+    private String[] planTag(String caseId, String planId, List<Dtos.Clause> plan) {
+        if (planId == null || planId.isBlank()) {
+            // 没传版本 = 谈的是一份还没存版本的草稿。
+            // 可能是调解员手写的，也可能是 AI 起草后直接拿来试的 —— 不能只叫「手写方案」。
+            return new String[]{null, "草稿（未存版本）"};
+        }
+        Optional<PlanEntity> found = planRepo.findById(planId)
+                .filter(p -> caseId.equals(p.getCaseId()));
+        if (found.isEmpty()) {
+            // 版本被删了，但这场预演还在。不能装作什么都没发生。
+            return new String[]{planId, "未知版本（原方案已删除）"};
+        }
+        PlanEntity p = found.get();
+        String label = "v" + p.getVersion();
+        if (!normalize(caseService.parse(p.getClausesJson()))
+                .equals(normalize(caseService.parse(caseService.writeJson(plan))))) {
+            label += "（含未保存修改）";
+        }
+        return new String[]{planId, label};
+    }
+
+    /** 只比「第几条 + 条款正文」，忽略字段顺序和格式差异。 */
+    private List<String> normalize(JsonNode clauses) {
+        List<String> out = new ArrayList<>();
+        if (clauses == null || !clauses.isArray()) return out;
+        for (JsonNode c : clauses) {
+            out.add(c.path("clause_id").asText() + "\u0001" + c.path("text").asText().trim());
+        }
+        return out;
     }
 
     // ── 读 ──────────────────────────────────────────────────────────
@@ -79,15 +112,31 @@ public class NegotiationService {
         return repo.findById(negId).map(this::view);
     }
 
+    /**
+     * 这个案子跑过的所有预演，新的在前。
+     *
+     * <p>⚠️ 连同**结论一起返回**（逐争点接受区间 / 还没解决的 / 下一步），
+     * 不然「历次对比」要一场一场再拉一次，几场就是几个来回。
+     * 场次本来就不多（一个案子的方案迭代次数），一次给全更划算。
+     */
     public List<Map<String, Object>> listByCase(String caseId) {
         return repo.findByCaseIdOrderByCreatedAtDesc(caseId).stream()
                 .map(e -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("neg_id", e.getNegId());
+                    m.put("plan_id", e.getPlanId());
+                    m.put("plan_label", e.getPlanLabel());
                     m.put("status", e.getStatus());
-                    m.put("round_no", caseService.parse(e.getTurnsJson()).size());
+                    m.put("round_no", roundsOf(e));
                     m.put("max_rounds", e.getMaxRounds());
                     m.put("created_at", e.getCreatedAt());
+                    m.put("has_recommendation", e.getRecommendationJson() != null);
+                    if (e.getRecommendationJson() != null) {
+                        JsonNode rec = caseService.parse(e.getRecommendationJson());
+                        m.put("zopa", rec.path("zopa"));
+                        m.put("unresolved", rec.path("unresolved"));
+                        m.put("next_move", rec.path("next_move").asText(""));
+                    }
                     return m;
                 }).toList();
     }
@@ -98,15 +147,30 @@ public class NegotiationService {
         m.put("case_id", e.getCaseId());
         m.put("status", e.getStatus());
         m.put("max_rounds", e.getMaxRounds());
+        m.put("plan_id", e.getPlanId());
+        m.put("plan_label", e.getPlanLabel());
         m.put("plan", caseService.parse(e.getPlanJson()));
         m.put("personas", caseService.parse(e.getPersonasJson()));
         JsonNode turns = caseService.parse(e.getTurnsJson());
         m.put("turns", turns);
-        m.put("round_no", turns.size());
+        m.put("round_no", roundsOf(e));
+        // 一句一句话；前端据此知道「一轮要几个人各说一句」
+        m.put("party_count", Math.max(1, caseService.parse(e.getPersonasJson()).size()));
         if (e.getRecommendationJson() != null) {
             m.put("recommendation", caseService.parse(e.getRecommendationJson()));
         }
         return m;
+    }
+
+    /**
+     * 已经说完的**轮**数。
+     *
+     * <p>⚠️ 一轮 = 每个当事人各说一句。turns 里存的是**句**不是轮，
+     * 所以这里要除以人数。按句算的话，界面上会出现「双方都没说完就进下一轮」。
+     */
+    private int roundsOf(NegotiationEntity e) {
+        int parties = Math.max(1, caseService.parse(e.getPersonasJson()).size());
+        return caseService.parse(e.getTurnsJson()).size() / parties;
     }
 
     // ── 跑一轮 ──────────────────────────────────────────────────────
@@ -117,8 +181,7 @@ public class NegotiationService {
         if ("done".equals(e.getStatus())) {
             throw new IllegalArgumentException("这场预演已经结束了");
         }
-        int round = caseService.parse(e.getTurnsJson()).size();
-        if (round >= e.getMaxRounds()) {
+        if (roundsOf(e) >= e.getMaxRounds()) {
             throw new IllegalArgumentException("已经到轮数上限，请点「出推荐方案」");
         }
 
@@ -181,6 +244,64 @@ public class NegotiationService {
         e.touch();
         repo.save(e);
         return view(e);
+    }
+
+    // ── 基于预演结果调整方案 ────────────────────────────────────────
+
+    /**
+     * 看完这场预演，把方案往某个方向调一次，**直接存成一个新版本**。
+     *
+     * <p>为什么不让人再点一次「存为版本」：不存的话新方案就是个「手写方案」，
+     * 「本次预演基于 v3」那条血缘就断了 —— 而那正是这个功能的重点。
+     *
+     * <p>不自动开新预演：调解员可能连调三次比一比，替他开三场是浪费。
+     */
+    public Map<String, Object> revise(String negId, String lean, String note) throws Exception {
+        NegotiationEntity e = repo.findById(negId)
+                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        if (caseService.parse(e.getTurnsJson()).isEmpty()) {
+            throw new IllegalArgumentException("还没有任何对话，先跑几轮再调方案");
+        }
+
+        Map<String, Object> payload = statePayload(e);
+        payload.put("lean", lean);
+        payload.put("note", note == null ? "" : note);
+        if (e.getRecommendationJson() != null) {
+            payload.put("recommendation", caseService.parse(e.getRecommendationJson()));
+        }
+        JsonNode resp = python.negotiateRevise(payload);
+
+        List<Dtos.Clause> clauses = new ArrayList<>();
+        for (JsonNode c : resp.path("clauses")) {
+            clauses.add(new Dtos.Clause(c.path("clause_id").asText(), c.path("text").asText()));
+        }
+        if (clauses.isEmpty()) {
+            throw new IllegalStateException("方案调整没有产出条款");
+        }
+
+        // 新版本的备注写明来源，版本列表里才看得出「这条是怎么来的」
+        PlanEntity saved = caseService.createPlanEntity(e.getCaseId(), clauses,
+                leanLabel(lean) + " · 由「" + e.getPlanLabel() + "」调整");
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("plan", caseService.planView(saved));
+        out.put("changed", resp.path("changed"));
+        out.put("why", resp.path("why").asText(""));
+        out.put("deltas", resp.path("deltas"));
+        JsonNode warns = resp.path("warnings");
+        if (warns.isArray() && !warns.isEmpty()) {
+            out.put("warnings", warns);
+        }
+        return out;
+    }
+
+    /** toward_a 指的是**人设里第一个**当事人，跟对话里左边那位是同一个人。 */
+    private String leanLabel(String lean) {
+        return switch (lean) {
+            case "toward_a" -> "偏甲方";
+            case "toward_b" -> "偏乙方";
+            default -> "折中";
+        };
     }
 
     // ── 组装给 Python 的状态 ────────────────────────────────────────

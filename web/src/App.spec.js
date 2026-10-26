@@ -42,6 +42,7 @@ const CASE_DETAIL = {
 
 const EMPTY_NEG = {
   neg_id: 'n_1', case_id: 'c_1', status: 'running', max_rounds: 4, round_no: 0,
+  plan_id: 'p_1', plan_label: 'v1',
   plan: CASE_DETAIL.plans[0].clauses,
   personas: {
     甲方: { name: '孙某', role: '甲方', position: '我要他道歉', bottom_line: '道歉必须有', life_situation: [], notes: '' },
@@ -56,6 +57,22 @@ const TURN = {
   position: '赔偿不能就这么算了', acceptable_if: '还不能', conceded: '无',
   probing: '试探对方对赔偿的态度',
 }
+
+/** 两场跑完的预演：同一争点从「没有重合」变成「有」—— 对比表要看得出来的就是这件事 */
+const HISTORY = [
+  {
+    neg_id: 'n_2', plan_label: 'v2', status: 'done', round_no: 4, max_rounds: 4,
+    created_at: '2026-10-26T10:30:00+08:00', has_recommendation: true,
+    zopa: [{ issue: '道歉形式', a_needs: '书面道歉', b_offers: '书面可以', overlap: '有', note: '' }],
+    unresolved: [], next_move: '约双方签字',
+  },
+  {
+    neg_id: 'n_1', plan_label: 'v1', status: 'done', round_no: 6, max_rounds: 6,
+    created_at: '2026-10-26T10:00:00+08:00', has_recommendation: true,
+    zopa: [{ issue: '道歉形式', a_needs: '当面道歉', b_offers: '不认错', overlap: '没有', note: '' }],
+    unresolved: ['道歉的字面定义'], next_move: '分头沟通',
+  },
+]
 
 const FINISHED_NEG = {
   ...EMPTY_NEG,
@@ -77,6 +94,7 @@ const FINISHED_NEG = {
 }
 
 let patchCalls = []
+let stepCount = 0
 
 function mockFetch() {
   return vi.fn(async (url, opts = {}) => {
@@ -102,8 +120,44 @@ function mockFetch() {
         findings: [],
       })
     }
-    if (u.endsWith('/negotiations') && method === 'POST') return ok(EMPTY_NEG, 201)
-    if (u.includes('/negotiations/n_1/step')) return ok({ ...EMPTY_NEG, round_no: 1, turns: [TURN] })
+    if (u.includes('/plan-options')) {
+      return ok({
+        options: [
+          { key: 'lean_a', label: '偏向甲方', why: '鉴定费从 6000 提到 9000',
+            clauses: [{ clause_id: '1', text: '偏甲的一条。' }] },
+          { key: 'balanced', label: '折中', why: '鉴定费各半 7500',
+            clauses: [{ clause_id: '1', text: '折中的一条。' }] },
+          { key: 'lean_b', label: '偏向乙方', why: '鉴定费降到 5000',
+            clauses: [{ clause_id: '1', text: '偏乙的一条。' }] },
+        ],
+        warnings: [],
+      })
+    }
+    if (u.includes('/revise')) {
+      return ok({
+        plan: {
+          plan_id: 'p_2', version: 2, note: '偏甲方 · 由「v1」调整',
+          clauses: [{ clause_id: '1', text: '调整后的一条。' }],
+        },
+        changed: [{ clause_id: '1', kind: '改', before: '九点前结束练琴', after: '调整后的一条。' }],
+        why: '第 1 轮甲方强调验收',
+        deltas: [{ target: '练琴时间', before: '无', after: '九点', favors: '甲方' }],
+      })
+    }
+    if (u.endsWith('/negotiations') && method === 'GET') return ok({ negotiations: HISTORY })
+    if (u.endsWith('/negotiations') && method === 'POST') {
+      stepCount = 0
+      return ok(EMPTY_NEG, 201)
+    }
+    if (/\/negotiations\/n_\d+$/.test(u) && method === 'GET') return ok(FINISHED_NEG)
+    // 一次 step = 一个人说一句。累积着返回，才测得出「一轮两句」
+    if (u.includes('/negotiations/n_1/step')) {
+      stepCount += 1
+      const turns = Array.from({ length: stepCount }, (_, i) => ({
+        ...TURN, round_no: Math.floor(i / 2) + 1,
+      }))
+      return ok({ ...EMPTY_NEG, round_no: Math.ceil(stepCount / 2), turns })
+    }
     if (u.includes('/negotiations/n_1/finish')) return ok(FINISHED_NEG)
     if (/\/api\/cases\/c_1$/.test(u)) return ok(CASE_DETAIL)
     if (u.includes('/api/cases')) return ok({ cases: [CASE_SUMMARY] })
@@ -124,9 +178,18 @@ async function openCase(w) {
   await flushPromises()
 }
 
+/** 选 v1 作为起点，再开一场预演。现在没这一步是开不了的 —— 起点必须自己定。 */
+async function startNeg(w) {
+  await w.find('.ver').trigger('click')
+  await flushPromises()
+  await w.findAll('button').find((b) => b.text().includes('开始对抗预演')).trigger('click')
+  await flushPromises()
+}
+
 describe('App 冒烟', () => {
   beforeEach(() => {
     patchCalls = []
+    stepCount = 0
     global.fetch = mockFetch()
   })
 
@@ -137,47 +200,78 @@ describe('App 冒烟', () => {
     expect(t).toContain('练琴噪音')
   })
 
-  it('点开案子进工作台，能看到案情、当事人、方案和对抗预演', async () => {
+  it('点开案子进工作台，先让人定起点方案，不自动选版本', async () => {
     const w = await mountApp()
     await openCase(w)
     const t = w.text()
-    expect(t).toContain('楼下要求道歉')     // 案情
-    expect(t).toContain('孙某')             // 当事人
-    expect(t).toContain('九点前结束练琴')   // 方案条款
-    expect(t).toContain('对抗预演')         // 新面板
-    expect(t).toContain('开始对抗预演')
+    expect(t).toContain('楼下要求道歉')       // 案情
+    expect(t).toContain('孙某')               // 当事人
+    expect(t).toContain('对抗预演')
+    // ⭐ 回归：一进来不能已经默认选了某一版
+    expect(t).toContain('先定这次要谈的方案')
+    expect(t).toContain('AI 起草 3 份')
+    expect(t).toContain('自己写')
+    expect(t).toContain('已经存过的版本')     // v1 摆在这里等人点
+    expect(t).not.toContain('九点前结束练琴') // 还没选，条款不该出现
+    const startBtn = w.findAll('.neg-bar button').find((b) => b.text().includes('开始对抗预演'))
+    expect(startBtn.attributes('disabled')).toBeDefined()
     expect(t).not.toContain('party_a')
   })
 
-  it('能开一场对抗预演，跑一轮之后对话显示出来', async () => {
+  it('选好起点后条款出现，开一场预演并跑一轮', async () => {
     const w = await mountApp()
     await openCase(w)
 
-    const start = w.findAll('button').find((b) => b.text().includes('开始对抗预演'))
-    expect(start).toBeTruthy()
-    await start.trigger('click')
+    await w.find('.ver').trigger('click')     // 选 v1
+    await flushPromises()
+    expect(w.text()).toContain('本次预演围绕这份方案')
+    expect(w.text()).toContain('九点前结束练琴')   // 选完才看得到条款
+
+    await w.findAll('button').find((b) => b.text().includes('开始对抗预演')).trigger('click')
     await flushPromises()
 
     // 创建后应该出现「下一轮」和两个人设卡
     expect(w.text()).toContain('下一轮')
     expect(w.text()).toContain('改人设')
+    // ⭐ 回归：必须说清楚本场预演基于哪一版方案
+    expect(w.text()).toContain('本次预演基于')
+    expect(w.text()).toContain('v1')
 
-    const next = w.findAll('button').find((b) => b.text().includes('下一轮'))
-    await next.trigger('click')
+    await w.findAll('button').find((b) => b.text().includes('下一轮')).trigger('click')
     await flushPromises()
 
     const t = w.text()
+    // ⭐ 一轮 = 双方各说一句：点一次「下一轮」应该出现两条发言
+    expect(w.findAll('.msg').length).toBe(2)
     expect(t).toContain('第 1 轮')
     expect(t).toContain('道歉和调整时间这是必须的')   // 说出口的话
     expect(t).toContain('试探对方对赔偿的态度')       // 内部状态也显示了
   })
 
+  it('预演开着的时候改了条款，要明说谈的还是旧版', async () => {
+    const w = await mountApp()
+    await openCase(w)
+    await startNeg(w)
+
+    // 还没改动，不该有警告
+    expect(w.text()).not.toContain('本场预演谈的仍是')
+
+    // ⚠️ 案子列表里也有一个「编辑」（和工作台同时挂着），要选方案面板那个
+    await w.findAll('.panel-hd button').find((b) => b.text().trim() === '编辑').trigger('click')
+    await flushPromises()
+    await w.find('.clause textarea').setValue('九点前结束练琴，周末也一样。')
+    await flushPromises()
+
+    const t = w.text()
+    expect(t).toContain('本场预演谈的仍是')
+    expect(t).toContain('v1')
+  })
+
   it('出推荐方案后显示逐条方案和接受区间', async () => {
     const w = await mountApp()
     await openCase(w)
+    await startNeg(w)
 
-    await w.findAll('button').find((b) => b.text().includes('开始对抗预演')).trigger('click')
-    await flushPromises()
     await w.findAll('button').find((b) => b.text().includes('下一轮')).trigger('click')
     await flushPromises()
 
@@ -190,6 +284,71 @@ describe('App 冒烟', () => {
     expect(t).toContain('道歉形式')
     expect(t).toContain('没有')          // 接受区间里「没有重合」
     expect(t).toContain('分头沟通')      // 下一步
+  })
+
+  it('AI 出方案：三份不同倾向的候选，选一份填进方案桌', async () => {
+    const w = await mountApp()
+    await openCase(w)
+
+    await w.findAll('.panel-hd button').find((b) => b.text().includes('AI 出方案')).trigger('click')
+    await flushPromises()
+
+    const t = w.text()
+    expect(t).toContain('AI 起草初始方案')
+    expect(t).toContain('偏向甲方')
+    expect(t).toContain('偏向乙方')
+    expect(t).toContain('鉴定费从 6000 提到 9000')   // why 要显示，光看条款没法选
+    expect(t).toContain('偏乙的一条')
+
+    await w.findAll('button').find((b) => b.text().includes('填入方案桌')).trigger('click')
+    await flushPromises()
+
+    expect(w.text()).toContain('偏甲的一条')          // 默认选中第一份
+    expect(w.text()).toContain('未保存')              // 填进去还只是草稿
+  })
+
+  it('看完预演能往某一方调方案，改动逐条列出，并直接开下一场', async () => {
+    const w = await mountApp()
+    await openCase(w)
+    await startNeg(w)
+
+    await w.findAll('button').find((b) => b.text().includes('下一轮')).trigger('click')
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text().includes('出推荐方案')).trigger('click')
+    await flushPromises()
+
+    const adj = w.findAll('button').find((b) => b.text().trim() === '偏向孙某')
+    expect(adj).toBeTruthy()
+    await adj.trigger('click')
+    await flushPromises()
+
+    const t = w.text()
+    expect(t).toContain('方案已调整并存为新版本')
+    expect(t).toContain('偏甲方 · 由「v1」调整')
+    expect(t).toContain('调整后的一条')          // 新条款
+    expect(t).toContain('第 1 轮甲方强调验收')   // 为什么
+    // ⭐ 调完不能停在那 —— 已经用新版开了新一场，并跑了第一轮
+    expect(t).toContain('本次预演基于')
+    expect(w.findAll('.msg').length).toBeGreaterThan(0)
+  })
+
+  it('历次预演：两版的接受区间并排放，看得出哪一条谈通了', async () => {
+    const w = await mountApp()
+    await openCase(w)
+
+    await w.findAll('button').find((b) => b.text().includes('历次预演')).trigger('click')
+    await flushPromises()
+
+    const t = w.text()
+    expect(t).toContain('逐争点接受区间')
+    expect(t).toContain('道歉形式')          // 争点作为行
+    expect(t).toContain('当面道歉')          // v1 的甲方底线
+    expect(t).toContain('书面可以')          // v2 的乙方能给
+    expect(t).toContain('都谈通了')          // v2 没有遗留
+    expect(t).toContain('道歉的字面定义')    // v1 卡住的
+    // ⭐ 这一条从「没有」变成「有」，必须显式标出来
+    expect(t).toContain('谈通了')
+    expect(t).toContain('没有 → 有')
   })
 
   it('案子列表里就能编辑，不用点进去', async () => {

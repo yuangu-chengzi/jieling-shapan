@@ -51,8 +51,13 @@ public final class Dtos {
     public record PersonaPatch(@NotBlank String role, String position, String bottomLine,
                                List<String> lifeSituation, String notes) {}
 
+    /**
+     * planId 可选：来自某个已存版本就传，手写的就不传。
+     * 传了也只是「声称」——服务端会拿条款内容再核一遍（可能带着未保存的改动）。
+     */
     public record NegotiateCreate(
             @NotBlank String caseId,
+            String planId,
             @NotNull @Size(min = 1, max = 12) List<Clause> plan,
             Integer maxRounds
     ) {}
@@ -62,4 +67,10 @@ public final class Dtos {
             @NotBlank String party,
             @NotBlank String text
     ) {}
+
+    /** 起草几份倾向不同的初始方案。结果不落库，调解员选中才存版本。 */
+    public record PlanOptions(Integer count) {}
+
+    /** 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b */
+    public record Revise(@NotBlank String lean, String note) {}
 }

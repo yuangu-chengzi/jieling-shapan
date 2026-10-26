@@ -75,6 +75,16 @@ public class PythonClient {
         return postJson("/internal/negotiate/finalize", body);
     }
 
+    /** 看完预演，把方案往某个方向调。 */
+    public JsonNode negotiateRevise(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/negotiate/revise", body);
+    }
+
+    /** 起草几份倾向不同的初始方案。约 20 秒。 */
+    public JsonNode planOptions(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/plan-options", body);
+    }
+
     private JsonNode postJson(String path, Object body) throws IOException, InterruptedException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Content-Type", "application/json; charset=utf-8")

@@ -5,6 +5,7 @@ import { api } from '../api'
 import CaseForm from '../components/CaseForm.vue'
 import ClauseCard from '../components/ClauseCard.vue'
 import NegotiationPanel from '../components/NegotiationPanel.vue'
+import PlanOptionsDialog from '../components/PlanOptionsDialog.vue'
 import TranslateDialog from '../components/TranslateDialog.vue'
 
 const props = defineProps({ caseId: { type: String, required: true } })
@@ -22,20 +23,42 @@ const editDialog = ref(false)
 const editForm = ref(null)
 const editSaving = ref(false)
 const translateOpen = ref(false)
+const optionsOpen = ref(false)
 
 async function load() {
   const c = await api.getCase(props.caseId)
   detail.value = c
+  const keep = activePlan.value?.plan_id
   plans.value = c.plans || []
-  const latest = plans.value[plans.value.length - 1]
-  if (latest) selectPlan(latest)
-  else clauses.value = [{ clause_id: '1', text: '' }]
+
+  // ⚠️ **不自动选中最新版本**。
+  // 自动选的话，一进案子就被默认用了某一版，顶部冒出一句「本次预演基于 v1」很莫名 ——
+  // 起点必须由调解员自己定。刷新时（改完案子信息）保留原来选的那个。
+  const restored = keep ? plans.value.find((p) => p.plan_id === keep) : null
+  if (restored) selectPlan(restored)
 }
 
 function selectPlan(p) {
   activePlan.value = p
   clauses.value = p.clauses.map((x) => ({ ...x }))
   planDirty.value = false
+}
+
+/** 起点选择里点了某个已存版本 */
+function onPickPlan(p) {
+  selectPlan(p)
+  editing.value = false
+}
+
+/** 起点选择里点「自己写」：清空方案桌，进入编辑。 */
+function onWriteOwn(fromClauses) {
+  clauses.value = fromClauses?.length
+    ? fromClauses.map((c) => ({ clause_id: String(c.clause_id), text: c.text }))
+    : [{ clause_id: '1', text: '' }]
+  activePlan.value = null
+  planDirty.value = true
+  editing.value = true
+  ElMessage.success('方案桌已就绪，写完点右边的「开始对抗预演」')
 }
 
 function onEditText(i, text) {
@@ -51,6 +74,27 @@ function addClause() {
 function removeClause(i) {
   clauses.value.splice(i, 1)
   planDirty.value = true
+}
+
+/** 选中一份 AI 起草的方案 → 填进方案桌。**不落库**，还是草稿。 */
+function pickOption(o) {
+  clauses.value = o.clauses.map((c) => ({ clause_id: String(c.clause_id), text: c.text }))
+  activePlan.value = null      // 已经不是任何已存版本了
+  planDirty.value = true
+  editing.value = true
+  ElMessage.success(`已填入「${o.label}」，记得点「存为版本」`)
+}
+
+/**
+ * 方案调整出来了：服务端已经存好新版，这里只要刷新列表并切过去。
+ * 预演还停在旧版上 —— 上面的漂移提醒会告诉用户点「重来」。
+ */
+function onRevised(plan) {
+  const i = plans.value.findIndex((p) => p.plan_id === plan.plan_id)
+  if (i >= 0) plans.value[i] = plan
+  else plans.value.push(plan)
+  selectPlan(plan)
+  ElMessage.success(`已存为 v${plan.version}，要用它再跑一场请点「重来」`)
 }
 
 async function saveVersion() {
@@ -139,22 +183,26 @@ onMounted(load)
 
         <div class="panel">
           <div class="panel-hd">
-            方案
+            <span class="ph-title">方案</span>
             <el-select
               v-if="plans.length"
               :model-value="activePlan?.plan_id"
               size="small" style="width: 130px"
+              placeholder="草稿"
               @update:model-value="(id) => selectPlan(plans.find((p) => p.plan_id === id))"
             >
               <el-option v-for="p in plans" :key="p.plan_id"
                          :label="`v${p.version}${p.note ? ' · ' + p.note : ''}`" :value="p.plan_id" />
             </el-select>
             <span v-if="planDirty" class="hint" style="color: var(--warn)">· 未保存</span>
-            <div class="spacer" />
-            <el-button size="small" @click="editing = !editing">{{ editing ? '完成' : '编辑' }}</el-button>
-            <el-button v-if="editing" size="small" @click="addClause">+</el-button>
-            <el-button v-if="editing && planDirty" size="small" type="success"
-                       :loading="saving" @click="saveVersion">存为版本</el-button>
+            <!-- 放不下时整组一起换行，不然「存为版本」会孤零零掉到下一行左边 -->
+            <div class="hd-actions">
+              <el-button size="small" @click="optionsOpen = true">AI 出方案</el-button>
+              <el-button size="small" @click="editing = !editing">{{ editing ? '完成' : '编辑' }}</el-button>
+              <el-button v-if="editing" size="small" @click="addClause">+</el-button>
+              <el-button v-if="editing && planDirty" size="small" type="success"
+                         :loading="saving" @click="saveVersion">存为版本</el-button>
+            </div>
           </div>
           <div class="panel-bd">
             <ClauseCard
@@ -162,7 +210,9 @@ onMounted(load)
               :editable="editing" @update:text="(t) => onEditText(i, t)"
               @remove="removeClause(i)"
             />
-            <div v-if="!clauses.length" class="hint">还没有条款</div>
+            <div v-if="!clauses.length" class="hint">
+              还没定起点 —— 在右边「对抗预演」里选一份：AI 起草、自己写，或用已存版本
+            </div>
           </div>
         </div>
       </section>
@@ -174,12 +224,21 @@ onMounted(load)
             对抗预演
             <span class="sub">双方围绕这份方案来回谈，每轮之间你可以改人设</span>
           </div>
-          <div style="flex: 1; overflow-y: auto; min-height: 0">
+          <!-- ⚠️ 这里不能自己滚 —— 滚动必须交给 NegotiationPanel 内部，
+               否则「本次预演基于 v3」和「下一轮」会随着对话一起滚走 -->
+          <div class="neg-host">
             <NegotiationPanel
               v-if="detail"
               :case-id="caseId"
               :clauses="clauses"
+              :plan-id="activePlan?.plan_id || null"
+              :plans="plans"
+              :plan-dirty="planDirty"
               :parties="detail.parties"
+              @revised="onRevised"
+              @pick-plan="onPickPlan"
+              @ask-options="optionsOpen = true"
+              @write-own="onWriteOwn"
             />
           </div>
         </div>
@@ -187,6 +246,7 @@ onMounted(load)
     </div>
 
     <TranslateDialog v-model="translateOpen" :case-id="caseId" :parties="detail?.parties || []" />
+    <PlanOptionsDialog v-model="optionsOpen" :case-id="caseId" @pick="pickOption" />
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />
@@ -213,7 +273,9 @@ onMounted(load)
 }
 .col { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
 .col-main { overflow: hidden; }
+.neg-host { flex: 1; min-height: 0; display: flex; }
 .life-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.hd-actions { display: flex; gap: 8px; margin-left: auto; }
 @media (max-width: 1100px) {
   .board2 { grid-template-columns: 1fr; overflow-y: auto; }
   .col { overflow: visible; }

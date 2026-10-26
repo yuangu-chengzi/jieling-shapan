@@ -104,12 +104,17 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* 按钮一多（编辑 / + / 存为版本）挤不下时换行，别把标题和下拉压成两行字 */
+  flex-wrap: wrap;
+  row-gap: 6px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
   font-weight: 600;
   font-size: 13px;
   color: var(--text);
 }
+.panel-hd > .ph-title { white-space: nowrap; }
+.panel-hd > .hint { white-space: nowrap; }
 .panel-hd .sub {
   font-weight: 400;
   color: var(--text-3);

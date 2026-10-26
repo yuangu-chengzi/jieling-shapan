@@ -30,6 +30,19 @@ public class NegotiationEntity {
     @Column(columnDefinition = "TEXT", nullable = false)
     private String planJson;
 
+    /**
+     * 这份方案来自哪个版本；调解员手写的没有版本，就是 null。
+     *
+     * <p>⚠️ 只有 planJson 是不够的 —— 案子里可能已经存了 v1..v4，
+     * 界面上必须能说清「本场预演谈的是哪一版」。
+     */
+    @Column(length = 40)
+    private String planId;
+
+    /** 显示用："v3" / "v3（含未保存修改）" / "草稿（未存版本）"。由 Java 算，前端只显示。 */
+    @Column(length = 80)
+    private String planLabel;
+
     /** {"甲方": {...}, "乙方": {...}} —— 调解员改人设时直接覆盖 */
     @Column(columnDefinition = "TEXT", nullable = false)
     private String personasJson;
@@ -50,12 +63,15 @@ public class NegotiationEntity {
     protected NegotiationEntity() {}
 
     public NegotiationEntity(String negId, String caseId, int maxRounds,
-                             String planJson, String personasJson) {
+                             String planJson, String planId, String planLabel,
+                             String personasJson) {
         this.negId = negId;
         this.caseId = caseId;
         this.status = "running";
         this.maxRounds = maxRounds;
         this.planJson = planJson;
+        this.planId = planId;
+        this.planLabel = planLabel;
         this.personasJson = personasJson;
         this.turnsJson = "[]";
         this.createdAt = Instant.now();
@@ -69,6 +85,8 @@ public class NegotiationEntity {
     public String getStatus() { return status; }
     public int getMaxRounds() { return maxRounds; }
     public String getPlanJson() { return planJson; }
+    public String getPlanId() { return planId; }
+    public String getPlanLabel() { return planLabel; }
     public String getPersonasJson() { return personasJson; }
     public String getTurnsJson() { return turnsJson; }
     public String getRecommendationJson() { return recommendationJson; }

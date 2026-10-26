@@ -99,17 +99,30 @@ class NegState:
     warnings: list[str] = field(default_factory=list)
 
     @property
+    def party_count(self) -> int:
+        return max(1, len(self.personas))
+
+    @property
     def round_no(self) -> int:
-        return len(self.turns)
+        """已经说完的**轮**数。一轮 = 每个当事人各说一句。
+
+        ⚠️ 这里按「轮」算，不是按「句」算 —— 对话记录里两条发言属于同一轮。
+        之前按句算，界面上会出现「双方都没说完就进下一轮」，调解员看着别扭。
+        """
+        return len(self.turns) // self.party_count
 
     @property
     def done(self) -> bool:
         return self.round_no >= self.max_rounds
 
     def speaker(self) -> str:
-        """轮流说话。"""
+        """轮流说话。一句一句轮，每 party_count 句算一轮。"""
         keys = list(self.personas.keys())
-        return keys[self.round_no % len(keys)]
+        return keys[len(self.turns) % len(keys)]
+
+    def is_round_opener(self) -> bool:
+        """这一句是不是本轮的**第一句**。开场和中局的措辞不一样。"""
+        return len(self.turns) % self.party_count == 0
 
     def transcript_text(self) -> str:
         if not self.turns:
@@ -199,6 +212,15 @@ SYS_ANALYST = """你是这次预演的分析师。你读完了整场对话，**�
 - 如果反复试探后双方区间**没有重合**，就直说没有，不要硬凑一个方案。
 - `why` 要能指回对话里具体哪一句。
 
+⚠️ **`overlap` 只能填三个词之一，一个字都不能多**：
+
+    有           两边区间有重合，这个争点谈得成
+    没有         两边区间没重合，再怎么谈也谈不成
+    需要新变量   光在这个争点上加减没用，得引入别的东西（分期、第三方、替代方案…）
+
+**不许写成**「有重合」「部分有」「没有重合」「需要引入新变量」「可能」——
+带修饰、带后缀、近义词，全都算错，整份结果会作废。
+
 只输出 JSON。"""
 
 USER_ANALYST = """案情：
@@ -222,7 +244,7 @@ USER_ANALYST = """案情：
   "why": "为什么这么改，指回对话里的具体句子",
   "zopa": [
     {{"issue": "争点名", "a_needs": "甲方最低要求", "b_offers": "乙方最多能给",
-      "overlap": "有 / 没有 / 需要新变量", "note": ""}}
+      "overlap": "有", "note": "这里只能填 有 / 没有 / 需要新变量 三者之一，不要加修饰"}}
   ],
   "unresolved": ["还没解决的"],
   "next_move": "调解员下一步最先做的那件事"
@@ -233,32 +255,96 @@ def _fmt_plan(plan: list[Clause]) -> str:
     return "\n".join(f"{c.clause_id}. {c.text}" for c in plan)
 
 
+# ── 把写歪的 overlap 拉回三态 ────────────────────────────────────────
+
+_OVERLAP = ("有", "没有", "需要新变量")
+
+
+def _norm_overlap(value) -> str:
+    """把「有重合」「部分有」「需要引入新变量」这类近乎对的写法拉回三态。
+
+    ⚠️ 为什么要有这个兜底：实测里模型写了三态以外的词，
+    pydantic 直接判整份结果不合 schema —— **一场跑了两分钟的预演，
+    推荐方案就这么没了**，调解员只能重跑。
+
+    ⚠️ 但**认不出来就返回空字符串**，让它照常失败重试 ——
+    宁可报错，也不能瞎猜一个态。那是给调解员看的判断，猜错了比没有更糟。
+    """
+    s = str(value or "").strip()
+    if s in _OVERLAP:
+        return s
+    # 顺序要紧：「没有」里含「有」，必须先判否定
+    if any(k in s for k in ("没有", "没重合", "无", "否", "不重合", "不存在", "谈不成")):
+        return "没有"
+    if any(k in s for k in ("新变量", "引入", "新条件", "换思路")):
+        return "需要新变量"
+    if any(k in s for k in ("有", "重合", "一致", "谈得成")):
+        return "有"
+    return ""
+
+
+def _fix_recommendation(data: dict) -> tuple[dict, list[str]]:
+    """校验前先把 overlap 规整好。返回 (数据, 改了什么)。"""
+    notes: list[str] = []
+    for i, z in enumerate(data.get("zopa") or [], start=1):
+        if not isinstance(z, dict):
+            continue
+        raw = z.get("overlap")
+        fixed = _norm_overlap(raw)
+        if fixed and fixed != raw:
+            notes.append(f"第 {i} 个争点的重合判断「{raw}」按「{fixed}」处理")
+            z["overlap"] = fixed
+    return data, notes
+
+
 def _call(client: MaaSClient, system: str, user: str, model_cls,
-          *, temperature: float, max_tokens: int):
+          *, temperature: float, max_tokens: int, fix=None):
+    """调一次，做一次格式重试。
+
+    `fix` 是可选的「校验前先规整」钩子：拿解析出来的 dict，返回
+    (改好的 dict, 改了什么)。用来兜那些**近乎对**的写法，
+    免得一个词不对就作废整份结果。
+    """
     prompt = user
     last = ""
     for attempt in range(2):
         raw = client.chat(system, prompt, temperature=temperature, max_tokens=max_tokens)
         try:
-            return model_cls.model_validate(parse_json(raw)), ""
+            data = parse_json(raw)
         except json.JSONDecodeError as exc:
             last = f"JSON 解析失败：{exc}"
+            if attempt == 0:
+                prompt = (user + f"\n\n⚠️ 上一次输出有格式问题：{last}\n"
+                                 "请严格按上面的 JSON 结构重出，只输出 JSON。")
+            continue
+        notes: list[str] = []
+        if fix is not None:
+            data, notes = fix(data)
+        try:
+            return model_cls.model_validate(data), notes
         except ValidationError as exc:
             last = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
                              for e in exc.errors())
         if attempt == 0:
             prompt = (user + f"\n\n⚠️ 上一次输出有格式问题：{last}\n"
                              "请严格按上面的 JSON 结构重出，只输出 JSON。")
-    return None, last
+    return None, [last]
 
 
-def _party_system(turn_no: int, total: int) -> str:
-    if turn_no == 1:
+def _party_system(round_no: int, total: int, opener: bool) -> str:
+    """按「第几轮 + 是不是本轮第一句」决定说话姿态。
+
+    ⚠️ 一轮里两个人都要说一句。第一个开口的人是回应上一轮的对方，
+    不是重新开场 —— 措辞要跟着变，否则第二个人会当成第一次看到方案。
+    """
+    if round_no == 1 and opener:
         rule = "这是**开场**。调解员刚把方案摆上桌，你要说出你的第一反应。"
-    elif turn_no >= total:
+    elif round_no >= total:
         rule = "这是**最后一轮**。你要给出最终立场：接，还是不接，什么条件。"
+    elif opener:
+        rule = "这是**新一轮**。上一轮对方刚说完，你先回应他，再争取你的利益。"
     else:
-        rule = "这是**中局**。对方刚说完，你要回应他，同时继续争取你的利益。"
+        rule = "这是**同一轮里你接话**。对方刚说的那些就在眼前，直接回他。"
     return SYS_PARTY.format(turn_rule=rule)
 
 
@@ -271,21 +357,21 @@ def step(client: MaaSClient, state: NegState, *,
     p = state.personas[who]
     life = "、".join(p.life_situation) if p.life_situation else "（未填）"
 
-    turn_no = state.round_no + 1
-    system = _party_system(turn_no, state.max_rounds)
+    rnd = state.round_no + 1
+    system = _party_system(rnd, state.max_rounds, state.is_round_opener())
     user = USER_PARTY.format(
         summary=state.summary, name=p.name, role=p.role or who,
         position=p.position, bottom_line=p.bottom_line, life=life,
         notes=p.notes or "（无）", plan=_fmt_plan(state.plan),
-        transcript=state.transcript_text(), round_no=turn_no)
+        transcript=state.transcript_text(), round_no=rnd)
 
-    turn, err = _call(client, system, user, Turn,
-                      temperature=temperature, max_tokens=700)
+    turn, notes = _call(client, system, user, Turn,
+                        temperature=temperature, max_tokens=700)
     if turn is None:
-        state.warnings.append(f"第{turn_no}轮 {who} 输出不合 schema：{err}")
+        state.warnings.append(f"第{rnd}轮 {who} 输出不合 schema：{'；'.join(notes)}")
         return None
 
-    turn.round_no = turn_no
+    turn.round_no = rnd
     turn.speaker = who
     state.turns.append(turn)
     return turn
@@ -297,11 +383,15 @@ def finalize(client: MaaSClient, state: NegState, *,
     user = USER_ANALYST.format(
         summary=state.summary, plan=_fmt_plan(state.plan),
         transcript=state.transcript_text(), internal=state.internal_text())
-    rec, err = _call(client, SYS_ANALYST, user, Recommendation,
-                     temperature=temperature, max_tokens=1400)
+    rec, notes = _call(client, SYS_ANALYST, user, Recommendation,
+                       temperature=temperature, max_tokens=1400,
+                       fix=_fix_recommendation)
     if rec is None:
-        state.warnings.append(f"分析师输出不合 schema：{err}")
+        state.warnings.append(f"分析师输出不合 schema：{'；'.join(notes)}")
         return None
+    # 规整过的地方要说出来 —— 那是我们替模型做的判断，不能悄悄改
+    for n in notes:
+        state.warnings.append(f"重合判断已规整：{n}")
     state.recommendation = rec
     return rec
 

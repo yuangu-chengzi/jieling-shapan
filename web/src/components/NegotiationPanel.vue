@@ -1,39 +1,139 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import { LIFE_OPTIONS } from '../constants'
+import NegotiationHistoryDialog from './NegotiationHistoryDialog.vue'
+import RevisionDialog from './RevisionDialog.vue'
 
 const props = defineProps({
   caseId: { type: String, required: true },
   clauses: { type: Array, required: true },
+  /** 左侧当前选中的方案版本；草稿就是 null */
+  planId: { type: String, default: null },
+  /** 这个案子里已存的所有版本，起点的来源 */
+  plans: { type: Array, default: () => [] },
+  /** 左侧条款有没有未保存的改动 */
+  planDirty: { type: Boolean, default: false },
   parties: { type: Array, default: () => [] },
 })
+
+const emit = defineEmits(['revised', 'pick-plan', 'ask-options', 'write-own'])
 
 const neg = ref(null)
 const busy = ref(false)
 const error = ref('')
 const roundLimit = ref(6)
+const snapshotOpen = ref(false)
+const tail = ref(null)
 
 const editDialog = ref(false)
-const editForm = reactive({ role: '', name: '', position: '', bottom_line: '', notes: '' })
+const editForm = reactive({
+  role: '', name: '', position: '', bottom_line: '', notes: '', life_situation: [],
+})
+
+// 方案调整
+const revising = ref('')          // 正在调的方向，空表示没在调
+const revision = ref(null)
+const revisionOpen = ref(false)
+
+// 历次预演
+const historyOpen = ref(false)
+const historyCount = ref(0)
+/** 看的是历史记录（不是刚开的那一场）—— 只影响提示文案，不影响能不能接着跑 */
+const historyView = ref(false)
 
 const turns = computed(() => neg.value?.turns || [])
 const personas = computed(() => neg.value?.personas || {})
+const roleKeys = computed(() => Object.keys(personas.value))
 const rec = computed(() => neg.value?.recommendation || null)
 const done = computed(() => neg.value?.status === 'done')
+
+/** 一轮 = 每个当事人各说一句。所以"说完几句"和"说完几轮"要分开算。 */
+const partyCount = computed(() =>
+  neg.value?.party_count || roleKeys.value.length || 2)
+const roundsDone = computed(() =>
+  Math.floor(turns.value.length / partyCount.value))
 const canStep = computed(() =>
-  neg.value && !done.value && turns.value.length < neg.value.max_rounds)
+  !!neg.value && !done.value &&
+  roundsDone.value < neg.value.max_rounds)
 
-const roleCls = (speaker) => (Object.keys(personas.value)[0] === speaker ? 'bubble-a' : 'bubble-b')
+// ── 起点：进来先定谈哪一份方案 ──────────────────────────────────────
 
-async function start() {
+const startPlan = computed(() =>
+  props.plans.find((p) => p.plan_id === props.planId) || null)
+
+const hasStart = computed(() => !!startPlan.value || props.clauses.length > 0)
+
+/** 起点叫什么。存过的用版本号，没存的就叫草稿 —— 和 Java 那边算出来的口径一致。 */
+const startLabel = computed(() => {
+  if (!startPlan.value) return props.clauses.length ? '草稿（未存版本）' : ''
+  const v = `v${startPlan.value.version}`
+  return props.planDirty ? `${v}（含未保存修改）` : v
+})
+
+const snapshotPlan = computed(() => neg.value?.plan || [])
+// 老记录（加 plan_label 之前建的）没有这个字段，不能瞎猜成「手写方案」
+const snapshotLabel = computed(() => neg.value?.plan_label || '未记录版本')
+
+/** 甲方在左，乙方在右 —— 顺序按人设对象的键顺序，固定不变 */
+const isLeft = (speaker) => roleKeys.value[0] === speaker
+const nameOf = (role) => personas.value[role]?.name || role
+const initial = (role) => (nameOf(role) || role).trim().charAt(0) || role.charAt(0)
+
+const nextSpeaker = computed(() => {
+  const keys = roleKeys.value
+  if (!keys.length) return ''
+  const role = keys[turns.value.length % keys.length]
+  return personas.value[role]?.name || role
+})
+
+/**
+ * 左侧改了方案，但本场预演谈的还是旧的那份 —— 必须说出来。
+ *
+ * 这正是用户提的那个 bug：有四个版本，却不知道对话在谈哪一版。
+ * 光显示版本号还不够，「切了版本/改了条款但没重开」才是最迷惑的情况。
+ */
+const drift = computed(() => {
+  if (!neg.value || historyView.value) return ''
+  const label = snapshotLabel.value
+  if ((neg.value.plan_id || null) !== (props.planId || null)) {
+    return `左边已经切到别的方案版本了，本场预演谈的仍是「${label}」。要谈新版请点「重来」再开一场。`
+  }
+  if (sig(neg.value.plan) !== sig(props.clauses)) {
+    return `左边的条款改过了，本场预演谈的仍是「${label}」。改动要生效请点「重来」再开一场。`
+  }
+  return ''
+})
+
+function sig(list) {
+  return JSON.stringify((list || []).map((c) => [String(c.clause_id), (c.text || '').trim()]))
+}
+
+const hasInner = (t) =>
+  !!t.probing ||
+  (!!t.conceded && t.conceded !== '无') ||
+  (!!t.acceptable_if && t.acceptable_if !== '还不能')
+
+/**
+ * 开一场预演。
+ *
+ * `clauses` / `planId` 可以显式传 —— 方案调整完要立刻用**新版**开下一场，
+ * 那时候 props 还没刷新，不能读 props。
+ */
+async function start(clauses = props.clauses, planId = props.planId) {
+  const plan = clauses.map((c) => ({ clause_id: c.clause_id, text: c.text }))
+  if (!plan.length || !plan[0].text.trim()) {
+    error.value = '方案还是空的，先选一份或写几条'
+    return
+  }
   busy.value = true
   error.value = ''
   try {
-    neg.value = await api.createNegotiation(
-      props.caseId,
-      props.clauses.map((c) => ({ clause_id: c.clause_id, text: c.text })),
-      roundLimit.value)
+    neg.value = await api.createNegotiation(props.caseId, plan, roundLimit.value, planId)
+    snapshotOpen.value = false
+    historyView.value = false
+    refreshHistory()
   } catch (e) {
     error.value = e.message
   } finally {
@@ -41,14 +141,59 @@ async function start() {
   }
 }
 
+// ── 历次预演 ────────────────────────────────────────────────────────
+
+async function refreshHistory() {
+  try {
+    const res = await api.listNegotiations(props.caseId)
+    historyCount.value = (res.negotiations || []).length
+  } catch {
+    /* 数不出来不影响用 */
+  }
+}
+
+/**
+ * 打开一场历史预演。
+ *
+ * ⚠️ 这不是只读的：如果那一场没跑完，接着跑、改人设都作用在它上面 ——
+ * 那是合理的（「上次跑到一半，接着来」）。只有漂移提示会被压掉，
+ * 因为那说的是「左边的方案变了」，跟历史记录没关系。
+ */
+async function openHistory(item) {
+  busy.value = true
+  try {
+    neg.value = await api.getNegotiation(item.neg_id)
+    historyView.value = true
+    snapshotOpen.value = false
+    revision.value = null
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(refreshHistory)
+
+/**
+ * 跑**一轮**：双方各说一句。
+ *
+ * ⚠️ 一轮两句，一次 HTTP 拿一句 —— 这样第一个人说完就能显示出来，
+ * 不用两个人一起憋十几秒。中途失败就停在半轮，下一轮会从断的地方接着补。
+ */
 async function step() {
   if (!neg.value) return
   busy.value = true
   error.value = ''
   try {
-    const next = await api.stepNegotiation(neg.value.neg_id)
-    neg.value = next
-    if (next.warning) ElMessage.warning(next.warning)
+    const need = partyCount.value - (turns.value.length % partyCount.value)
+    for (let i = 0; i < need; i++) {
+      const before = turns.value.length
+      const next = await api.stepNegotiation(neg.value.neg_id)
+      neg.value = next
+      if (next.warning) ElMessage.warning(next.warning)
+      if (turns.value.length <= before) break   // 没产出就别继续打，否则会把一次失败刷成两条
+    }
   } catch (e) {
     error.value = e.message
   } finally {
@@ -62,6 +207,7 @@ async function finish() {
   error.value = ''
   try {
     neg.value = await api.finishNegotiation(neg.value.neg_id)
+    refreshHistory()
   } catch (e) {
     error.value = e.message
   } finally {
@@ -69,13 +215,19 @@ async function finish() {
   }
 }
 
-function openEdit(role) {
+function fillForm(role) {
   const p = personas.value[role]
   if (!p) return
   Object.assign(editForm, {
     role, name: p.name, position: p.position || '',
     bottom_line: p.bottom_line || '', notes: p.notes || '',
+    life_situation: [...(p.life_situation || [])],
   })
+}
+
+function openEdit(role) {
+  if (!role) return
+  fillForm(role)
   editDialog.value = true
 }
 
@@ -87,6 +239,7 @@ async function saveEdit() {
       position: editForm.position,
       bottom_line: editForm.bottom_line,
       notes: editForm.notes,
+      life_situation: editForm.life_situation,
     })
     editDialog.value = false
     ElMessage.success('人设已更新，下一轮生效')
@@ -97,10 +250,59 @@ async function saveEdit() {
   }
 }
 
+/**
+ * 看完预演，把方案往某个方向调。
+ *
+ * ⚠️ 服务端会**直接存成一个新版本** —— 这里不设「保存」按钮。
+ *    存完通知外面刷新方案列表并切到新版，全靠它自己。
+ */
+async function revise(lean) {
+  if (!neg.value || revising.value) return
+  revising.value = lean
+  error.value = ''
+  try {
+    const res = await api.revisePlan(neg.value.neg_id, lean)
+    revision.value = res
+    revisionOpen.value = true
+    if (!res.plan) return
+
+    emit('revised', res.plan)
+    // ⭐ 调完直接拿新版开下一场，并跑掉第一轮 ——
+    // 让调解员点完按钮就看见对话在动，而不是停在那里等他再点「重来」
+    await start(res.plan.clauses, res.plan.plan_id)
+    if (neg.value) await step()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    revising.value = ''
+  }
+}
+
+/** 自己写：把现在的方案抄进方案桌，退回到起点选择。 */
+function writeOwn() {
+  emit('write-own', neg.value ? neg.value.plan : null)
+  reset()
+}
+
+/** 起点选择里的「自己写」：从空白开始。 */
+function writeBlank() {
+  emit('write-own', null)
+}
+
 function reset() {
   neg.value = null
   error.value = ''
+  snapshotOpen.value = false
+  revision.value = null
+  historyView.value = false
 }
+
+// 新的一轮说完，滚到最新那条
+// （jsdom 没有 scrollIntoView，加问号跳过，冒烟测试才不会被这条打断）
+watch(() => turns.value.length, async () => {
+  await nextTick()
+  tail.value?.scrollIntoView?.({ behavior: 'smooth', block: 'end' })
+})
 </script>
 
 <template>
@@ -109,97 +311,237 @@ function reset() {
     <div class="neg-bar">
       <template v-if="!neg">
         <span class="hint">轮数</span>
-        <el-input-number v-model="roundLimit" :min="2" :max="12" size="small" style="width: 100px" />
-        <el-button type="primary" :loading="busy" @click="start">开始对抗预演</el-button>
-        <span class="hint">两名当事人将就这份方案来回谈，每轮结束你都可以改人设</span>
+        <el-input-number v-model="roundLimit" :min="2" :max="12" size="small" style="width: 96px" />
+        <span class="hint">（一轮 = 双方各说一句）</span>
+        <div class="spacer" />
+        <el-button v-if="historyCount" size="small" @click="historyOpen = true">
+          历次预演（{{ historyCount }}）
+        </el-button>
+        <el-button type="primary" :loading="busy" :disabled="!hasStart" @click="start()">
+          开始对抗预演
+        </el-button>
       </template>
       <template v-else>
         <span class="hint">
-          第 {{ turns.length }} / {{ neg.max_rounds }} 轮
+          第 {{ roundsDone }} / {{ neg.max_rounds }} 轮
         </span>
         <el-button type="primary" :loading="busy" :disabled="!canStep" @click="step">
-          下一轮（{{ personas[turns.length % 2 === 0 ? Object.keys(personas)[0] : Object.keys(personas)[1]]?.name || '…' }}说话）
+          下一轮（双方各一句）
         </el-button>
         <el-button :loading="busy" :disabled="!turns.length || done" @click="finish">
           出推荐方案
         </el-button>
+        <!-- 对话一滚，人设卡就跑上去了；而这个按钮正是「每轮之间」最常用的 -->
+        <el-button size="small" :disabled="busy" @click="openEdit(roleKeys[0])">改人设</el-button>
         <div class="spacer" />
+        <el-button v-if="historyCount" size="small" :disabled="busy" @click="historyOpen = true">
+          历次预演（{{ historyCount }}）
+        </el-button>
         <el-button size="small" :disabled="busy" @click="reset">重来</el-button>
+      </template>
+    </div>
+
+    <el-alert v-if="historyView && neg" type="info" :closable="false" show-icon
+              style="margin: 0 14px 10px">
+      <template #title>
+        正在看历史记录「{{ snapshotLabel }}」（第 {{ roundsDone }} / {{ neg.max_rounds }} 轮）。
+        接着跑、改人设都会作用在<b>这一场</b>上。
+      </template>
+    </el-alert>
+
+    <!-- ⭐ 起点：进来先定谈哪一份方案。
+         不这样的话，用户一进来就被默认用了某个版本，顶部冒出「基于 v1」会很莫名。 -->
+    <div v-if="!neg" class="start">
+      <div class="start-hd">
+        <template v-if="hasStart">本次预演围绕这份方案</template>
+        <template v-else>先定这次要谈的方案</template>
+      </div>
+
+      <div v-if="hasStart" class="start-chosen">
+        <span class="snap-label">{{ startLabel }}</span>
+        <span class="snap-n">{{ clauses.length }} 条</span>
+        <ol class="start-clauses">
+          <li v-for="c in clauses" :key="c.clause_id">{{ c.text || '（空条款）' }}</li>
+        </ol>
+      </div>
+      <div v-else class="hint" style="margin-bottom: 10px">
+        对抗预演是围绕<b>一份具体的方案</b>进行的。先选好谈哪一份，再开演：
+      </div>
+
+      <div class="start-ways">
+        <el-button size="small" @click="emit('ask-options')">AI 起草 3 份</el-button>
+        <el-button size="small" @click="writeBlank">自己写</el-button>
+      </div>
+
+      <template v-if="plans.length">
+        <div class="start-sub">或者用已经存过的版本：</div>
+        <div class="vers">
+          <div v-for="p in plans" :key="p.plan_id" class="ver"
+               :class="{ on: p.plan_id === planId }"
+               @click="emit('pick-plan', p)">
+            <span class="ver-no">v{{ p.version }}</span>
+            <span class="ver-note">{{ p.note || '（没写备注）' }}</span>
+            <span class="ver-n">{{ p.clauses.length }} 条</span>
+          </div>
+        </div>
       </template>
     </div>
 
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon
               style="margin: 0 14px 10px" />
 
-    <!-- 人设 -->
-    <div v-if="neg" class="personas">
-      <div v-for="(p, role) in personas" :key="role" class="persona" @click="openEdit(role)">
-        <div class="persona-hd">
-          <span class="p-role">{{ role }}</span>
-          <span class="p-name">{{ p.name }}</span>
-          <span class="p-edit">改人设</span>
-        </div>
-        <div class="p-pos">{{ p.position }}</div>
-        <div class="p-bottom"><b>底线</b> {{ p.bottom_line }}</div>
+    <!-- ⭐ 本次预演基于哪一版方案 —— 这个不显示，用户就不知道在谈哪版 -->
+    <div v-if="neg" class="snap">
+      <div class="snap-hd" @click="snapshotOpen = !snapshotOpen">
+        <span class="snap-k">本次预演基于</span>
+        <span class="snap-label">{{ snapshotLabel }}</span>
+        <span class="snap-n">{{ snapshotPlan.length }} 条</span>
+        <span class="snap-toggle">{{ snapshotOpen ? '收起 ▴' : '展开条款 ▾' }}</span>
       </div>
-    </div>
-
-    <!-- 对话 -->
-    <div v-if="neg" class="chat">
-      <div v-if="!turns.length" class="empty" style="padding: 40px">
-        还没开始。点「下一轮」让第一位当事人说话。
-      </div>
-      <div v-for="t in turns" :key="t.round_no" class="turn">
-        <div class="turn-hd">
-          <span class="badge">第 {{ t.round_no }} 轮</span>
-          <span class="turn-who">{{ t.speaker }}</span>
-        </div>
-        <div class="bubble" :class="roleCls(t.speaker)">{{ t.speech }}</div>
-        <div class="turn-inner">
-          <span v-if="t.conceded && t.conceded !== '无'"><b>让步</b> {{ t.conceded }}</span>
-          <span v-if="t.acceptable_if && t.acceptable_if !== '还不能'">
-            <b>可接受</b> {{ t.acceptable_if }}
-          </span>
-          <span v-if="t.probing"><b>试探</b> {{ t.probing }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- 推荐方案 -->
-    <div v-if="rec" class="rec">
-      <div class="rec-hd">推荐方案</div>
-      <ol class="rec-plan">
-        <li v-for="c in rec.plan" :key="c.clause_id">{{ c.text }}</li>
+      <ol v-if="snapshotOpen" class="snap-list">
+        <li v-for="c in snapshotPlan" :key="c.clause_id">{{ c.text }}</li>
       </ol>
-      <div class="rec-why"><b>为什么</b> {{ rec.why }}</div>
-
-      <div v-if="rec.zopa?.length" class="rec-sub">逐争点接受区间</div>
-      <table v-if="rec.zopa?.length" class="zopa">
-        <thead><tr><th>争点</th><th>甲方最低</th><th>乙方最多</th><th>重合</th></tr></thead>
-        <tbody>
-          <tr v-for="(z, i) in rec.zopa" :key="i">
-            <td>{{ z.issue }}</td><td>{{ z.a_needs }}</td><td>{{ z.b_offers }}</td>
-            <td><span :class="['ov', z.overlap === '有' ? 'ov-ok' : z.overlap === '没有' ? 'ov-bad' : 'ov-warn']">{{ z.overlap }}</span></td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div v-if="rec.unresolved?.length" class="rec-sub">还没解决的</div>
-      <ul v-if="rec.unresolved?.length" class="unresolved">
-        <li v-for="(u, i) in rec.unresolved" :key="i">{{ u }}</li>
-      </ul>
-
-      <div class="rec-next"><b>下一步</b> {{ rec.next_move }}</div>
     </div>
+
+    <el-alert v-if="drift" :title="drift" type="warning" :closable="false" show-icon
+              style="margin: 0 14px 10px" />
+
+    <!-- 人设：固定在顶上一条。完整立场左边「当事人」面板里已经有了，
+         这里只留「谁在谈、底线在哪」—— 对话滚起来也不会看不见 -->
+    <div v-if="neg" class="personas">
+      <div v-for="role in roleKeys" :key="role" class="persona" @click="openEdit(role)">
+        <span class="avatar sm" :class="isLeft(role) ? 'av-a' : 'av-b'">{{ initial(role) }}</span>
+        <span class="p-name">{{ nameOf(role) }}</span>
+        <span class="p-role">{{ role }}</span>
+        <span class="p-bottom"><b>底线</b>{{ personas[role].bottom_line }}</span>
+        <span class="p-edit">改</span>
+      </div>
+    </div>
+
+    <!-- ⚠️ 下面这块是滚动区：上面几条（控制条 / 方案版本 / 人设）必须固定 -->
+    <div class="neg-scroll">
+      <!-- ── 对话（QQ 样式：头像 + 左右分列 + 气泡尾巴）── -->
+      <div v-if="neg" class="chat">
+        <div v-if="!turns.length" class="empty" style="padding: 44px 20px">
+          还没开始。点「下一轮」让{{ roleKeys[0] ? nameOf(roleKeys[0]) : '第一位当事人' }}先说。
+        </div>
+
+        <template v-for="(t, i) in turns" :key="i">
+          <!-- 一轮里两个人各说一句，所以轮次标在**开头**，不挂在每条上 -->
+          <div v-if="i === 0 || t.round_no !== turns[i - 1].round_no" class="round-div">
+            <span>第 {{ t.round_no }} 轮</span>
+          </div>
+
+          <div class="msg" :class="isLeft(t.speaker) ? 'msg-l' : 'msg-r'">
+          <div class="avatar" :class="isLeft(t.speaker) ? 'av-a' : 'av-b'">{{ initial(t.speaker) }}</div>
+
+          <div class="msg-main">
+            <div class="msg-hd">
+              <span class="msg-name">{{ nameOf(t.speaker) }}</span>
+              <span class="msg-role">{{ t.speaker }}</span>
+            </div>
+
+            <div class="bubble">{{ t.speech }}</div>
+
+            <!-- 内部状态：给调解员看的，不是当事人说的话，视觉上必须分开 -->
+            <div v-if="hasInner(t)" class="inner">
+              <span class="inner-tag">仅你可见</span>
+              <span v-if="t.conceded && t.conceded !== '无'" class="inner-i">
+                <b>让步</b>{{ t.conceded }}
+              </span>
+              <span v-if="t.acceptable_if && t.acceptable_if !== '还不能'" class="inner-i">
+                <b>可接受</b>{{ t.acceptable_if }}
+              </span>
+              <span v-if="t.probing" class="inner-i"><b>试探</b>{{ t.probing }}</span>
+            </div>
+          </div>
+          </div>
+        </template>
+
+        <div ref="tail" class="chat-tail" />
+      </div>
+
+      <!-- 推荐方案 -->
+      <div v-if="rec" class="rec">
+        <div class="rec-hd">
+          推荐方案
+          <span class="hint" v-if="neg">基于「{{ snapshotLabel }}」</span>
+        </div>
+        <ol class="rec-plan">
+          <li v-for="c in rec.plan" :key="c.clause_id">{{ c.text }}</li>
+        </ol>
+        <div class="rec-why"><b>为什么</b> {{ rec.why }}</div>
+
+        <div v-if="rec.zopa?.length" class="rec-sub">逐争点接受区间</div>
+        <table v-if="rec.zopa?.length" class="zopa">
+          <thead><tr><th>争点</th><th>甲方最低</th><th>乙方最多</th><th>重合</th></tr></thead>
+          <tbody>
+            <tr v-for="(z, i) in rec.zopa" :key="i">
+              <td>{{ z.issue }}</td><td>{{ z.a_needs }}</td><td>{{ z.b_offers }}</td>
+              <td><span :class="['ov', z.overlap === '有' ? 'ov-ok' : z.overlap === '没有' ? 'ov-bad' : 'ov-warn']">{{ z.overlap }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div v-if="rec.unresolved?.length" class="rec-sub">还没解决的</div>
+        <ul v-if="rec.unresolved?.length" class="unresolved">
+          <li v-for="(u, i) in rec.unresolved" :key="i">{{ u }}</li>
+        </ul>
+
+        <div class="rec-next"><b>下一步</b> {{ rec.next_move }}</div>
+
+        <!-- ⭐ 汇报完了，接下来是「拿这版再推一步」-->
+        <div class="rec-adj">
+          <span class="hint">按这场预演往下推一版（会存成新版本，并直接用新版开下一场）：</span>
+          <el-button size="small" :loading="revising === 'toward_a'"
+                     :disabled="!!revising" @click="revise('toward_a')">
+            偏向{{ nameOf(roleKeys[0]) }}
+          </el-button>
+          <el-button size="small" :loading="revising === 'balanced'"
+                     :disabled="!!revising" @click="revise('balanced')">
+            折中
+          </el-button>
+          <el-button size="small" :loading="revising === 'toward_b'"
+                     :disabled="!!revising" @click="revise('toward_b')">
+            偏向{{ nameOf(roleKeys[1]) }}
+          </el-button>
+          <el-button size="small" :disabled="!!revising" @click="writeOwn">
+            自己写
+          </el-button>
+          <span v-if="revising" class="hint">· 读完整场对话，约 20 秒</span>
+        </div>
+      </div>
+    </div>
+
+    <RevisionDialog v-model="revisionOpen" :revision="revision" />
+    <NegotiationHistoryDialog v-model="historyOpen" :case-id="caseId" @open="openHistory" />
 
     <!-- 改人设弹窗 -->
     <el-dialog v-model="editDialog" :title="`改人设 · ${editForm.name}`" width="560px">
       <el-form label-width="80px">
+        <el-form-item label="改谁">
+          <el-radio-group :model-value="editForm.role" @update:model-value="fillForm">
+            <el-radio-button v-for="r in roleKeys" :key="r" :value="r">
+              {{ nameOf(r) }}
+            </el-radio-button>
+          </el-radio-group>
+        </el-form-item>
         <el-form-item label="公开立场">
           <el-input v-model="editForm.position" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" />
         </el-form-item>
         <el-form-item label="私密底线">
           <el-input v-model="editForm.bottom_line" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" />
+        </el-form-item>
+        <el-form-item label="生活状况">
+          <el-select
+            v-model="editForm.life_situation"
+            multiple filterable allow-create default-first-option
+            :reserve-keyword="false"
+            placeholder="会直接改变他能让到哪一步"
+            style="width: 100%"
+          >
+            <el-option v-for="o in LIFE_OPTIONS" :key="o" :label="o" :value="o" />
+          </el-select>
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="editForm.notes" placeholder="性格、顾虑、两家恩怨" />
@@ -217,57 +559,211 @@ function reset() {
 </template>
 
 <style scoped>
-.neg { display: flex; flex-direction: column; min-height: 0; }
+/* 顶栏和方案版本条固定，只有下面这块滚。
+   否则对话一长，「本次预演基于 v3」和「下一轮」都跟着滚走了。 */
+.neg { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .neg-bar {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 14px; border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
+  flex-wrap: wrap; flex: 0 0 auto;
+}
+/* 列布局：对话内容短的时候也要把灰底铺满，不能上半截灰下半截白 */
+.neg-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column;
 }
 .spacer { flex: 1; }
 
-.personas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 14px; }
+/* ── 起点选择 ── */
+.start { padding: 16px 18px; overflow-y: auto; min-height: 0; }
+.start-hd { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+
+.start-chosen {
+  border: 1px solid var(--accent); background: var(--accent-soft);
+  border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;
+}
+.start-clauses {
+  margin: 8px 0 0; padding-left: 20px;
+  font-size: 13px; line-height: 1.8; color: var(--text);
+}
+.start-ways { display: flex; gap: 8px; flex-wrap: wrap; }
+.start-sub { font-size: 12px; color: var(--text-3); margin: 16px 0 8px; }
+
+.vers { display: flex; flex-direction: column; gap: 6px; }
+.ver {
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 12px; cursor: pointer; background: #fafbfc;
+  transition: border-color .15s;
+}
+.ver:hover { border-color: var(--accent); }
+.ver.on { border-color: var(--accent); background: var(--accent-soft); }
+.ver-no { font-weight: 600; color: var(--accent); font-size: 13px; }
+.ver-note {
+  flex: 1; min-width: 0; font-size: 13px; color: var(--text-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ver-n { font-size: 12px; color: var(--text-3); }
+
+/* ── 轮次分隔 ── */
+.round-div {
+  display: flex; align-items: center; gap: 10px;
+  margin: 4px 0 12px; color: var(--text-3); font-size: 12px;
+}
+.round-div::before, .round-div::after {
+  content: ''; flex: 1; height: 1px; background: var(--border);
+}
+
+/* ── 方案快照条 ── */
+.snap {
+  flex: 0 0 auto;
+  margin: 10px 14px 0; border: 1px solid var(--border); border-radius: 8px;
+  background: #fafbfc;
+  /* 下面那块是滚动区 —— 给它一条影子，别让人以为内容凭空断掉 */
+  box-shadow: 0 4px 10px -6px rgba(20, 25, 35, 0.25);
+  z-index: 2;
+}
+.snap-hd {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; cursor: pointer; font-size: 13px;
+}
+.snap-hd:hover { background: var(--accent-soft); }
+.snap-k { color: var(--text-3); }
+.snap-label {
+  font-weight: 600; color: var(--accent);
+  background: var(--accent-soft); padding: 1px 8px; border-radius: 4px;
+}
+.snap-n { color: var(--text-3); font-size: 12px; }
+.snap-toggle { margin-left: auto; font-size: 12px; color: var(--text-3); }
+.snap-list {
+  margin: 0; padding: 4px 12px 12px 32px;
+  font-size: 13px; line-height: 1.8; color: var(--text-2);
+  border-top: 1px dashed var(--border);
+}
+.snap-list li { margin-top: 4px; }
+
+/* ── 人设（固定在顶上的一条）── */
+.personas {
+  flex: 0 0 auto;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  padding: 0 14px 10px;
+}
 .persona {
-  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px;
   background: #fafbfc; cursor: pointer; transition: border-color .15s;
 }
 .persona:hover { border-color: var(--accent); }
-.persona-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.p-name { font-weight: 600; font-size: 13px; white-space: nowrap; }
 .p-role {
   font-size: 11px; background: var(--accent-soft); color: var(--accent);
-  padding: 1px 6px; border-radius: 4px;
+  padding: 0 5px; border-radius: 4px; white-space: nowrap;
 }
-.p-name { font-weight: 600; }
-.p-edit { margin-left: auto; font-size: 12px; color: var(--accent); }
-.p-pos { font-size: 13px; color: var(--text-2); line-height: 1.6; }
-.p-bottom { font-size: 12px; color: var(--text-3); margin-top: 4px; }
-.p-bottom b { color: var(--warn); }
+.p-bottom {
+  flex: 1; min-width: 0;
+  font-size: 12px; color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.p-bottom b { color: var(--warn); margin-right: 4px; }
+.p-edit { font-size: 12px; color: var(--accent); white-space: nowrap; }
 
-.chat { padding: 4px 14px 14px; }
-.turn { margin-bottom: 14px; }
-.turn-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.badge {
-  font-size: 11px; color: var(--text-3);
-  background: var(--bg); padding: 1px 6px; border-radius: 4px;
+/* ── 头像 ── */
+.avatar {
+  flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 15px; font-weight: 600; user-select: none;
 }
-.turn-who { font-weight: 600; font-size: 13px; }
+.avatar.sm { width: 24px; height: 24px; font-size: 12px; }
+.av-a { background: #2c5c86; }
+.av-b { background: #2f7d4f; }
+
+/* ── 对话区 ── */
+.chat {
+  flex: 1 0 auto;
+  background: var(--bg);
+  padding: 16px 14px 8px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.chat-tail { height: 1px; }
+
+.msg { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+.msg-r { flex-direction: row-reverse; }
+
+/* 气泡不能太宽 —— 两边都占满整行时，「谁在说」这个信息就没了 */
+.msg-main {
+  display: flex; flex-direction: column; align-items: flex-start;
+  min-width: 0; max-width: 66%;
+}
+.msg-r .msg-main { align-items: flex-end; }
+
+.msg-hd {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 4px; font-size: 12px; color: var(--text-3);
+}
+.msg-r .msg-hd { flex-direction: row-reverse; }
+.msg-name { font-weight: 600; color: var(--text-2); font-size: 13px; }
+.msg-role {
+  font-size: 11px; color: var(--accent); background: var(--accent-soft);
+  padding: 0 5px; border-radius: 3px;
+}
+.msg-round { font-size: 11px; }
+
+/* 气泡 + 尾巴 */
 .bubble {
-  padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.75;
-  max-width: 92%;
+  position: relative;
+  padding: 9px 13px; border-radius: 10px;
+  font-size: 14px; line-height: 1.78;
+  white-space: pre-wrap; word-break: break-word;
+  text-align: left;
 }
-.bubble-a { background: var(--accent-soft); }
-.bubble-b { background: #f3f4f6; }
-.turn-inner {
-  display: flex; flex-wrap: wrap; gap: 12px;
-  margin-top: 6px; font-size: 12px; color: var(--text-3);
-}
-.turn-inner b { color: var(--text-2); }
+.msg-l .bubble { background: #fff; border: 1px solid var(--border); border-top-left-radius: 3px; }
+.msg-r .bubble { background: #dfecfa; border: 1px solid #c8ddf3; border-top-right-radius: 3px; }
 
+.bubble::before {
+  content: ''; position: absolute; top: 11px;
+  width: 0; height: 0; border-style: solid;
+}
+.msg-l .bubble::before {
+  left: -7px;
+  border-width: 6px 7px 6px 0;
+  border-color: transparent var(--border) transparent transparent;
+}
+.msg-l .bubble::after {
+  content: ''; position: absolute; top: 12px; left: -5px;
+  width: 0; height: 0; border-style: solid;
+  border-width: 5px 6px 5px 0;
+  border-color: transparent #fff transparent transparent;
+}
+.msg-r .bubble::before {
+  right: -7px;
+  border-width: 6px 0 6px 7px;
+  border-color: transparent transparent transparent #c8ddf3;
+}
+
+/* 内部状态：虚线框 + 「仅你可见」，一眼看出不是当事人说的 */
+.inner {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px;
+  margin-top: 6px; padding: 6px 10px;
+  border: 1px dashed var(--border); border-radius: 8px;
+  background: #fff;
+  font-size: 12px; color: var(--text-3);
+  max-width: 100%;
+}
+.inner-tag {
+  font-size: 11px; color: var(--warn); background: var(--warn-soft);
+  padding: 0 6px; border-radius: 3px;
+}
+.inner-i b { color: var(--text-2); font-weight: 600; margin-right: 4px; }
+
+/* ── 推荐方案 ── */
 .rec {
-  margin: 0 14px 16px; padding: 14px;
+  margin: 14px; padding: 14px;
   background: var(--panel); border: 1px solid var(--accent);
   border-radius: var(--radius);
 }
 .rec-hd { font-weight: 600; font-size: 15px; margin-bottom: 10px; color: var(--accent); }
+.rec-hd .hint { font-weight: 400; margin-left: 6px; }
 .rec-plan { margin: 0 0 12px; padding-left: 20px; line-height: 1.9; }
 .rec-why {
   background: var(--bg); padding: 10px 12px; border-radius: 8px;
@@ -288,4 +784,8 @@ function reset() {
   border-radius: 8px; font-size: 13px; line-height: 1.7;
 }
 .rec-next b { color: var(--accent); margin-right: 6px; }
+.rec-adj {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border);
+}
 </style>

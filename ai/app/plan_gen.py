@@ -1,0 +1,377 @@
+# -*- coding: utf-8 -*-
+"""
+方案生成（预演之前）和方案调整（预演之后）。
+
+## 「偏向某一方」到底是什么意思
+
+定义成：**条款在实体上更靠近那一方的核心诉求** ——
+金额往那边靠、义务往对面身上加、期限往那边想要的方向改。
+
+**同时必须避开「那一方自己都不会签」的形态**：兑现不了、没台阶、撕破脸。
+
+> ⚠️ 为什么不定义成「更可能被对方接受」：
+> **那是预演要回答的问题。** 生成器去猜，就是拿一次模型直觉顶掉一整场对话，
+> 而且没法验证猜得对不对，方向一定会飘。
+> 而「金额 600 → 900、乙方义务 +1 条」是**可以逐条核对**的。
+>
+> 这两种读法大多数时候一致，只在三种情况下分叉（见 docs/方案迭代设计.md §五）：
+>   1. 写得越硬，当事人越不敢签（怕对方根本拿不出）
+>   2. 当事人真正在乎的东西不在数字上
+>   3. 当事人也要关系 —— 还住对门，不想撕破脸
+
+## 结论由代码算，模型只写内容
+
+- **改了哪几条**：代码拿新旧条款逐条 diff，不信模型的自述
+- **方向有没有调反**：模型给每条改动标 `favors`，代码数一数
+  （往甲调，结果大部分改动都是让乙方占便宜 → 判失败重试）
+
+和 validate.py 的分工一样：模型负责说人话，代码负责算对错。
+"""
+
+from __future__ import annotations
+
+import difflib
+import json
+from typing import Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+from .llm import MaaSClient, parse_json
+from .negotiate import Clause, NegState, Persona
+
+Lean = Literal["toward_a", "balanced", "toward_b"]
+
+_LEAN_RULE = {
+    "toward_a": "**往甲方那边调。** 条款在实体上更贴近甲方的核心诉求："
+                "金额往甲方的方向靠、义务往乙方身上加、期限往甲方想要的方向改。",
+    "toward_b": "**往乙方那边调。** 条款在实体上更贴近乙方的核心诉求："
+                "金额往乙方的方向靠、义务往甲方身上加、期限往乙方想要的方向改。",
+    "balanced": "**往中间调。** 落在你判断的双方都可能接住的区间里。",
+}
+
+
+# ── 数据结构 ────────────────────────────────────────────────────────
+
+class PlanOption(BaseModel):
+    """一份候选初始方案。"""
+
+    key: str = Field(description="lean_a / balanced / lean_b")
+    label: str = Field(description="显示用：偏向某某 / 折中")
+    why: str = Field(description="为什么这么写，**必须点名动了哪个数或哪项义务**")
+    clauses: list[Clause]
+
+
+class OptionsOut(BaseModel):
+    options: list[PlanOption]
+
+
+class Delta(BaseModel):
+    """一条改动的方向声明。代码拿它核对方向有没有调反。"""
+
+    target: str = Field(description="争点名，如 鉴定费 / 工期 / 道歉形式")
+    before: str = Field(description="改之前")
+    after: str = Field(description="改之后")
+    favors: Literal["甲方", "乙方", "中立"] = Field(description="这条改动让谁占便宜")
+
+
+class Revision(BaseModel):
+    clauses: list[Clause] = Field(description="**完整的**新条款列表")
+    deltas: list[Delta] = Field(default_factory=list)
+    why: str = Field(description="要指回第几轮谁说了什么")
+
+
+# ── 提示词：候选方案 ────────────────────────────────────────────────
+
+SYS_OPTIONS = """你是人民调解员的方案起草助手。桌上坐着两方当事人，你要起草 {count} 份**初始调解方案**，倾向不同，让调解员挑一份摆上桌。
+
+**各份的倾向：**
+- 偏向{role_a}：条款在实体上更贴近{role_a}的核心诉求 —— 金额往{role_a}的方向靠、义务往{role_b}身上加、期限往{role_a}想要的方向改。
+- 折中：落在你判断的双方都可能接住的区间里。
+- 偏向{role_b}：反过来。
+
+⚠️ **偏向一方，不等于把另一方逼到没有退路。** 每份都必须是「那一方真的会签」的：
+- 不写对方根本拿不出来的数（对方是退休老人、继承人，你写一次性赔五万，签了也是废纸，回头还得去起诉）
+- 不撕破脸（公开张贴道歉信、当众检讨这类，当事人自己往往不愿意 —— 他们还住对门）
+- 给对方留台阶
+
+**硬要求：**
+
+1. 每条条款必须是**可执行的具体动作**：谁、做什么、多少钱、多少天。
+   不许写「双方各退一步」「妥善处理」「加强沟通」这种没法执行的空话。
+2. `why` 不能只说「对{role_a}有利」。**必须点名**：动了哪个数（如 600 → 900）、
+   加了哪项义务、改了哪个期限。没有具体数字或义务的 `why` 一律不合格。
+3. {count} 份必须**真的不一样**。如果写出来读着差不多，不如只写两份。
+4. 写完自己检查：这份方案摆在桌上，那一方会签吗？不会就改。
+
+只输出 JSON。"""
+
+USER_OPTIONS = """案情：
+{summary}
+
+当事人：
+{parties}
+
+请输出：
+{{
+  "options": [
+    {{"key": "lean_a", "label": "偏向{role_a}", "why": "…",
+      "clauses": [{{"clause_id": "1", "text": "…"}}, {{"clause_id": "2", "text": "…"}}]}},
+    {{"key": "balanced", "label": "折中", "why": "…",
+      "clauses": [{{"clause_id": "1", "text": "…"}}]}},
+    {{"key": "lean_b", "label": "偏向{role_b}", "why": "…",
+      "clauses": [{{"clause_id": "1", "text": "…"}}]}}
+  ]
+}}"""
+
+
+# ── 提示词：基于预演结果调整 ────────────────────────────────────────
+
+SYS_REVISE = """你是人民调解员的方案修订助手。一场对抗预演刚刚跑完，调解员要把方案往某个方向调。
+
+**你手上的东西比调解员多**：除了双方说出口的话，还有他们**没说出口的内部立场** ——
+每一轮的真实立场、什么条件下能接受、这一轮让了什么、在试探什么。
+**嘴上说的可能是策略，内部立场更可信。**
+
+**这次要往哪边调：**
+
+{lean_rule}
+
+**硬要求：**
+
+1. 输出**完整的新条款列表**，不是只给改动的那几条。条数可以和原来不同。
+2. 每条改动都写进 `deltas`：争点名、改之前、改之后、这条让谁占便宜。
+   `favors` 要**如实写** —— 往一边调却把便宜给了对面，方向就调反了，会被打回。
+3. `why` 必须指回预演里真实发生的事：第几轮、谁说了什么、他让到哪一步。
+4. **不许出现对话里没有的新数字。** 涨价要涨得有依据。
+5. 如果预演结果表明这个方向根本走不通（比如对方在那一点上是原则性对立），
+   就**保持原样**并在 `why` 里说清楚 —— **不要硬编一个看起来更好的方案**。
+6. 仍然要避开「那一方自己都不会签」的形态：兑现不了、没台阶、撕破脸。
+
+只输出 JSON。"""
+
+USER_REVISE = """案情：
+{summary}
+
+当前方案：
+{plan}
+
+**对话记录（双方说出口的）：**
+{transcript}
+
+**内部立场（双方没说出口的，只有你看得到）：**
+{internal}
+
+分析师上一轮给的推荐方案：
+{recommendation}
+
+调解员的额外要求：{note}
+
+请输出：
+{{
+  "clauses": [{{"clause_id": "1", "text": "…"}}],
+  "deltas": [
+    {{"target": "争点名", "before": "改之前", "after": "改之后", "favors": "甲方 / 乙方 / 中立"}}
+  ],
+  "why": "指回第几轮谁说了什么"
+}}"""
+
+
+# ── 工具 ────────────────────────────────────────────────────────────
+
+def _parties_text(personas: dict[str, Persona]) -> str:
+    lines = []
+    for role, p in personas.items():
+        life = "、".join(p.life_situation) if p.life_situation else "（未填）"
+        lines.append(f"- {role}：{p.name}（生活状况：{life}）")
+        lines.append(f"  公开立场：{p.position or '（未填）'}")
+        lines.append(f"  私密底线：{p.bottom_line or '（未填）'}")
+        if p.notes:
+            lines.append(f"  补充：{p.notes}")
+    return "\n".join(lines)
+
+
+def _fmt_plan(clauses: list[Clause]) -> str:
+    return "\n".join(f"{c.clause_id}. {c.text}" for c in clauses)
+
+
+def _rec_text(state: NegState) -> str:
+    r = state.recommendation
+    if not r:
+        return "（还没有推荐方案）"
+    return _fmt_plan(r.plan) + f"\n\n为什么：{r.why}"
+
+
+def _call(client: MaaSClient, system: str, user: str, model_cls, *,
+          temperature: float, max_tokens: int):
+    """带一次格式重试的调用。失败返回 (None, 错误说明)。"""
+    prompt = user
+    last = ""
+    for attempt in range(2):
+        raw = client.chat(system, prompt, temperature=temperature, max_tokens=max_tokens)
+        try:
+            return model_cls.model_validate(parse_json(raw)), ""
+        except json.JSONDecodeError as exc:
+            last = f"JSON 解析失败：{exc}"
+        except ValidationError as exc:
+            last = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
+                             for e in exc.errors())
+        if attempt == 0:
+            prompt = (user + f"\n\n⚠️ 上一次输出有格式问题：{last}\n"
+                             "请严格按上面的 JSON 结构重出，只输出 JSON。")
+    return None, last
+
+
+def _similarity(a: list[Clause], b: list[Clause]) -> float:
+    """两份方案的相似度。用条款正文整体比对，够抓「三份写得差不多」。"""
+    ta = "\n".join(c.text for c in a)
+    tb = "\n".join(c.text for c in b)
+    return difflib.SequenceMatcher(None, ta, tb).ratio()
+
+
+def diff_clauses(before: list[Clause], after: list[Clause]) -> list[dict]:
+    """逐条 diff。**改了什么由代码算，不信模型自述。**
+
+    按 clause_id 对齐；新方案里没有的算删掉，多出来的算新增，正文不同算改。
+    """
+    old = {c.clause_id: c.text for c in before}
+    new = {c.clause_id: c.text for c in after}
+    out = []
+    for cid in sorted(set(old) | set(new), key=lambda x: (len(x), x)):
+        if cid in old and cid in new:
+            if old[cid].strip() != new[cid].strip():
+                out.append({"clause_id": cid, "kind": "改",
+                            "before": old[cid], "after": new[cid]})
+        elif cid in new:
+            out.append({"clause_id": cid, "kind": "新增", "before": "", "after": new[cid]})
+        else:
+            out.append({"clause_id": cid, "kind": "删除", "before": old[cid], "after": ""})
+    return out
+
+
+# ── 生成候选方案 ────────────────────────────────────────────────────
+
+def generate_options(client: MaaSClient, case_id: str, summary: str,
+                     personas: dict[str, Persona], count: int = 3,
+                     *, temperature: float = 0.7
+                     ) -> tuple[list[PlanOption], list[str]]:
+    """起草几份倾向不同的初始方案。
+
+    返回 (方案列表, 警告)。警告非空说明有问题（三份太像 / 模型没产出），
+    **不要静默吞掉** —— 让调解员知道这次给的东西可能不可靠。
+    """
+    warnings: list[str] = []
+    roles = list(personas.keys())
+    if len(roles) < 2:
+        raise ValueError("至少要两方当事人才能起草方案")
+    role_a, role_b = roles[0], roles[1]
+
+    system = SYS_OPTIONS.format(count=count, role_a=role_a, role_b=role_b)
+    user = USER_OPTIONS.format(summary=summary, parties=_parties_text(personas),
+                               role_a=role_a, role_b=role_b)
+
+    out, err = _call(client, system, user, OptionsOut,
+                     temperature=temperature, max_tokens=1800)
+    if out is None:
+        warnings.append(f"方案起草失败：{err}")
+        return [], warnings
+
+    options = [o for o in out.options if o.clauses]
+    if len(options) < 2:
+        warnings.append(f"只产出 {len(options)} 份方案，不够比较")
+        return options, warnings
+
+    # ⚠️ 「三份写得差不多」是这里最可能的失败。
+    # 模型很容易全写成折中，那样选项框就是假的。
+    for i in range(len(options)):
+        for j in range(i + 1, len(options)):
+            ratio = _similarity(options[i].clauses, options[j].clauses)
+            if ratio > 0.92:
+                warnings.append(
+                    f"「{options[i].label}」和「{options[j].label}」几乎一样"
+                    f"（相似度 {ratio:.0%}）—— 这两份没有比较价值")
+
+    # 每份都得说清动了什么，不许只写「更有利于甲方」
+    for o in options:
+        if not any(ch.isdigit() for ch in o.why):
+            warnings.append(f"「{o.label}」的说明里没有任何具体数字，可能是空话")
+
+    return options, warnings
+
+
+# ── 基于预演结果调整方案 ────────────────────────────────────────────
+
+def _check_direction(lean: Lean, deltas: list[Delta]) -> str | None:
+    """核对方向有没有调反。返回问题描述，没问题返回 None。
+
+    规则：往一边调，至少有一条让那一边占便宜，而且**不能多数都便宜了对面**。
+    （允许一条补偿性的让步 —— 比如把金额提上去，同时把付款期限放宽，
+      那仍是在往甲方那边调。）
+    """
+    a = sum(1 for d in deltas if d.favors == "甲方")
+    b = sum(1 for d in deltas if d.favors == "乙方")
+
+    # 允许打平：往甲方调的同时给乙方放宽个期限，仍然算往甲方调。
+    # 但一条都没便宜甲方、或者让乙方占便宜的更多，那就是调反了。
+    if lean == "toward_a" and not (a >= 1 and a >= b):
+        return f"要求往甲方调，但改动里甲方占便宜 {a} 条、乙方占便宜 {b} 条 —— 方向反了"
+    if lean == "toward_b" and not (b >= 1 and b >= a):
+        return f"要求往乙方调，但改动里甲方占便宜 {a} 条、乙方占便宜 {b} 条 —— 方向反了"
+    return None
+
+
+def revise(client: MaaSClient, state: NegState, lean: Lean, note: str = "",
+           *, temperature: float = 0.4) -> tuple[Revision | None, list[dict], list[str]]:
+    """看完预演，把方案往某个方向调一次。
+
+    返回 (修订结果, 代码算出来的逐条 diff, 警告)。
+    """
+    warnings: list[str] = []
+    if not state.turns:
+        raise ValueError("还没有任何对话，先跑几轮再调方案")
+
+    system = SYS_REVISE.format(lean_rule=_LEAN_RULE[lean])
+    user = USER_REVISE.format(
+        summary=state.summary, plan=_fmt_plan(state.plan),
+        transcript=state.transcript_text(), internal=state.internal_text(),
+        recommendation=_rec_text(state), note=note or "（无）")
+
+    rev, err = _call(client, system, user, Revision,
+                     temperature=temperature, max_tokens=1800)
+    if rev is None:
+        warnings.append(f"方案调整失败：{err}")
+        return None, [], warnings
+
+    changed = diff_clauses(state.plan, rev.clauses)
+    if not changed:
+        warnings.append("改完和原来一模一样 —— 这次调整没有产生任何变化")
+        return rev, changed, warnings
+
+    problem = _check_direction(lean, rev.deltas)
+    if problem:
+        # 给模型一次说清的机会，而不是直接把明显调反的结果塞给调解员
+        retry_user = (user + f"\n\n⚠️ 上一次的改动方向有问题：{problem}\n"
+                             "请重新调整，并让 favors 如实反映每条改动到底便宜了谁。")
+        rev2, err2 = _call(client, system, retry_user, Revision,
+                           temperature=temperature, max_tokens=1800)
+        if rev2 is not None:
+            changed2 = diff_clauses(state.plan, rev2.clauses)
+            if changed2 and not _check_direction(lean, rev2.deltas):
+                return rev2, changed2, warnings
+            # 没修好，用最新这份交出去，但下面要明说
+            rev, changed = rev2, changed2
+        # 重试也没修好 —— 照实说，不假装成功
+        warnings.append(f"{problem}（已重试一次，仍未修正；请人工核对下面这份）")
+
+    return rev, changed, warnings
+
+
+def render_options(options: list[PlanOption], warnings: list[str]) -> str:
+    lines = ["# 候选方案", ""]
+    for o in options:
+        lines.append(f"## {o.label}（{o.key}）")
+        for c in o.clauses:
+            lines.append(f"{c.clause_id}. {c.text}")
+        lines += ["", f"*为什么：{o.why}*", ""]
+    if warnings:
+        lines += ["## ⚠️ 检查", ""] + [f"- {w}" for w in warnings]
+    return "\n".join(lines)
