@@ -492,6 +492,16 @@ watch(() => turns.value.length, async () => {
           推荐方案
           <span class="hint" v-if="neg">基于「{{ snapshotLabel }}」</span>
         </div>
+        <!-- ⚠️ 代码扫出来的：这些条款是推演出来的折中，当事人没答应过 -->
+        <div v-if="rec.caution?.length" class="caution">
+          <div class="caution-hd">
+            ⚠️ 下面这些地方是推演出来的折中，<b>当事人并没有答应过</b>，摆上桌前必须当面核实
+          </div>
+          <ul class="caution-list">
+            <li v-for="(c, i) in rec.caution" :key="i">{{ c }}</li>
+          </ul>
+        </div>
+
         <ol class="rec-plan">
           <li v-for="c in rec.plan" :key="c.clause_id">{{ c.text }}</li>
         </ol>
@@ -797,6 +807,16 @@ watch(() => turns.value.length, async () => {
 .rec-hd { font-weight: 600; font-size: 15px; margin-bottom: 10px; color: var(--accent); }
 .rec-hd .hint { font-weight: 400; margin-left: 6px; }
 .rec-plan { margin: 0 0 12px; padding-left: 20px; line-height: 1.9; }
+
+.caution {
+  border: 1px solid var(--bad); background: var(--bad-soft);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
+}
+.caution-hd { font-size: 13px; font-weight: 600; color: var(--bad); line-height: 1.7; }
+.caution-list {
+  margin: 6px 0 0; padding-left: 18px;
+  font-size: 12px; line-height: 1.7; color: var(--bad);
+}
 .rec-why {
   background: var(--bg); padding: 10px 12px; border-radius: 8px;
   font-size: 13px; line-height: 1.7; color: var(--text-2);

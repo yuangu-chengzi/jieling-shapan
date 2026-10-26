@@ -98,6 +98,12 @@ class Recommendation(BaseModel):
     unresolved: list[str] = Field(default_factory=list, description="还没解决的")
     next_move: str = Field(description="调解员下一步最先做的那件事")
 
+    # ⚠️ 代码填，不接受模型的答案（见 concession.audit_recommendation）
+    caution: list[str] = Field(
+        default_factory=list,
+        description="（代码填）推荐方案里跟当事人底线冲突的地方 —— 这是推演出来的折中，"
+                    "没有当事人答应过，摆上桌前必须核实")
+
 
 @dataclass
 class NegState:
@@ -441,6 +447,12 @@ def finalize(client: MaaSClient, state: NegState, *,
     # 规整过的地方要说出来 —— 那是我们替模型做的判断，不能悄悄改
     for n in notes:
         state.warnings.append(f"重合判断已规整：{n}")
+
+    # ⚠️ 结论层再扫一遍：分析师可能自己发明了一个没人答应过的折中
+    #    （实测：乙方全程没松口道歉，方案里照样写「赵某口头说一句对不起」）
+    rec.caution = cc.audit_recommendation(rec.plan, state.personas)
+    state.warnings.extend(rec.caution)
+
     state.recommendation = rec
     return rec
 

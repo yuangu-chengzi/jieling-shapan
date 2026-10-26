@@ -77,7 +77,8 @@ def _clean(text: str) -> str:
 #
 # 误报比漏报更糟：工具老喊狼来了，调解员就不看了。
 # 所以宁可少标一条，也不要标错。
-_DROP_CUES = ("放弃", "不", "未", "没", "拒", "免", "取消", "去掉", "别提")
+_DROP_CUES = ("放弃", "不", "未", "没", "拒", "免", "取消", "去掉", "别提",
+              "无需", "无须", "毋须")
 
 # 「这一轮什么也没让」的写法。模型常写成「无（解释一大堆）」，只比 `== "无"` 认不出
 _NO_CONCESSION = re.compile(r"^无\s*($|[（(。，,、；;\s])")
@@ -169,6 +170,33 @@ def audit(turn, prev, persona) -> list[str]:
             f"第{turn.round_no}轮 {turn.speaker} 让了「{topic}」，"
             f"但人设底线里写着绝不让 —— 这条让步不可信，不能当对方的真实边界用")
 
+    return notes
+
+
+def audit_recommendation(clauses, personas) -> list[str]:
+    """**结论层**的检查：推荐方案有没有硬要某个当事人做他底线里写着「绝不」的事。
+
+    ⚠️ 为什么要单加这一道（2026-10-26 实测）：
+    上一版的检查只看「当事人自己让了什么」。但真实跑下来发现，
+    分析师会**自己发明一个没人答应过的折中** —— 乙方在对话里从头到尾
+    没松口道歉，分析师照样写出「赵某当场口头说一句'对不起'」。
+
+    这不是"让步被当真"，是"凭空造了一个让步"。逐轮审计根本看不见它，
+    只能在结论上用同一套判断再扫一遍。
+
+    返回要写进推荐方案 `caution` 的话，空列表表示没冲突。
+    """
+    notes: list[str] = []
+    for c in clauses:
+        text = getattr(c, "text", str(c))
+        for role, p in (personas or {}).items():
+            topic = conflicts_bottom_line(text, getattr(p, "bottom_line", "") or "")
+            if topic:
+                notes.append(
+                    f"第{c.clause_id}条要求「{p.name}（{role}）」在「{topic}」上让步，"
+                    f"但他的人设底线写着绝不让 —— 这条是推演出来的折中，**没有当事人答应过**，"
+                    f"摆上桌之前必须当面确认"
+                )
     return notes
 
 

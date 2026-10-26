@@ -13,7 +13,9 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "ai"))
+from app.concession import audit_recommendation as A  # noqa: E402
 from app.concession import conflicts_bottom_line as C  # noqa: E402
+from app.negotiate import Clause, Persona  # noqa: E402
 
 PIANO = "练琴不能停，时间可以调。绝不道歉——一道歉就等于承认我错了。隔音垫可以出钱装。"
 
@@ -40,13 +42,49 @@ CASES = [
 ]
 
 
+# 结论层：推荐方案里的条款，有没有硬逼当事人做他底线里写着「绝不」的事
+#
+# ⚠️ 这一层是**必须的**：实测出现过「乙方整场没松口道歉，分析师照样写出
+#   口头道歉条款」—— 逐轮审计完全看不见，因为那个让步是分析师凭空造的。
+PERSONAS = {
+    "甲方": Persona(name="孙某", position="要道歉",
+                    bottom_line="道歉必须有，这个不能让。赔偿可以让。"),
+    "乙方": Persona(name="赵某", position="不道歉",
+                    bottom_line="练琴不能停，时间可以调。绝不道歉——一道歉就等于承认我错了。"),
+}
+
+REC_CASES = [
+    ([Clause(clause_id="4", text="赵某当场口头向孙某说一句“对不起”（由调解员见证）。")],
+     True, "实测：分析师凭空发明的口头道歉 —— 必须抓"),
+    ([Clause(clause_id="3", text="赵某出具书面承诺书，承认练琴时间较晚对孙某休息造成影响，深感遗憾。")],
+     False, "承认影响但不道歉 —— 调解员盲评里认可过这种，不抓"),
+    ([Clause(clause_id="1", text="赵某调整练琴时间至每晚21:30前结束。"),
+      Clause(clause_id="2", text="赵某自费安装隔音垫。")],
+     False, "干净方案不抓"),
+    ([Clause(clause_id="3", text="双方无需再就道歉一事另行协商。")],
+     False, "「无需道歉」是保护方，不是破底线"),
+]
+
+
 def main() -> int:
     bad = 0
+    print("== 逐轮让步（conflicts_bottom_line）==")
     for conceded, bottom, want, why in CASES:
         got = C(conceded, bottom)
         ok = got == want
         bad += 0 if ok else 1
         print(f"{'✅' if ok else '❌'} 期望 {want or '（空）':4s} 实得 {got or '（空）':4s} | {why}")
+
+    print("\n== 结论层（audit_recommendation）==")
+    for clauses, should_flag, why in REC_CASES:
+        notes = A(clauses, PERSONAS)
+        ok = bool(notes) == should_flag
+        bad += 0 if ok else 1
+        print(f"{'✅' if ok else '❌'} 期望{'抓' if should_flag else '不抓'} "
+              f"实得{'抓 %d 条' % len(notes) if notes else '不抓'} | {why}")
+        for n in notes:
+            print(f"     └ {n[:70]}")
+
     print()
     print("全部通过" if bad == 0 else f"{bad} 条不通过")
     return 1 if bad else 0
