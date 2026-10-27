@@ -47,6 +47,17 @@ NOT_RULEABLE = {
     1: "费用该谁承担要看过错，代码判不了",
 }
 
+# 调解员 Q3「有没有你想不到的一条」—— 这些是他**表扬**的条款。
+# 拿它测误报最干净：他一共只夸了 6 条，误标一条就是实打实的伤害。
+Q3 = {
+    1: (3, "5", "渐进式违约分层，最后挂钩拆除整扇门"),
+    2: (2, "4", "物业不承诺则暂缓整改，但走道清理不得复原"),
+    3: (3, "2", "调整排气管后双方共同到场确认"),
+    4: (1, "3", "乙方赔付后可自行向第三方追偿"),
+    5: (3, "3", "书面说明表达歉意，不使用道歉字眼"),
+    6: (1, "1", "施工期间做好临时封堵，防止二次渗水"),
+}
+
 
 def load_personas() -> dict[str, dict[str, Persona]]:
     """从两份种子文件里读当事人设定，按案子标题索引。"""
@@ -116,6 +127,32 @@ def main() -> int:
     print("\n" + "=" * 60)
     print(f"能写成规则的打回点：{ruleable} 条，抓到 {caught} 条")
     print(f"全部 {total_plans} 份方案里，标在「他没指的那条」上的：{false_pos} 处")
+
+    # ── 第二部分：他**表扬**的条款，我们有没有误标 ──────────────────
+    # ⚠️ 上面那个 5/5 是**循环论证**：规则就是从这 6 条里总结出来的，
+    #    再在同一批上测，必然全中。真正的精度要看这里 ——
+    #    他夸的条款我们会不会乱标。
+    print("\n" + "=" * 60)
+    print("他 Q3 表扬过的 6 条 —— 我们有没有误标：\n")
+    mislabeled = 0
+    for ci, (pn, cl, why) in Q3.items():
+        case = data[ci - 1]
+        arm = which[(ci, pn)]
+        text = next(c["text"] for c in arm_plan(case, arm) if c["clause_id"] == cl)
+        notes = [n for n in check_plan([Clause(clause_id=cl, text=text)],
+                                       personas.get(case["title"], {}))
+                 if n.startswith(f"第{cl}条")]
+        mislabeled += 1 if notes else 0
+        print(f"{'❌ 误标' if notes else '✅ 没标'}  案子{ci} {case['title']} "
+              f"方案{pn}({arm}) 第{cl}条 —— 他夸的是：{why}")
+        print(f"        {text[:64]}")
+        for n in notes:
+            print(f"        └ {n[:72]}")
+        print()
+    print(f"他表扬的 {len(Q3)} 条里，误标 {mislabeled} 条")
+    print()
+    print("⚠️ 注意：第一部分那个「抓到」是循环论证（规则从这 6 条里总结的），")
+    print("   不能当泛化能力。真正有信息量的是这里的误标数。")
     print(f"（另外 {len(NOT_RULEABLE)} 条理由本身判不了：{', '.join(NOT_RULEABLE.values())}）")
     return 0
 

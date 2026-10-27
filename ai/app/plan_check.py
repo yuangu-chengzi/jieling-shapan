@@ -77,33 +77,48 @@ def check_third_party_duty(clause_id: str, text: str) -> str:
         # 组织名和动词之间夹了「未能/不能」「请求」，那是条件句或请求，不是派活
         if _NOT_A_DUTY.search(tail[:duty.start()]):
             continue
-        return (f"第{clause_id}条给「{m.group(0)}」派了活。调解协议只能约束当事人，"
-                f"对案外人没有约束力 —— 这一条签了也执行不了，要改成由当事人自己去做，"
-                f"或者另行走物业/房管的正式渠道")
+        # ⚠️ 必须把**触发的那一小段**引出来。一条条款里可能有好设计和坏细节并存 ——
+        #    实测有一条他夸「渐进式违约分层」的，同一句里确实还塞了个「居委会须 2 小时到场」。
+        #    只标条款号，他会以为我们在否定他夸的那个设计。
+        #
+        # 起点要取**离动词最近的那个**组织名：条文里常写「通知社区居委会。居委会须在…」，
+        # 从第一个"居委会"引会带上前一句的尾巴，引出来是「居委会。居委会须在 2 小时内到」。
+        starts = [o.start() for o in _ORG_RE.finditer(tail, 0, duty.start())]
+        begin = starts[-1] if starts else 0
+        span = tail[begin:duty.end() + 6]
+        return (f"第{clause_id}条里这句给案外人派了活：「{span}」。"
+                f"调解协议只能约束当事人，对物业/房管/居委会没有约束力 —— "
+                f"这一句签了也执行不了，要改成由当事人自己去做，或者另走正式渠道")
     return ""
 
 
 def check_old_agreement(clause_id: str, text: str) -> str:
-    if not _OLD_AGREEMENT_RE.search(text):
+    m = _OLD_AGREEMENT_RE.search(text)
+    if not m:
         return ""
-    return (f"第{clause_id}条让原有协议失效。万一新协议没履行完，"
-            f"当事人就两头落空 —— 谈的时候对方会因为怕失去原有保障而拒签")
+    return (f"第{clause_id}条里这句让原有协议失效：「{m.group(0)}」。"
+            f"万一新协议没履行完，当事人就两头落空 —— "
+            f"谈的时候对方会因为怕失去原有保障而拒签")
 
 
 def check_private_space(clause_id: str, text: str) -> str:
-    if not _ENTER_RE.search(text):
+    m = _ENTER_RE.search(text)
+    if not m:
         return ""
-    return (f"第{clause_id}条要求一方让对方进自己家里查看。钱赔完之后再要求开放住所，"
-            f"当事人大概率抵触 —— 改成看照片、看验收单，或者由第三方去看")
+    return (f"第{clause_id}条里这句要求一方让对方进自己家里：「{m.group(0)}」。"
+            f"钱赔完之后再要求开放住所，当事人大概率抵触 —— "
+            f"改成看照片、看验收单，或者由第三方去看")
 
 
 def check_harsh_penalty(clause_id: str, text: str) -> str:
-    if not (_FULL_AMOUNT.search(text) and _PENALTY.search(text)):
+    full = _FULL_AMOUNT.search(text)
+    if not (full and _PENALTY.search(text)):
         return ""
     if _CAP.search(text):
         return ""
-    return (f"第{clause_id}条是「一次不合格就付全额，再加违约金」。修复本身有技术不确定性，"
-            f"罚这么重当事人会强烈抵触 —— 建议分档，或者给一次返工机会")
+    return (f"第{clause_id}条里这句是「一次不合格就付全额，再加违约金」：「{full.group(0)}」。"
+            f"修复本身有技术不确定性，罚这么重当事人会强烈抵触 —— "
+            f"建议分档，或者给一次返工机会")
 
 
 _CHECKERS = (check_third_party_duty, check_old_agreement,
