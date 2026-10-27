@@ -125,6 +125,11 @@ function mockFetch() {
         findings: [],
       })
     }
+    if (u.includes('/plan-check')) {
+      return ok({
+        findings: ['第 2 条里这句给案外人派了活：「物业公司须在7日内修复」'],
+      })
+    }
     if (u.includes('/plan-options')) {
       return ok({
         options: [
@@ -294,6 +299,27 @@ describe('App 冒烟', () => {
     // ⭐ 推演出来的折中必须红框标出来，不能让它混在正常条款里
     expect(t).toContain('当事人并没有答应过')
     expect(t).toContain('他的人设底线写着绝不让')
+  })
+
+  it('方案体检：不用跑预演，直接扫出会打回的条款', async () => {
+    const w = await mountApp()
+    await openCase(w)
+
+    // 还没选起点时条款是空的，按钮该是灰的
+    const btn = () => w.findAll('.panel-hd button').find((b) => b.text().trim() === '体检')
+    expect(btn().attributes('disabled')).toBeDefined()
+
+    await w.find('.ver').trigger('click')      // 选 v1，条款才出现
+    await flushPromises()
+    expect(btn().attributes('disabled')).toBeUndefined()
+
+    await btn().trigger('click')
+    await flushPromises()
+
+    const t = w.text()
+    expect(t).toContain('方案体检')
+    expect(t).toContain('给案外人派了活')
+    expect(t).toContain('物业公司须在7日内修复')   // 要引原文，不能只说第几条
   })
 
   it('AI 出方案：三份不同倾向的候选，选一份填进方案桌', async () => {

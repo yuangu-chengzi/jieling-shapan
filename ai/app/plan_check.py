@@ -65,6 +65,17 @@ _PENALTY = re.compile(r"(?:违约金|加付|加倍|罚则)")
 _CAP = re.compile(r"(?:不超过|上限|最高不超过|以.{0,6}为限)")
 
 
+def _sentence_from(text: str, begin: int, limit: int = 42) -> str:
+    """从 begin 起截一个**读得完的**片段：到句末标点为止，最长 limit 字。
+
+    ⚠️ 引文断在半截比不引还糟 —— 实测截出过「…7日内，核」，
+    词都没说完，调解员看不出在说哪句。
+    """
+    tail = text[begin:begin + limit]
+    m = re.search(r"[。；;！!？?\n]", tail)
+    return tail[:m.start()] if m else tail
+
+
 def check_third_party_duty(clause_id: str, text: str) -> str:
     for m in _ORG_RE.finditer(text):
         # 前面是「委托/聘请」—— 这是当事人花钱请的施工方，不是案外人
@@ -83,9 +94,12 @@ def check_third_party_duty(clause_id: str, text: str) -> str:
         #
         # 起点要取**离动词最近的那个**组织名：条文里常写「通知社区居委会。居委会须在…」，
         # 从第一个"居委会"引会带上前一句的尾巴，引出来是「居委会。居委会须在 2 小时内到」。
-        starts = [o.start() for o in _ORG_RE.finditer(tail, 0, duty.start())]
-        begin = starts[-1] if starts else 0
-        span = tail[begin:duty.end() + 6]
+        # tail 里若还有组织名，那才是真正的主语（「通知居委会。居委会须在…」）；
+        # 没有的话，主语就是最开始匹配到的那个 —— 起点要回到它身上，
+        # 不然截出来是「在史某整改完成后7日内，核」，把主语丢了。
+        inner = [o.start() for o in _ORG_RE.finditer(tail, 0, duty.start())]
+        begin = m.end() + inner[-1] if inner else m.start()
+        span = _sentence_from(text, begin)
         return (f"第{clause_id}条里这句给案外人派了活：「{span}」。"
                 f"调解协议只能约束当事人，对物业/房管/居委会没有约束力 —— "
                 f"这一句签了也执行不了，要改成由当事人自己去做，或者另走正式渠道")

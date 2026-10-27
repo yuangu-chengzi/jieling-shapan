@@ -5,6 +5,7 @@ import { api } from '../api'
 import CaseForm from '../components/CaseForm.vue'
 import ClauseCard from '../components/ClauseCard.vue'
 import NegotiationPanel from '../components/NegotiationPanel.vue'
+import PlanCheckDialog from '../components/PlanCheckDialog.vue'
 import PlanOptionsDialog from '../components/PlanOptionsDialog.vue'
 import TranslateDialog from '../components/TranslateDialog.vue'
 
@@ -24,6 +25,7 @@ const editForm = ref(null)
 const editSaving = ref(false)
 const translateOpen = ref(false)
 const optionsOpen = ref(false)
+const checkOpen = ref(false)
 
 async function load() {
   const c = await api.getCase(props.caseId)
@@ -197,6 +199,9 @@ onMounted(load)
             <span v-if="planDirty" class="hint" style="color: var(--warn)">· 未保存</span>
             <!-- 放不下时整组一起换行，不然「存为版本」会孤零零掉到下一行左边 -->
             <div class="hd-actions">
+              <el-button size="small" :disabled="!clauses.length" @click="checkOpen = true">
+                体检
+              </el-button>
               <el-button size="small" @click="optionsOpen = true">AI 出方案</el-button>
               <el-button size="small" @click="editing = !editing">{{ editing ? '完成' : '编辑' }}</el-button>
               <el-button v-if="editing" size="small" @click="addClause">+</el-button>
@@ -247,6 +252,7 @@ onMounted(load)
 
     <TranslateDialog v-model="translateOpen" :case-id="caseId" :parties="detail?.parties || []" />
     <PlanOptionsDialog v-model="optionsOpen" :case-id="caseId" @pick="pickOption" />
+    <PlanCheckDialog v-model="checkOpen" :case-id="caseId" :clauses="clauses" />
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />

@@ -85,6 +85,11 @@ public class PythonClient {
         return postJson("/internal/plan-options", body);
     }
 
+    /** 给方案做体检。**不调模型**，纯规则。 */
+    public JsonNode planCheck(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/plan-check", body);
+    }
+
     private JsonNode postJson(String path, Object body) throws IOException, InterruptedException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Content-Type", "application/json; charset=utf-8")

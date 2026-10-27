@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 from app import store
 from app.llm import LLMError, MaaSClient
 from app import negotiate as ng
+from app import plan_check as pc
 from app import plan_gen as pg
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
@@ -535,6 +536,23 @@ def internal_plan_options(body: PlanOptionsIn):
     except Exception as exc:  # noqa: BLE001
         _err(502, "options_failed", f"{type(exc).__name__}: {exc}")
     return {"options": [o.model_dump() for o in options], "warnings": warnings}
+
+
+class PlanCheckIn(BaseModel):
+    clauses: list[ClauseIn]
+    parties: dict[str, NegPersona] = Field(default_factory=dict)
+
+
+@app.post("/internal/plan-check")
+def internal_plan_check(body: PlanCheckIn):
+    """给一份方案做「体检」—— **不调模型，几十毫秒就回来**。
+
+    调解员手上本来就有方案，不该非得跑完一整场预演（两分钟）才看得到问题。
+    这些规则是纯代码的，随时能查。
+    """
+    personas = {k: ng.Persona(**v.model_dump()) for k, v in body.parties.items()}
+    clauses = [ng.Clause(**c.model_dump()) for c in body.clauses]
+    return {"findings": pc.check_plan(clauses, personas)}
 
 
 class ReviseIn(NegStateIn):

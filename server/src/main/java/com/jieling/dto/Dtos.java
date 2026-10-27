@@ -71,6 +71,9 @@ public final class Dtos {
     /** 起草几份倾向不同的初始方案。结果不落库，调解员选中才存版本。 */
     public record PlanOptions(Integer count) {}
 
+    /** 给一份方案做体检。**不调模型**，纯规则，几十毫秒。 */
+    public record PlanCheck(@NotNull @Size(min = 1, max = 12) List<Clause> clauses) {}
+
     /** 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b */
     public record Revise(@NotBlank String lean, String note) {}
 }

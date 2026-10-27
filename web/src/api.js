@@ -44,6 +44,10 @@ export const api = {
   planOptions: (caseId, count = 3) =>
     req(`/cases/${caseId}/plan-options`, json('POST', { count })),
 
+  // 方案体检：哪些条款摆上桌会被打回。⚠️ 不调模型，纯规则，几十毫秒。
+  planCheck: (caseId, clauses) =>
+    req(`/cases/${caseId}/plan-check`, json('POST', { clauses })),
+
   // 预演
   simulate: (caseId, plan, planId = null) =>
     req('/simulate', json('POST', { case_id: caseId, plan, plan_id: planId })),

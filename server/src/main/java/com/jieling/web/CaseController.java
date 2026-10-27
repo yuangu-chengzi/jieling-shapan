@@ -99,6 +99,23 @@ public class CaseController {
         return python.planOptions(payload);
     }
 
+    /**
+     * 给一份方案做体检：哪些条款摆上桌会被打回。
+     *
+     * <p>⚠️ **不调模型**，走的是纯规则（`ai/app/plan_check.py`），几十毫秒。
+     * 调解员手上本来就有方案，不该非得跑完一整场预演才看得到问题。
+     */
+    @PostMapping("/cases/{caseId}/plan-check")
+    public JsonNode planCheck(@PathVariable String caseId,
+                              @Valid @RequestBody Dtos.PlanCheck req) throws Exception {
+        CaseEntity c = service.entity(caseId)
+                .orElseThrow(() -> new NotFound("没有这个案子：" + caseId));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("clauses", req.clauses());
+        payload.put("parties", service.personasOf(c));
+        return python.planCheck(payload);
+    }
+
     @GetMapping("/runs/{runId}")
     public Map<String, Object> getRun(@PathVariable String runId) {
         return service.run(runId).orElseThrow(() -> new NotFound("没有这条预演记录"));
