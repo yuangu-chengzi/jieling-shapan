@@ -49,7 +49,15 @@ from typing import Literal, NamedTuple
 
 from .concession import conflicts_bottom_line
 
-Kind = Literal["会被打回", "写了也没用", "要先确认"]
+# 四类。维度是「**谁在拒绝**」—— 这是调解员 2026-10-27 亲口给出的分法：
+#
+#   会被打回        当事人不接受实体内容（金额、底线诉求）
+#   写了也没用      第三人不受这份协议约束（物业、居委会、房管所）
+#   要先确认        当事人还没表过态（推演出来的折中）
+#   法律表述瑕疵    双方都愿意，但法院在司法确认环节会驳回
+#
+# 第四类是他补的，理由：「不是不想接受，也不是约束案外人，只是写法有法律硬伤」。
+Kind = Literal["会被打回", "写了也没用", "要先确认", "法律表述瑕疵"]
 
 
 class Finding(NamedTuple):
@@ -96,10 +104,12 @@ _CAP = re.compile(r"(?:不超过|上限|最高不超过|以.{0,6}为限)")
 # 写「凭本协议申请强制执行」是法律瑕疵，对方律师一看就会质疑。
 _ENFORCE_RE = re.compile(r"(?:申请|请求)[^。；]{0,4}强制执行")
 _CONFIRM_RE = re.compile(r"司法确认|确认协议效力")
-# 要指向「执行这份调解协议」，才谈得上司法确认
-_ENFORCE_BASIS = re.compile(r"协议|不履行|违约")
-# 「按原**诉讼请求**强制执行拆除」是起诉后的强制执行，跟调解协议没关系 ——
-# 实测在这上面误报过一条。
+# 要指向「执行这份协议/追究不履行」，才谈得上司法确认。
+# 「未在约定期限内完成改造」也是违约的写法，要算进来 ——
+# 只认「违约」两个字会漏掉一整批（实测漏过天井那条第 4 款）。
+_ENFORCE_BASIS = re.compile(r"协议|不履行|违约|未按|未完成|逾期|不符合|违反")
+# 「按原**诉讼请求**强制执行拆除」是起诉后的强制执行，跟调解协议没关系。
+# 看**整条**而不是只看匹配点前面 —— 那个词可能出现在后面（实测就在这翻过车）。
 _ENFORCE_IS_LITIGATION = re.compile(r"诉讼请求|诉请|判决")
 
 
@@ -170,25 +180,68 @@ def check_harsh_penalty(clause_id: str, text: str) -> Finding | None:
                    f"建议给一次返工机会、分档设置后果")
 
 
+# 单个中文数字。`validate.cn_to_number` 不认这类 —— 它是给「三万」「八千」
+# 那种带单位的金额写的，裸的「二」会返回 None。
+_CN_SINGLE = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+              "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+
+
+def _rate_value(unit: str, num: str) -> float | None:
+    """把「千分之二」「万分之五」换算成小数。"""
+    n = _CN_SINGLE.get(num)
+    if n is None:
+        try:
+            n = float(num)
+        except ValueError:
+            return None
+    return n / (1000 if unit == "千分之" else 10000)
+
+
+def check_usury(clause_id: str, text: str) -> Finding | None:
+    """违约金/滞纳金的日利率过高。
+
+    调解员 2026-10-27 指出的：「日千分之二，年化 73%，标准过高，
+    容易被对方抗辩打回」。
+
+    阈值取**日万分之五**（年化 18.25%）—— 这是实务里常见的上限，
+    他之前看过的方案里写「按日万分之五」时**没有**提出异议，
+    说明这条线跟他心里的线是重合的。
+    """
+    if "日" not in text:
+        return None
+    for m in re.finditer(r"(千分之|万分之)([0-9]+(?:\.[0-9]+)?|[一二三四五六七八九十两]+)", text):
+        rate = _rate_value(m.group(1), m.group(2))
+        if rate is None or rate <= 0.0005:
+            continue
+        yearly = rate * 365 * 100
+        return Finding(clause_id, "会被打回",
+                       f"第{clause_id}条这里的日利率是「{m.group(0)}」，"
+                       f"折合年化约 {yearly:.0f}%。这个标准过高，"
+                       f"对方一定会拿「过分高于实际损失」来抗辩 —— "
+                       f"建议降到日万分之五以内，或者按实际损失约定")
+    return None
+
+
 def check_enforcement(clause_id: str, text: str) -> Finding | None:
     m = _ENFORCE_RE.search(text)
     if not m:
         return None
     if _CONFIRM_RE.search(text):
         return None        # 写了司法确认就没问题
-    if _ENFORCE_IS_LITIGATION.search(text[max(0, m.start() - 12):m.start()]):
+    if _ENFORCE_IS_LITIGATION.search(text):
         return None        # 「按原诉讼请求强制执行」是起诉后的，不是执行调解协议
     if not _ENFORCE_BASIS.search(text):
         return None        # 没提到协议/不履行/违约，指向不明，不判
-    return Finding(clause_id, "写了也没用",
+    return Finding(clause_id, "法律表述瑕疵",
                    f"第{clause_id}条里这句直接拿调解协议去申请强制执行："
                    f"「{_sentence_from(text, m.start())}」。"
                    f"人民调解协议本身不能直接强制执行，必须先经司法确认 —— "
-                   f"不写这一步，对方律师一看就会质疑；改成「经司法确认后申请强制执行」")
+                   f"不写这一步，法院在司法确认环节会驳回；"
+                   f"改成「经司法确认后申请强制执行」")
 
 
-_RULES = (check_third_party_duty, check_old_agreement,
-          check_private_space, check_harsh_penalty, check_enforcement)
+_RULES = (check_third_party_duty, check_old_agreement, check_private_space,
+          check_harsh_penalty, check_usury, check_enforcement)
 
 
 def check_plan(clauses, personas) -> list[Finding]:

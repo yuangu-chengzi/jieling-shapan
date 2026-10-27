@@ -294,8 +294,11 @@ async function revise(lean) {
 }
 
 /** 三类问题用三种颜色：会被打回 / 写了也没用 / 要先确认 */
+/** 四类问题四种颜色 —— 维度是「谁在拒绝」 */
 const kindCls = (k) =>
-  k === '会被打回' ? 'kind-reject' : k === '写了也没用' ? 'kind-useless' : 'kind-confirm'
+  k === '会被打回' ? 'kind-reject'
+    : k === '写了也没用' ? 'kind-useless'
+      : k === '法律表述瑕疵' ? 'kind-flaw' : 'kind-confirm'
 
 /** 自己写：把现在的方案抄进方案桌，退回到起点选择。 */
 function writeOwn() {
@@ -501,7 +504,7 @@ watch(() => turns.value.length, async () => {
         <div v-if="rec.caution?.length" class="caution">
           <div class="caution-hd">
             ⚠️ 方案里有 <b>{{ rec.caution.length }}</b> 处需要注意
-            <span class="hint">（会被打回 / 写了也没用 / 要先确认）</span>
+            <span class="hint">（会被打回 / 写了也没用 / 要先确认 / 法律表述瑕疵）</span>
           </div>
           <div v-for="(c, i) in rec.caution" :key="i" class="caution-item">
             <span class="kind" :class="kindCls(c.kind)">{{ c.kind }}</span>
@@ -832,6 +835,8 @@ watch(() => turns.value.length, async () => {
 .kind-reject { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
 .kind-useless { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
 .kind-confirm { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+/* 第四类：条款本意没问题、当事人也愿意，但司法确认环节会被驳 */
+.kind-flaw { background: #eef1f5; color: #45505e; border: 1px solid #c6ced8; }
 .kind-msg { flex: 1; }
 .rec-why {
   background: var(--bg); padding: 10px 12px; border-radius: 8px;

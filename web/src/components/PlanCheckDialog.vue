@@ -22,9 +22,11 @@ const error = ref('')
 const findings = ref([])
 const checked = ref(false)
 
-/** 三类问题用三种颜色：会被打回 / 写了也没用 / 要先确认 */
+/** 四类问题四种颜色 —— 维度是「谁在拒绝」，见 ai/app/plan_check.py */
 const kindCls = (k) =>
-  k === '会被打回' ? 'kind-reject' : k === '写了也没用' ? 'kind-useless' : 'kind-confirm'
+  k === '会被打回' ? 'kind-reject'
+    : k === '写了也没用' ? 'kind-useless'
+      : k === '法律表述瑕疵' ? 'kind-flaw' : 'kind-confirm'
 
 watch(open, (v) => { if (v) run() })
 
@@ -71,9 +73,10 @@ async function run() {
           <span>{{ f.message }}</span>
         </div>
         <div class="hint" style="margin-top: 12px">
-          <b>会被打回</b>：对方会卡在这里，要改写 ·
-          <b>写了也没用</b>：没强制力或法律瑕疵 ·
-          <b>要先确认</b>：推演出来的折中，上桌前单独问一句
+          <b>会被打回</b>：当事人不接受这个内容 ·
+          <b>写了也没用</b>：约束不到案外人 ·
+          <b>要先确认</b>：推演出来的折中，上桌前单独问 ·
+          <b>法律表述瑕疵</b>：双方都愿意，但法院在司法确认时会驳
           <br>
           这些是规则判的，<b>不是判决</b> —— 你觉得没问题就可以照用。
         </div>
@@ -109,4 +112,6 @@ async function run() {
 .kind-reject { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
 .kind-useless { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
 .kind-confirm { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+/* 第四类：条款本意没问题、当事人也愿意，但司法确认环节会被驳 */
+.kind-flaw { background: #eef1f5; color: #45505e; border: 1px solid #c6ced8; }
 </style>
