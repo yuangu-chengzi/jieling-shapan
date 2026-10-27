@@ -293,6 +293,10 @@ async function revise(lean) {
   }
 }
 
+/** 三类问题用三种颜色：会被打回 / 写了也没用 / 要先确认 */
+const kindCls = (k) =>
+  k === '会被打回' ? 'kind-reject' : k === '写了也没用' ? 'kind-useless' : 'kind-confirm'
+
 /** 自己写：把现在的方案抄进方案桌，退回到起点选择。 */
 function writeOwn() {
   emit('write-own', neg.value ? neg.value.plan : null)
@@ -492,14 +496,17 @@ watch(() => turns.value.length, async () => {
           推荐方案
           <span class="hint" v-if="neg">基于「{{ snapshotLabel }}」</span>
         </div>
-        <!-- ⚠️ 代码扫出来的：这些条款是推演出来的折中，当事人没答应过 -->
+        <!-- ⚠️ 代码扫出来的问题条款。分三类 —— 混成一类会被当成"整条写得烂"，
+             而调解员明确说过：有的是写法问题，有的只是要事先确认 -->
         <div v-if="rec.caution?.length" class="caution">
           <div class="caution-hd">
-            ⚠️ 下面这些地方是推演出来的折中，<b>当事人并没有答应过</b>，摆上桌前必须当面核实
+            ⚠️ 方案里有 <b>{{ rec.caution.length }}</b> 处需要注意
+            <span class="hint">（会被打回 / 写了也没用 / 要先确认）</span>
           </div>
-          <ul class="caution-list">
-            <li v-for="(c, i) in rec.caution" :key="i">{{ c }}</li>
-          </ul>
+          <div v-for="(c, i) in rec.caution" :key="i" class="caution-item">
+            <span class="kind" :class="kindCls(c.kind)">{{ c.kind }}</span>
+            <span class="kind-msg">{{ c.message }}</span>
+          </div>
         </div>
 
         <ol class="rec-plan">
@@ -813,10 +820,19 @@ watch(() => turns.value.length, async () => {
   border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
 }
 .caution-hd { font-size: 13px; font-weight: 600; color: var(--bad); line-height: 1.7; }
-.caution-list {
-  margin: 6px 0 0; padding-left: 18px;
-  font-size: 12px; line-height: 1.7; color: var(--bad);
+.caution-hd .hint { font-weight: 400; }
+.caution-item {
+  display: flex; gap: 8px; align-items: baseline;
+  margin-top: 8px; font-size: 12px; line-height: 1.7; color: var(--text);
 }
+.kind {
+  flex: 0 0 auto; font-size: 11px; font-weight: 600;
+  padding: 0 7px; border-radius: 4px; white-space: nowrap;
+}
+.kind-reject { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
+.kind-useless { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
+.kind-confirm { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+.kind-msg { flex: 1; }
 .rec-why {
   background: var(--bg); padding: 10px 12px; border-radius: 8px;
   font-size: 13px; line-height: 1.7; color: var(--text-2);

@@ -22,6 +22,10 @@ const error = ref('')
 const findings = ref([])
 const checked = ref(false)
 
+/** 三类问题用三种颜色：会被打回 / 写了也没用 / 要先确认 */
+const kindCls = (k) =>
+  k === '会被打回' ? 'kind-reject' : k === '写了也没用' ? 'kind-useless' : 'kind-confirm'
+
 watch(open, (v) => { if (v) run() })
 
 async function run() {
@@ -60,10 +64,17 @@ async function run() {
 
       <template v-else>
         <div class="lead">
-          扫出 <b>{{ findings.length }}</b> 处摆上桌大概率会被打回的地方：
+          扫出 <b>{{ findings.length }}</b> 处需要注意的地方，分三类：
         </div>
-        <div v-for="(f, i) in findings" :key="i" class="item">{{ f }}</div>
+        <div v-for="(f, i) in findings" :key="i" class="item">
+          <span class="kind" :class="kindCls(f.kind)">{{ f.kind }}</span>
+          <span>{{ f.message }}</span>
+        </div>
         <div class="hint" style="margin-top: 12px">
+          <b>会被打回</b>：对方会卡在这里，要改写 ·
+          <b>写了也没用</b>：没强制力或法律瑕疵 ·
+          <b>要先确认</b>：推演出来的折中，上桌前单独问一句
+          <br>
           这些是规则判的，<b>不是判决</b> —— 你觉得没问题就可以照用。
         </div>
       </template>
@@ -81,8 +92,9 @@ async function run() {
 .ok-hd { font-weight: 600; color: var(--ok); margin-bottom: 8px; }
 .lead { font-size: 13px; color: var(--text-2); margin-bottom: 10px; }
 .item {
-  border: 1px solid var(--bad);
-  background: var(--bad-soft);
+  display: flex; gap: 8px; align-items: baseline;
+  border: 1px solid var(--border);
+  background: #fafbfc;
   border-radius: 8px;
   padding: 10px 12px;
   margin-bottom: 8px;
@@ -90,4 +102,11 @@ async function run() {
   line-height: 1.75;
   color: var(--text);
 }
+.kind {
+  flex: 0 0 auto; font-size: 11px; font-weight: 600;
+  padding: 0 7px; border-radius: 4px; white-space: nowrap;
+}
+.kind-reject { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
+.kind-useless { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
+.kind-confirm { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
 </style>

@@ -552,7 +552,7 @@ def internal_plan_check(body: PlanCheckIn):
     """
     personas = {k: ng.Persona(**v.model_dump()) for k, v in body.parties.items()}
     clauses = [ng.Clause(**c.model_dump()) for c in body.clauses]
-    return {"findings": pc.check_plan(clauses, personas)}
+    return {"findings": [f.as_dict() for f in pc.check_plan(clauses, personas)]}
 
 
 class ReviseIn(NegStateIn):

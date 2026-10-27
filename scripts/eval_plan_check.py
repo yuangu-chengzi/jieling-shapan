@@ -109,7 +109,7 @@ def main() -> int:
                        for c in arm_plan(case, arm)]
             notes = check_plan(clauses, ppl)
             total_plans += 1
-            hit = [n for n in notes if n.startswith(f"第{target_clause}条")]
+            hit = [n for n in notes if n.clause_id == target_clause]
             is_target = arm == target_arm
             if is_target and ci not in NOT_RULEABLE:
                 ruleable += 1
@@ -141,13 +141,13 @@ def main() -> int:
         text = next(c["text"] for c in arm_plan(case, arm) if c["clause_id"] == cl)
         notes = [n for n in check_plan([Clause(clause_id=cl, text=text)],
                                        personas.get(case["title"], {}))
-                 if n.startswith(f"第{cl}条")]
+                 if n.clause_id == cl]
         mislabeled += 1 if notes else 0
         print(f"{'❌ 误标' if notes else '✅ 没标'}  案子{ci} {case['title']} "
               f"方案{pn}({arm}) 第{cl}条 —— 他夸的是：{why}")
         print(f"        {text[:64]}")
         for n in notes:
-            print(f"        └ {n[:72]}")
+            print(f"        └ 【{n.kind}】{n.message[:64]}")
         print()
     print(f"他表扬的 {len(Q3)} 条里，误标 {mislabeled} 条")
     print()

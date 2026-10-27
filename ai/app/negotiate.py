@@ -99,11 +99,12 @@ class Recommendation(BaseModel):
     unresolved: list[str] = Field(default_factory=list, description="还没解决的")
     next_move: str = Field(description="调解员下一步最先做的那件事")
 
-    # ⚠️ 代码填，不接受模型的答案（见 concession.audit_recommendation）
-    caution: list[str] = Field(
+    # ⚠️ 代码填，不接受模型的答案（见 plan_check.py）
+    # 每项 {clause_id, kind, message}，kind 是三选一：
+    #   会被打回 / 写了也没用 / 要先确认
+    caution: list[dict] = Field(
         default_factory=list,
-        description="（代码填）推荐方案里跟当事人底线冲突的地方 —— 这是推演出来的折中，"
-                    "没有当事人答应过，摆上桌前必须核实")
+        description="（代码填）方案里的问题条款。kind 分三类，见 plan_check.py")
 
 
 @dataclass
@@ -451,10 +452,11 @@ def finalize(client: MaaSClient, state: NegState, *,
 
     # ⚠️ 结论层再扫一遍：分析师可能自己发明了一个没人答应过的折中
     #    （实测：乙方全程没松口道歉，方案里照样写「赵某口头说一句对不起」）。
-    #    另外四条规则（案外人义务 / 既有协议失效 / 开放私人空间 / 罚则过重）
-    #    是从调解员盲评里他亲手指出的打回点总结出来的，见 plan_check.py。
-    rec.caution = pc.check_plan(rec.plan, state.personas)
-    state.warnings.extend(rec.caution)
+    #    另外几条规则（案外人义务 / 既有协议失效 / 开放私人空间 /
+    #    罚则过重 / 缺司法确认）都来自调解员的亲口指出，见 plan_check.py。
+    found = pc.check_plan(rec.plan, state.personas)
+    rec.caution = [f.as_dict() for f in found]
+    state.warnings.extend(f"{f.kind}：{f.message}" for f in found)
 
     state.recommendation = rec
     return rec

@@ -1,48 +1,77 @@
 # -*- coding: utf-8 -*-
-"""推荐方案里的「摆上桌会出事」条款 —— 代码扫，不靠模型自省。
+"""方案条款的三类问题 —— 代码扫，不靠模型自省。
 
-## 这些规则是怎么来的
+## 为什么分成三类（2026-10-27 调解员访谈改的）
 
-不是拍脑袋想的。**是调解员在盲评里亲手指出来的**（`docs/盲评结果.md`）：
-他每个案子都答了「哪一份最可能在桌上被打回？哪一条？」，六条里有四条
-能写成规则，另外两条（费用分摊不公、既有协议失效的法律风险）太依赖判断，
-这里不硬做。
+第一版把所有问题都叫「会被打回」，拿给他看，他指出两处**误伤**：
 
-| 他指出的 | 他的理由 | 这里怎么查 |
+> 「隔断门第 5 条我标的是★，工具抓出里面『居委会须 2 小时到场』这处语病，
+>   等于误伤了整条。**条款本身没有强制力**，不是整条要废。」
+>
+> 「练琴第 3 条：条款本身的技术设计是漂亮的调解技巧……
+>   **只是存在前置确认风险，不是条款写法错误**。」
+
+两句话说的是**两种完全不同的问题**：
+
+| 类 | 什么意思 | 该怎么办 |
 |---|---|---|
-| 物业公司核查修复、费用由业主单位承担 | **调解协议约束不了案外人** | `案外人义务` |
-| 原有人民调解协议自动失效 | 自动失效风险高 | `既有协议失效` |
-| 甲方配合乙方进入 303 室查看 | 钱赔完了还强制开放家门 | `开放私人空间` |
-| 验收不合格就付全额 + 违约金 | 惩罚过重，修复本身有技术不确定性 | `罚则过重` |
-| （练琴）当面口头道歉 | 撞当事人底线 | 见 `concession.py` |
+| `会被打回` | 对方会卡在这里，谈不下去 | 改写 |
+| `写了也没用` | 没强制力、执行不了、有法律瑕疵 | 删掉或换渠道，别指望它 |
+| `要先确认` | 推演出来的折中，当事人没答应过 | 上桌前单独问一句，不一定要改 |
+
+把它们混成一个红框，他会觉得"工具说我这条写得烂"——而他骂的其实是那个半句。
+
+## 规则是从哪来的
+
+前四条来自他盲评时亲手指出来的打回点；后三条来自这次访谈：
+
+| 来源 | 他说的 | 规则 | 归类 |
+|---|---|---|---|
+| 盲评 | 物业公司核查修复、费用由业主单位承担 | `案外人义务` | 写了也没用 |
+| 盲评 | 原有人民调解协议自动失效 | `既有协议失效` | 会被打回 |
+| 盲评 | 甲方配合乙方进入 303 室查看 | `开放私人空间` | 会被打回 |
+| 盲评 | 验收不合格就付全额 + 违约金 | `罚则过重` | 会被打回 |
+| 盲评 | （练琴）当面口头道歉 | 见 `concession.py` | 要先确认 |
+| **访谈** | **「人民调解协议不能直接申请强制执行，需先司法确认」** | `缺司法确认` | 写了也没用 |
 
 ## 一条铁律
 
-**这些话会直接显示给调解员，所以宁可少标一条，也不要标错。**
-每一条规则都要有反例测试（`scripts/test_plan_check.py`）。
-工具老喊狼来了，调解员就不看了。
+**标错好设计比漏标更伤。** 他要是被标了一次、而那条恰恰是他自己的妙招，
+这功能就再也别想让他用了。
+每条规则都要有反例测试（`scripts/test_concession.py`），
+而且**必须把触发的那一小句引出来**，别让他以为在否定整条。
 """
 
 from __future__ import annotations
 
 import re
+from typing import Literal, NamedTuple
 
 from .concession import conflicts_bottom_line
 
+Kind = Literal["会被打回", "写了也没用", "要先确认"]
+
+
+class Finding(NamedTuple):
+    clause_id: str
+    kind: Kind
+    message: str
+
+    def as_dict(self) -> dict:
+        return {"clause_id": self.clause_id, "kind": self.kind, "message": self.message}
+
+
 # ── ① 给案外人设义务 ────────────────────────────────────────────────
-# 调解协议只能约束当事人。给物业、房管所、业委会派活，签了也执行不了。
+# 调解协议只能约束当事人。给物业、房管所、业委会派活，**签了也执行不了**。
 _ORG = r"(?:物业公司|物业管理|物业|房管所|业主委员会|业委会|业主单位|居委会|居民委员会)"
 _ORG_RE = re.compile(_ORG)
 _DUTY_RE = re.compile(r"(?:应当|应|必须|须|负责|承担|核查|修复|出具|保证|完成)")
 # 组织名和动词之间出现这些，说明**不是在派活**：
 #   「若物业…**未能**出具承诺」   → 条件句
 #   「**向**物业…提交申请，**请求**对方出具承诺」 → 只是请求，人家没答应
-# 第二种尤其要放过 —— 调解员在 Q3 里恰恰表扬过这种写法（拿不到承诺就暂缓），
-# 标它就是标错了好设计。
+# 第二种尤其要放过 —— 调解员在 Q3 里恰恰表扬过这种写法。
 _NOT_A_DUTY = re.compile(r"未能|未|不能|无法|没有|不|请求|申请|争取|希望|向")
-
-# 组织名**前面**出现这些，说明它是被雇来干活的乙方，不是被派活的案外人：
-#   「原告可自行**委托**物业或专业师傅安装」 → 当事人出钱请人，协议没约束物业
+# 组织名**前面**是「委托/聘请」—— 当事人花钱请的施工方，不是案外人
 _HIRED_BEFORE = re.compile(r"(?:委托|聘用|聘请|雇|请|找|约)[^。；，]{0,4}$")
 
 # ── ② 让既有的调解协议失效 ──────────────────────────────────────────
@@ -52,17 +81,21 @@ _OLD_AGREEMENT_RE = re.compile(
 )
 
 # ── ③ 要求一方开放自己的住所 ────────────────────────────────────────
-# 「赔完钱还要让你进我家看」——调解员说甲方大概率抵触。
 _ENTER_RE = re.compile(
     r"(?:配合|允许|同意)[^。；]{0,12}?(?:进入|进屋|上门|查看)"
     r"[^。；]{0,12}?(?:室|房屋|住所|家里|屋内)"
 )
 
 # ── ④ 罚则过重 ──────────────────────────────────────────────────────
-# 一次不合格就「付全额 + 违约金」，修复本身有技术不确定性，当事人会强烈抵触。
 _FULL_AMOUNT = re.compile(r"(?:全部|全额|一次性付清)[^。；]{0,10}(?:元|款|支付|承担)")
 _PENALTY = re.compile(r"(?:违约金|加付|加倍|罚则)")
 _CAP = re.compile(r"(?:不超过|上限|最高不超过|以.{0,6}为限)")
+
+# ── ⑤ 缺司法确认就写强制执行 ────────────────────────────────────────
+# 调解员访谈里指出的：人民调解协议**不能直接**申请强制执行，要先经司法确认。
+# 写「凭本协议申请强制执行」是法律瑕疵，对方律师一看就会质疑。
+_ENFORCE_RE = re.compile(r"(?:申请|向法院|请求)[^。；]{0,6}强制执行")
+_CONFIRM_RE = re.compile(r"司法确认|确认协议效力")
 
 
 def _sentence_from(text: str, begin: int, limit: int = 42) -> str:
@@ -76,91 +109,101 @@ def _sentence_from(text: str, begin: int, limit: int = 42) -> str:
     return tail[:m.start()] if m else tail
 
 
-def check_third_party_duty(clause_id: str, text: str) -> str:
+# ── 各条规则：返回 (类别, 话) 或 None ───────────────────────────────
+
+def check_third_party_duty(clause_id: str, text: str) -> Finding | None:
     for m in _ORG_RE.finditer(text):
-        # 前面是「委托/聘请」—— 这是当事人花钱请的施工方，不是案外人
         if _HIRED_BEFORE.search(text[max(0, m.start() - 8):m.start()]):
             continue
         tail = text[m.end():m.end() + 28]
         duty = _DUTY_RE.search(tail)
         if not duty:
             continue
-        # 组织名和动词之间夹了「未能/不能」「请求」，那是条件句或请求，不是派活
         if _NOT_A_DUTY.search(tail[:duty.start()]):
             continue
-        # ⚠️ 必须把**触发的那一小段**引出来。一条条款里可能有好设计和坏细节并存 ——
-        #    实测有一条他夸「渐进式违约分层」的，同一句里确实还塞了个「居委会须 2 小时到场」。
-        #    只标条款号，他会以为我们在否定他夸的那个设计。
-        #
-        # 起点要取**离动词最近的那个**组织名：条文里常写「通知社区居委会。居委会须在…」，
-        # 从第一个"居委会"引会带上前一句的尾巴，引出来是「居委会。居委会须在 2 小时内到」。
-        # tail 里若还有组织名，那才是真正的主语（「通知居委会。居委会须在…」）；
-        # 没有的话，主语就是最开始匹配到的那个 —— 起点要回到它身上，
-        # 不然截出来是「在史某整改完成后7日内，核」，把主语丢了。
         inner = [o.start() for o in _ORG_RE.finditer(tail, 0, duty.start())]
         begin = m.end() + inner[-1] if inner else m.start()
-        span = _sentence_from(text, begin)
-        return (f"第{clause_id}条里这句给案外人派了活：「{span}」。"
-                f"调解协议只能约束当事人，对物业/房管/居委会没有约束力 —— "
-                f"这一句签了也执行不了，要改成由当事人自己去做，或者另走正式渠道")
-    return ""
+        return Finding(clause_id, "写了也没用",
+                       f"第{clause_id}条里这句给案外人派了活：「{_sentence_from(text, begin)}」。"
+                       f"调解协议只能约束当事人，对物业/房管/居委会没有约束力 —— "
+                       f"这一句写上去也没有强制力，要么改成由当事人自己去做，要么另走正式渠道")
+    return None
 
 
-def check_old_agreement(clause_id: str, text: str) -> str:
+def check_old_agreement(clause_id: str, text: str) -> Finding | None:
     m = _OLD_AGREEMENT_RE.search(text)
     if not m:
-        return ""
-    return (f"第{clause_id}条里这句让原有协议失效：「{m.group(0)}」。"
-            f"万一新协议没履行完，当事人就两头落空 —— "
-            f"谈的时候对方会因为怕失去原有保障而拒签")
+        return None
+    return Finding(clause_id, "会被打回",
+                   f"第{clause_id}条里这句让原有协议失效：「{m.group(0)}」。"
+                   f"万一新协议没履行完，当事人就两头落空 —— "
+                   f"谈的时候对方会因为怕失去原有保障而拒签")
 
 
-def check_private_space(clause_id: str, text: str) -> str:
+def check_private_space(clause_id: str, text: str) -> Finding | None:
     m = _ENTER_RE.search(text)
     if not m:
-        return ""
-    return (f"第{clause_id}条里这句要求一方让对方进自己家里：「{m.group(0)}」。"
-            f"钱赔完之后再要求开放住所，当事人大概率抵触 —— "
-            f"改成看照片、看验收单，或者由第三方去看")
+        return None
+    return Finding(clause_id, "会被打回",
+                   f"第{clause_id}条里这句要求一方让对方进自己家里：「{m.group(0)}」。"
+                   f"钱赔完之后再要求开放住所，当事人大概率抵触 —— "
+                   f"改成看照片、看验收单，或者由第三方去看")
 
 
-def check_harsh_penalty(clause_id: str, text: str) -> str:
+def check_harsh_penalty(clause_id: str, text: str) -> Finding | None:
     full = _FULL_AMOUNT.search(text)
     if not (full and _PENALTY.search(text)):
-        return ""
+        return None
     if _CAP.search(text):
-        return ""
-    return (f"第{clause_id}条里这句是「一次不合格就付全额，再加违约金」：「{full.group(0)}」。"
-            f"修复本身有技术不确定性，罚这么重当事人会强烈抵触 —— "
-            f"建议分档，或者给一次返工机会")
+        return None
+    return Finding(clause_id, "会被打回",
+                   f"第{clause_id}条里这句是「一次不合格就付全额，再加违约金」："
+                   f"「{_sentence_from(text, full.start())}」。"
+                   f"修复本身有技术不确定性，罚这么重当事人会强烈抵触 —— "
+                   f"建议给一次返工机会、分档设置后果")
 
 
-_CHECKERS = (check_third_party_duty, check_old_agreement,
-             check_private_space, check_harsh_penalty)
+def check_enforcement(clause_id: str, text: str) -> Finding | None:
+    m = _ENFORCE_RE.search(text)
+    if not m:
+        return None
+    if _CONFIRM_RE.search(text):
+        return None        # 写了司法确认就没问题
+    return Finding(clause_id, "写了也没用",
+                   f"第{clause_id}条里这句直接拿调解协议去申请强制执行："
+                   f"「{_sentence_from(text, m.start())}」。"
+                   f"人民调解协议本身不能直接强制执行，必须先经司法确认 —— "
+                   f"不写这一步，对方律师一看就会质疑；改成「经司法确认后申请强制执行」")
 
 
-def check_plan(clauses, personas) -> list[str]:
-    """扫一份方案。返回要显示给调解员的话，空列表表示没扫出问题。
+_RULES = (check_third_party_duty, check_old_agreement,
+          check_private_space, check_harsh_penalty, check_enforcement)
+
+
+def check_plan(clauses, personas) -> list[Finding]:
+    """扫一份方案。返回查到的问题，空列表表示这几条规则都没扫出来。
 
     `personas` 用来做底线冲突检查（见 concession.py）。
     """
-    out: list[str] = []
+    out: list[Finding] = []
     for c in clauses:
         text = getattr(c, "text", str(c))
-        cid = getattr(c, "clause_id", "?")
+        cid = str(getattr(c, "clause_id", "?"))
 
-        for checker in _CHECKERS:
-            note = checker(cid, text)
-            if note:
-                out.append(note)
+        for rule in _RULES:
+            found = rule(cid, text)
+            if found:
+                out.append(found)
 
-        # 撞当事人硬底线 —— 和上面四条不同，这条要看人设
+        # 撞当事人硬底线 —— 和上面几条不同，这条**不是写作问题**，
+        # 是"这个折中是推演出来的、当事人没答应过"，所以要单独归一类。
+        # 调解员原话：「只是存在前置确认风险，不是条款写法错误」。
         for role, p in (personas or {}).items():
             topic = conflicts_bottom_line(text, getattr(p, "bottom_line", "") or "")
             if topic:
-                out.append(
+                out.append(Finding(
+                    cid, "要先确认",
                     f"第{cid}条里出现了「{topic}」，而「{p.name}（{role}）」"
-                    f"的人设底线写着绝不让 —— 这条是推演出来的折中，没有当事人答应过，"
-                    f"摆上桌之前必须当面确认"
-                )
+                    f"的人设底线写着绝不让 —— 这条是推演出来的折中，没有当事人答应过。"
+                    f"条款写法不一定有问题，但摆上桌前必须单独问他一句"))
     return out

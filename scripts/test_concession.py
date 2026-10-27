@@ -91,6 +91,14 @@ REC_CASES = [
      False, "误报③：物业是被雇来的，不是被派活的"),
     ([Clause(clause_id="5", text="违约金总额不超过2000元，因不可抗力导致的逾期不承担责任。")],
      False, "误报④：违约金有上限，不算罚则过重"),
+
+    # ── 访谈里他指出的漏报：调解协议不能直接强制执行 ──
+    ([Clause(clause_id="4", text="若三被告逾期完成修复或未支付鉴定费，"
+                                "原告有权凭本协议向法院申请强制执行。")],
+     True, "访谈漏报：人民调解协议不能直接申请强制执行，须先司法确认"),
+    ([Clause(clause_id="4", text="本协议经司法确认后，一方不履行的，"
+                                "另一方可向法院申请强制执行。")],
+     False, "写了司法确认就没问题"),
 ]
 
 
@@ -111,7 +119,7 @@ def main() -> int:
         print(f"{'✅' if ok else '❌'} 期望{'抓' if should_flag else '不抓'} "
               f"实得{'抓 %d 条' % len(notes) if notes else '不抓'} | {why}")
         for n in notes:
-            print(f"     └ {n[:70]}")
+            print(f"     └ 【{n.kind}】{n.message[:64]}")
 
     print()
     print("全部通过" if bad == 0 else f"{bad} 条不通过")

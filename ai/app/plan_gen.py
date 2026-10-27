@@ -202,8 +202,15 @@ def _rec_text(state: NegState) -> str:
     # ⚠️ 上一版被代码标出「当事人没答应过」的地方，调整时必须一起给它看 ——
     #    不然它会在新一版里原样再踩一遍（实测：练琴案连着两次写了书面道歉）
     if getattr(r, "caution", None):
-        txt += ("\n\n⚠️ 上一版里，下面这些地方是推演出来的折中、**没有当事人答应过**：\n"
-                + "\n".join(f"- {c}" for c in r.caution)
+        lines = []
+        for c in r.caution:
+            # 兼容两种形状：现在存的是 {clause_id, kind, message}
+            if isinstance(c, dict):
+                lines.append(f"- 【{c.get('kind', '')}】{c.get('message', '')}")
+            else:
+                lines.append(f"- {c}")
+        txt += ("\n\n⚠️ 上一版被代码查出来的问题条款：\n"
+                + "\n".join(lines)
                 + "\n新方案要避开它们，或者明确说明这一次为什么能成。")
     return txt
 
