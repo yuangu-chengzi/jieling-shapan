@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import sys
 import urllib.error
 import urllib.request
 
@@ -32,12 +33,16 @@ def call(method: str, path: str, body=None):
 
 
 def main() -> None:
-    spec = json.loads((ROOT / "ai/cases/ab_extra_cases.json").read_text(encoding="utf-8"))
-    existing = {c["case_id"] for c in call("GET", "/cases")["cases"]}
+    src = ROOT / "ai/cases/ab_extra_cases.json"
+    if len(sys.argv) > 1:
+        src = ROOT / sys.argv[1]
+    spec = json.loads(src.read_text(encoding="utf-8"))
+    # ⚠️ 服务端会自己生成 case_id，所以这里只能按**标题**去重
+    existing = {c["title"] for c in call("GET", "/cases")["cases"]}
 
     for c in spec["cases"]:
-        if c["case_id"] in existing:
-            print(f"跳过（已存在）：{c['case_id']} {c['title']}")
+        if c["title"] in existing:
+            print(f"跳过（已存在）：{c['title']}")
             continue
         # ⚠️ case_id 由服务端生成，不是文件里那个 —— 建完要按标题找回来
         call("POST", "/cases", {

@@ -34,7 +34,8 @@ sys.path.insert(0, str(ROOT / "ai"))
 from app.negotiate import Clause, Persona  # noqa: E402
 from app.plan_check import check_plan  # noqa: E402
 
-# 案子标题、用哪一臂的方案、为什么挑它
+# 默认是**第一轮**用的三个案子（2026-10-27）。
+# 第二轮换 `--src` + `--pick`，别改这里。
 PICKS = [
     ("防水修复", "B", "工具会标『一次不合格付全额 + 违约金』——他盲评里亲手指过"),
     ("隔断门与门锁", "B", "工具会标『居委会须 2 小时到场』——同一句他还夸过『渐进式违约分层』"),
@@ -56,8 +57,22 @@ def load_personas() -> dict[str, dict[str, Persona]]:
 
 
 def main() -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--src", default="docs/AB对照.json", help="AB 对照结果 JSON")
+    ap.add_argument("--pick", help='换案子时用，格式 "标题:B,标题:A+,..."')
+    ap.add_argument("--out", default="docs/体检访谈材料.md")
+    args = ap.parse_args()
+
+    picks = PICKS
+    if args.pick:
+        # 换案子时的统一说明：这一批规则没见过，所以是真正的留出测试
+        picks = [(t.split(":")[0], t.split(":")[1], "全新的案子 —— 规则从没见过它")
+                 for t in args.pick.split(",")]
+
     data = {c["title"]: c for c in
-            json.loads((ROOT / "docs/AB对照.json").read_text(encoding="utf-8"))}
+            json.loads((ROOT / args.src).read_text(encoding="utf-8"))}
     ppl = load_personas()
 
     page1 = [
@@ -80,7 +95,7 @@ def main() -> None:
         "",
     ]
 
-    for title, arm, why in PICKS:
+    for title, arm, why in picks:
         case = data[title]
         plan = (case["A_plus"]["chosen"]["plan"] if arm == "A+"
                 else case[arm]["plan"])
@@ -100,7 +115,7 @@ def main() -> None:
         page2 += [f"## {title}", "", f"*（挑它的原因：{why}）*", ""]
         if findings:
             for f in findings:
-                page2.append(f"- {f}")
+                page2.append(f"- 【{f.kind}】{f.message}")
         else:
             page2.append("- （工具没标出问题）")
         page2.append("")
@@ -114,8 +129,12 @@ def main() -> None:
         "2. **你标的 ✗ 里，工具没标的有哪几条？** —— 这是漏报，比误报更值得记。",
         "3. **工具标到的，有没有恰好是你觉得写得好的那条？** —— 这是误伤，最要命。",
         "4. **手上就这一份方案的话，看到这个提示你会不会改？改哪一条？** —— 行为，不是评价。",
+        "5. **警告分成三类：会被打回 / 写了也没用 / 要先确认。这个分法符合你的直觉吗？**",
+        "   有没有哪一种问题不属于这三类、应该另开一类？",
         "",
         "> 第 4 题最重要。前面三题问的是他**怎么看**，这一题问的是他**会不会用**。",
+        "> 第 5 题是这一版新加的：上一轮他把两类问题混着答，才逼出这个分类。",
+        "> 如果他又说了第四类，那就是下一版要补的。",
         "",
         "## 记录要点",
         "",
@@ -125,9 +144,9 @@ def main() -> None:
         "- 他有没有主动说「这个我也知道」（说明这条没信息量）",
     ]
 
-    (ROOT / "docs/体检访谈材料.md").write_text("\n".join(page1) + "\n\n\n"
+    (ROOT / args.out).write_text("\n".join(page1) + "\n\n\n"
                                             + "\n".join(page2), encoding="utf-8")
-    print("已生成 docs/体检访谈材料.md")
+    print(f"已生成 {args.out}")
     print("第一页给调解员看，第二页等他标完再翻。")
 
 

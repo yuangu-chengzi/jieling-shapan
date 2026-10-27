@@ -94,8 +94,13 @@ _CAP = re.compile(r"(?:不超过|上限|最高不超过|以.{0,6}为限)")
 # ── ⑤ 缺司法确认就写强制执行 ────────────────────────────────────────
 # 调解员访谈里指出的：人民调解协议**不能直接**申请强制执行，要先经司法确认。
 # 写「凭本协议申请强制执行」是法律瑕疵，对方律师一看就会质疑。
-_ENFORCE_RE = re.compile(r"(?:申请|向法院|请求)[^。；]{0,6}强制执行")
+_ENFORCE_RE = re.compile(r"(?:申请|请求)[^。；]{0,4}强制执行")
 _CONFIRM_RE = re.compile(r"司法确认|确认协议效力")
+# 要指向「执行这份调解协议」，才谈得上司法确认
+_ENFORCE_BASIS = re.compile(r"协议|不履行|违约")
+# 「按原**诉讼请求**强制执行拆除」是起诉后的强制执行，跟调解协议没关系 ——
+# 实测在这上面误报过一条。
+_ENFORCE_IS_LITIGATION = re.compile(r"诉讼请求|诉请|判决")
 
 
 def _sentence_from(text: str, begin: int, limit: int = 42) -> str:
@@ -106,7 +111,9 @@ def _sentence_from(text: str, begin: int, limit: int = 42) -> str:
     """
     tail = text[begin:begin + limit]
     m = re.search(r"[。；;！!？?\n]", tail)
-    return tail[:m.start()] if m else tail
+    s = tail[:m.start()] if m else tail
+    # 括号常把片段切在半截（「物业指定位置）」）—— 首尾的孤立括号去掉，读着别扭
+    return s.strip().rstrip("）)】】")
 
 
 # ── 各条规则：返回 (类别, 话) 或 None ───────────────────────────────
@@ -169,6 +176,10 @@ def check_enforcement(clause_id: str, text: str) -> Finding | None:
         return None
     if _CONFIRM_RE.search(text):
         return None        # 写了司法确认就没问题
+    if _ENFORCE_IS_LITIGATION.search(text[max(0, m.start() - 12):m.start()]):
+        return None        # 「按原诉讼请求强制执行」是起诉后的，不是执行调解协议
+    if not _ENFORCE_BASIS.search(text):
+        return None        # 没提到协议/不履行/违约，指向不明，不判
     return Finding(clause_id, "写了也没用",
                    f"第{clause_id}条里这句直接拿调解协议去申请强制执行："
                    f"「{_sentence_from(text, m.start())}」。"
