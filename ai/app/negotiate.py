@@ -36,6 +36,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from . import concession as cc
+from . import plan_check as pc
 from .llm import LLMError, MaaSClient, parse_json
 
 Role = Literal["甲方", "乙方"]
@@ -449,8 +450,10 @@ def finalize(client: MaaSClient, state: NegState, *,
         state.warnings.append(f"重合判断已规整：{n}")
 
     # ⚠️ 结论层再扫一遍：分析师可能自己发明了一个没人答应过的折中
-    #    （实测：乙方全程没松口道歉，方案里照样写「赵某口头说一句对不起」）
-    rec.caution = cc.audit_recommendation(rec.plan, state.personas)
+    #    （实测：乙方全程没松口道歉，方案里照样写「赵某口头说一句对不起」）。
+    #    另外四条规则（案外人义务 / 既有协议失效 / 开放私人空间 / 罚则过重）
+    #    是从调解员盲评里他亲手指出的打回点总结出来的，见 plan_check.py。
+    rec.caution = pc.check_plan(rec.plan, state.personas)
     state.warnings.extend(rec.caution)
 
     state.recommendation = rec

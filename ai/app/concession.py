@@ -176,39 +176,6 @@ def audit(turn, prev, persona) -> list[str]:
     return notes
 
 
-def audit_recommendation(clauses, personas) -> list[str]:
-    """**结论层**的检查：推荐方案有没有硬要某个当事人做他底线里写着「绝不」的事。
-
-    ⚠️ 为什么要单加这一道（2026-10-26 实测）：
-    上一版的检查只看「当事人自己让了什么」。但真实跑下来发现，
-    分析师会**自己发明一个没人答应过的折中** —— 乙方在对话里从头到尾
-    没松口道歉，分析师照样写出「赵某当场口头说一句'对不起'」。
-
-    这不是"让步被当真"，是"凭空造了一个让步"。逐轮审计根本看不见它，
-    只能在结论上用同一套判断再扫一遍。
-
-    返回要写进推荐方案 `caution` 的话，空列表表示没冲突。
-    """
-    notes: list[str] = []
-    for c in clauses:
-        text = getattr(c, "text", str(c))
-        for role, p in (personas or {}).items():
-            topic = conflicts_bottom_line(text, getattr(p, "bottom_line", "") or "")
-            if topic:
-                # ⚠️ 这段话会直接显示在界面上，**不要写 markdown** ——
-                #    上一次把加粗星号写进来了，界面上原样显示了两个星号
-                #
-                # 措辞不要写「要求他让步」：条款的主语未必是他。
-                # 比如「孙某声明接受赵某的致歉」，主语是孙某，但这条里出现了道歉，
-                # 照样值得核一遍 —— 说成「要求赵某让步」会让人觉得工具读不懂句子。
-                notes.append(
-                    f"第{c.clause_id}条里出现了「{topic}」，而「{p.name}（{role}）」"
-                    f"的人设底线写着绝不让 —— 这条是推演出来的折中，没有当事人答应过，"
-                    f"摆上桌之前必须当面确认"
-                )
-    return notes
-
-
 def label(turn) -> str:
     """给界面用的一句话。空字符串表示不用显示。"""
     src = getattr(turn, "concession_source", "") or ""

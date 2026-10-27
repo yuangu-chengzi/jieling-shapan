@@ -13,9 +13,9 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "ai"))
-from app.concession import audit_recommendation as A  # noqa: E402
 from app.concession import conflicts_bottom_line as C  # noqa: E402
 from app.negotiate import Clause, Persona  # noqa: E402
+from app.plan_check import check_plan as A  # noqa: E402
 
 PIANO = "练琴不能停，时间可以调。绝不道歉——一道歉就等于承认我错了。隔音垫可以出钱装。"
 
@@ -66,6 +66,31 @@ REC_CASES = [
      False, "干净方案不抓"),
     ([Clause(clause_id="3", text="双方无需再就道歉一事另行协商。")],
      False, "「无需道歉」是保护方，不是破底线"),
+
+    # ── 另外四条规则：全部来自调解员盲评里他亲手指出的打回点 ──
+    ([Clause(clause_id="4", text="物业公司在史某整改完成后7日内，核查并修复底层公用灶间故障；"
+                                "费用由刘某与史某各承担1/3，其余1/3由业主单位或房管所承担。")],
+     True, "裁判员指出的：调解协议约束不了物业公司、房管所"),
+    ([Clause(clause_id="5", text="本方案履行完毕后，互不再就本案所涉争议向对方主张任何权利，"
+                                "原有人民调解协议自动失效。")],
+     True, "裁判员指出的：既有协议自动失效风险高"),
+    ([Clause(clause_id="4", text="甲方承诺在收到赔偿款后3日内，配合乙方或其委托人员"
+                                "进入303室查看维修完成情况并确认无后续隐患。")],
+     True, "裁判员指出的：钱赔完了还强制开放家门"),
+    ([Clause(clause_id="3", text="若验收不合格，三被告须在5日内向原告支付全部18000元，"
+                                "并按日加付未付金额万分之五的违约金。")],
+     True, "裁判员指出的：一次不合格就全额 + 违约金，惩罚过重"),
+
+    # ── 这五条是实测里真的误报过的，一条都不能再标 ──
+    ([Clause(clause_id="4", text="若物业或居委会在30日内未能出具书面承诺，"
+                                "则史某有权暂缓履行第3条义务。")],
+     False, "误报①：「若物业…未能出具」是条件句，不是派活"),
+    ([Clause(clause_id="2", text="甲方于7日内向居委会提交书面申请，请求对方在30日内出具修复承诺。")],
+     False, "误报②：只是请求，人家没答应 —— 调解员 Q3 表扬过这种写法"),
+    ([Clause(clause_id="2", text="若逾期未完成，原告可自行委托物业或专业师傅安装，费用由被告承担。")],
+     False, "误报③：物业是被雇来的，不是被派活的"),
+    ([Clause(clause_id="5", text="违约金总额不超过2000元，因不可抗力导致的逾期不承担责任。")],
+     False, "误报④：违约金有上限，不算罚则过重"),
 ]
 
 
@@ -78,7 +103,7 @@ def main() -> int:
         bad += 0 if ok else 1
         print(f"{'✅' if ok else '❌'} 期望 {want or '（空）':4s} 实得 {got or '（空）':4s} | {why}")
 
-    print("\n== 结论层（audit_recommendation）==")
+    print("\n== 结论层（plan_check.check_plan）==")
     for clauses, should_flag, why in REC_CASES:
         notes = A(clauses, PERSONAS)
         ok = bool(notes) == should_flag
