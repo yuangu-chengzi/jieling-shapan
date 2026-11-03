@@ -8,8 +8,10 @@ import com.jieling.dto.Dtos;
 import com.jieling.service.CaseService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -97,6 +99,58 @@ public class CaseController {
         payload.put("parties", personas);
         payload.put("count", req == null || req.count() == null ? 3 : req.count());
         return python.planOptions(payload);
+    }
+
+    /**
+     * 起草方案的流式版：**写完一份推一份**。
+     *
+     * <p>三份方案是一次模型调用写出来的（不是三次），所以「已完成 1/3」
+     * 只能从流里数 —— 见 {@code ai/app/streamjson.py} 的 {@code JsonArrayExtractor}。
+     * 用户不用盯着转圈等 30 秒，第一份十几秒就能看见。
+     *
+     * <p>事件：{@code writing} / {@code option} / {@code done} / {@code error}。
+     * 前端**必须先按 {@code index} 占好位置**再往里填，否则三份会跳来跳去。
+     */
+    @PostMapping(value = "/cases/{caseId}/plan-options-stream",
+                 produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter planOptionsStream(@PathVariable String caseId) {
+        CaseEntity c = service.entity(caseId)
+                .orElseThrow(() -> new NotFound("没有这个案子：" + caseId));
+        ObjectNode personas = service.personasOf(c);
+        if (personas.size() < 2) {
+            throw new IllegalArgumentException("至少要两方当事人才能起草方案");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("case_id", caseId);
+        payload.put("summary", c.getSummary());
+        payload.put("parties", personas);
+        payload.put("count", 3);
+
+        SseEmitter emitter = new SseEmitter(180_000L);
+        Thread t = new Thread(() -> {
+            try {
+                python.streamPlanOptions(payload, ev -> {
+                    try {
+                        emitter.send(SseEmitter.event().data(ev, MediaType.APPLICATION_JSON));
+                    } catch (Exception ex) {
+                        throw new IllegalStateException("写 SSE 失败：" + ex.getMessage(), ex);
+                    }
+                });
+                emitter.complete();
+            } catch (Exception ex) {
+                try {
+                    emitter.send(SseEmitter.event()
+                            .data(Map.of("type", "error", "message", String.valueOf(ex.getMessage())),
+                                    MediaType.APPLICATION_JSON));
+                } catch (Exception ignored) {
+                    // 前端可能已经断开
+                }
+                emitter.completeWithError(ex);
+            }
+        }, "sse-options-" + caseId);
+        t.setDaemon(true);
+        t.start();
+        return emitter;
     }
 
     /**

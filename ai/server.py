@@ -590,6 +590,52 @@ def internal_plan_options(body: PlanOptionsIn):
     return {"options": [o.model_dump() for o in options], "warnings": warnings}
 
 
+@app.post("/internal/plan-options-stream")
+def internal_plan_options_stream(body: PlanOptionsIn):
+    """起草方案的流式版：**写完一份发一份**。
+
+    三份方案是一次模型调用写出来的（不是三次），所以「已完成 1/3」只能从流里数。
+    每行一个 JSON：
+
+        {"type":"writing","index":0}          开始写第 1 份（还没写完）
+        {"type":"option","index":0,"option":{…}}  第 1 份写完了
+        {"type":"done","options":[…],"warnings":[…]} 全部完成，和 /internal/plan-options 相同
+        {"type":"error","message":"…"}
+    """
+    personas = {k: ng.Persona(**v.model_dump()) for k, v in body.parties.items()}
+    count = max(2, min(4, body.count))
+    q: queue.Queue = queue.Queue()
+
+    def worker() -> None:
+        try:
+            options, warnings = pg.generate_options(
+                _client(), body.case_id, body.summary, personas, count,
+                on_event=q.put)
+            q.put({"type": "done",
+                   "options": [o.model_dump() for o in options],
+                   "warnings": warnings})
+        except Exception as exc:  # noqa: BLE001
+            q.put({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+        finally:
+            q.put(None)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def gen():
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            # 流里数出来的那份和最终结果里的那份是同一个对象，key 一致，
+            # 所以前端可以先按 index 填位，最后再整份覆盖。
+            if item.get("type") == "item":
+                item = {"type": "option", "index": item["index"],
+                        "option": item["value"]}
+            yield json.dumps(item, ensure_ascii=False) + NEWLINE
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
 class PlanCheckIn(BaseModel):
     clauses: list[ClauseIn]
     parties: dict[str, NegPersona] = Field(default_factory=dict)

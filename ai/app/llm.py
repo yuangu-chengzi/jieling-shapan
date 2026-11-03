@@ -77,12 +77,18 @@ class MaaSClient:
             self._last = time.time()
 
     def chat(self, system: str, user: str, *, temperature: float = 0.3,
-             max_tokens: int = 1200, on_delta=None) -> str:
+             max_tokens: int = 1200, on_delta=None, on_reasoning=None) -> str:
         """调一次模型。
 
         `on_delta` 不为空时走**流式**：每收到一小段文本就回调一次，最后返回全文。
         **返回值和流式与否无关** —— 上层拿到的永远是完整字符串，
         所以校验、重试、解析这些逻辑一行都不用改。
+
+        `on_reasoning` 收的是**思维链**的片段（模型的「想」和「写」是分开的两路）。
+
+        ⚠️ **实测：起草方案时模型先想 17 秒，正文才出来。**
+        只流 `content` 等于让用户盯着空屏 17 秒 —— 流式白做。
+        所以思维链也要接出来，界面上至少能显示「正在思考」。
 
         ⚠️ 流式只在「**首字之前**」重试。已经吐出字了再重试，用户会看到
         同一句话说两遍 —— 宁可这一轮失败，也别让它看起来像模型结巴。
@@ -96,7 +102,8 @@ class MaaSClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
-        if on_delta is not None:
+        stream = on_delta is not None or on_reasoning is not None
+        if stream:
             body["stream"] = True
         req = urllib.request.Request(
             self.base_url + "/chat/completions",
@@ -113,8 +120,8 @@ class MaaSClient:
             self.calls += 1
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                    if on_delta is not None:
-                        return _read_sse(resp, on_delta)
+                    if stream:
+                        return _read_sse(resp, on_delta, on_reasoning)
                     payload = json.load(resp)
                 return payload["choices"][0]["message"]["content"].strip()
             except urllib.error.HTTPError as exc:
@@ -130,7 +137,7 @@ class MaaSClient:
         raise LLMError("重试耗尽")
 
 
-def _read_sse(resp, on_delta) -> str:
+def _read_sse(resp, on_delta=None, on_reasoning=None) -> str:
     """读 SSE 流，拼成全文。
 
     实测（2026-10-27）：MaaS 支持 `stream: true`，返回 `text/event-stream`，
@@ -151,10 +158,17 @@ def _read_sse(resp, on_delta) -> str:
         choices = obj.get("choices") or []
         if not choices:
             continue
-        delta = (choices[0].get("delta") or {}).get("content")
-        if delta:
-            parts.append(delta)
-            on_delta(delta)
+        d = choices[0].get("delta") or {}
+        # 思维链和正文分两路来，都叫 delta。**思维链不算正文**，
+        # 拼进返回值会让 JSON 解析炸掉。
+        think = d.get("reasoning_content")
+        if think and on_reasoning is not None:
+            on_reasoning(think)
+        content = d.get("content")
+        if content:
+            parts.append(content)
+            if on_delta is not None:
+                on_delta(content)
     return "".join(parts).strip()
 
 

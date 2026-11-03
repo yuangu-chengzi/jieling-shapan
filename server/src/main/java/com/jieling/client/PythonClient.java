@@ -131,6 +131,17 @@ public class PythonClient {
         streamNdjson("/internal/negotiate/step-stream", body, onEvent, "预演下一轮");
     }
 
+    /**
+     * 起草候选方案，写完一份收一份。
+     *
+     * <p>事件：{@code writing}（开始写第 n 份）/ {@code option}（第 n 份写完了）/
+     * {@code done}（全部完成，同 {@code planOptions} 的返回）/ {@code error}。
+     */
+    public void streamPlanOptions(Object body, Consumer<JsonNode> onEvent)
+            throws IOException, InterruptedException {
+        streamNdjson("/internal/plan-options-stream", body, onEvent, "起草方案");
+    }
+
     /** NDJSON 转发。两个流式接口只有路径不同，逻辑放一处，免得改一处漏一处。 */
     private void streamNdjson(String path, Object body, Consumer<JsonNode> onEvent,
                               String what) throws IOException, InterruptedException {

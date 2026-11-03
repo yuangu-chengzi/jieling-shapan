@@ -138,18 +138,38 @@ function mockFetch() {
         ],
       })
     }
+    const PLAN_OPTIONS = [
+      { key: 'lean_a', label: '偏向甲方', why: '鉴定费从 6000 提到 9000',
+        clauses: [{ clause_id: '1', text: '偏甲的一条。' }] },
+      { key: 'balanced', label: '折中', why: '鉴定费各半 7500',
+        clauses: [{ clause_id: '1', text: '折中的一条。' }] },
+      { key: 'lean_b', label: '偏向乙方', why: '鉴定费降到 5000',
+        clauses: [{ clause_id: '1', text: '偏乙的一条。' }] },
+    ]
+
+    // 流式起草：先 thinking，再一份份 option，最后 done。
+    // 走的是真流（SSE 帧），和 step-stream 一个道理。
+    if (u.includes('/plan-options-stream')) {
+      const sse = [
+        { type: 'thinking', chars: 120 },
+        ...PLAN_OPTIONS.map((o, i) => ({ type: 'option', index: i, option: o })),
+        { type: 'done', options: PLAN_OPTIONS, warnings: [] },
+      ].map((e) => `data:${JSON.stringify(e)}\n\n`).join('')
+      return {
+        ok: true,
+        status: 200,
+        body: new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode(sse))
+            c.close()
+          },
+        }),
+        json: async () => ({}),
+      }
+    }
+
     if (u.includes('/plan-options')) {
-      return ok({
-        options: [
-          { key: 'lean_a', label: '偏向甲方', why: '鉴定费从 6000 提到 9000',
-            clauses: [{ clause_id: '1', text: '偏甲的一条。' }] },
-          { key: 'balanced', label: '折中', why: '鉴定费各半 7500',
-            clauses: [{ clause_id: '1', text: '折中的一条。' }] },
-          { key: 'lean_b', label: '偏向乙方', why: '鉴定费降到 5000',
-            clauses: [{ clause_id: '1', text: '偏乙的一条。' }] },
-        ],
-        warnings: [],
-      })
+      return ok({ options: PLAN_OPTIONS, warnings: [] })
     }
     if (u.includes('/revise')) {
       return ok({

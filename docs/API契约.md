@@ -339,6 +339,40 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
 > - 两份方案相似度 > 92%（模型偷懒，写成同一份的换词版）
 > - 某份的 `why` 里一个数字都没有（说明它只会说空话）
 
+### `POST /api/cases/{case_id}/plan-options-stream` ⚡ 流式起草
+
+同 `/plan-options`，但**写完一份推一份**。SSE。
+
+```
+data:{"type":"thinking","chars":106}
+data:{"type":"writing","index":0}
+data:{"type":"option","index":0,"option":{"key":"lean_a","label":"偏向甲方",…}}
+data:{"type":"done","options":[…],"warnings":[]}
+```
+
+| 事件 | 含义 |
+|---|---|
+| `thinking` | 模型的**思维链**在长（只报字数）。约每秒一条 |
+| `writing` | 开始写第 `index` 份（还没写完） |
+| `option` | 第 `index` 份**写完了**，可以显示了 |
+| `done` | 全部完成，结构同 `/plan-options` |
+
+**为什么需要 `thinking`**：实测起草方案时模型**先想 17 秒**才出正文
+（思维链和正文是两路 delta）。只流正文等于让用户盯着空屏 17 秒。
+现在 0.7 秒就有反馈。
+
+**约定：**
+
+- 三份方案是**一次模型调用**写出来的，不是三次 —— 所以「已完成 1/3」
+  只能从流里数（`ai/app/streamjson.py` 的 `JsonArrayExtractor`）。
+- 前端**必须按 `index` 先占好三个位置再填**，不能「来一份追加一份」：
+  否则第二份先写完时，用户以为它是第一份，等他点的时候位置又变了。
+- 只推**写完的**方案。半份拿去给人看，用户会以为条款就是这么写的。
+- `thinking` 只报字数、不报内容：思维链里有反复推翻的草稿，
+  显示给调解员只会让他以为方案已经定了。
+
+---
+
 ### `POST /api/negotiations/{neg_id}/revise`
 
 ```json
@@ -640,3 +674,4 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
 | 2026-10-25 | **多轮对抗预演**（一·六），成为产品主流程；旧的单轮评估降级为快速扫一眼 |
 | 2026-11-03 | 新增 **查法条 / 类案**（二·五），纯 BM25、毫秒级 |
 | 2026-11-03 | 新增 **流式跑一轮** `step-stream`（SSE），结果与 `step` 相同 |
+| 2026-11-03 | 新增 **流式起草方案** `plan-options-stream`（SSE），写完一份推一份 |

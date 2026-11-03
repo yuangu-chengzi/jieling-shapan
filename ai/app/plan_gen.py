@@ -32,12 +32,14 @@ from __future__ import annotations
 
 import difflib
 import json
+import time
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
 from .llm import MaaSClient, parse_json
 from .negotiate import Clause, NegState, Persona
+from .streamjson import JsonArrayExtractor
 
 Lean = Literal["toward_a", "balanced", "toward_b"]
 
@@ -216,12 +218,18 @@ def _rec_text(state: NegState) -> str:
 
 
 def _call(client: MaaSClient, system: str, user: str, model_cls, *,
-          temperature: float, max_tokens: int):
-    """带一次格式重试的调用。失败返回 (None, 错误说明)。"""
+          temperature: float, max_tokens: int, on_delta=None, on_reasoning=None):
+    """带一次格式重试的调用。失败返回 (None, 错误说明)。
+
+    `on_delta` 不为空时走流式。**只在第一遍开**：格式不对重出时再流一遍，
+    用户会看到同样的三份方案重新长一次，像是系统出错了。
+    """
     prompt = user
     last = ""
     for attempt in range(2):
-        raw = client.chat(system, prompt, temperature=temperature, max_tokens=max_tokens)
+        raw = client.chat(system, prompt, temperature=temperature, max_tokens=max_tokens,
+                          on_delta=on_delta if attempt == 0 else None,
+                          on_reasoning=on_reasoning if attempt == 0 else None)
         try:
             return model_cls.model_validate(parse_json(raw)), ""
         except json.JSONDecodeError as exc:
@@ -266,7 +274,7 @@ def diff_clauses(before: list[Clause], after: list[Clause]) -> list[dict]:
 
 def generate_options(client: MaaSClient, case_id: str, summary: str,
                      personas: dict[str, Persona], count: int = 3,
-                     *, temperature: float = 0.7
+                     *, temperature: float = 0.7, on_event=None
                      ) -> tuple[list[PlanOption], list[str]]:
     """起草几份倾向不同的初始方案。
 
@@ -283,8 +291,34 @@ def generate_options(client: MaaSClient, case_id: str, summary: str,
     user = USER_OPTIONS.format(summary=summary, parties=_parties_text(personas),
                                role_a=role_a, role_b=role_b)
 
+    # 三份方案是**一次调用写出来的**（不是三次），所以进度只能从流里数：
+    # 每写完一份就发一份。用户不用等三份全好才看见第一份。
+    # ⚠️ 只发写完的。半份方案拿去给人看，用户会以为那条款就是这么写的。
+    sink = None
+    think = None
+    if on_event is not None:
+        extractor = JsonArrayExtractor("options")
+
+        def sink(chunk: str) -> None:  # noqa: F811
+            for ev in extractor.feed(chunk):
+                on_event(ev)
+
+        # 实测：起草方案时模型**先想 17 秒**，正文才出来（见 llm.chat 的注释）。
+        # 这 17 秒里如果界面一动不动，流式等于白做。所以思维链也往外报，
+        # 但只报**字数**，不报内容 —— 思维链里会有反复推翻的草稿，
+        # 直接显示给调解员只会让他以为方案已经定了。
+        state = {"n": 0, "last": 0.0}
+
+        def think(chunk: str) -> None:  # noqa: F811
+            state["n"] += len(chunk)
+            now = time.monotonic()
+            if now - state["last"] >= 1.0:
+                state["last"] = now
+                on_event({"type": "thinking", "chars": state["n"]})
+
     out, err = _call(client, system, user, OptionsOut,
-                     temperature=temperature, max_tokens=1800)
+                     temperature=temperature, max_tokens=1800,
+                     on_delta=sink, on_reasoning=think)
     if out is None:
         warnings.append(f"方案起草失败：{err}")
         return [], warnings

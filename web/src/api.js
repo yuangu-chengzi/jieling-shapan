@@ -98,6 +98,23 @@ export const api = {
   planOptions: (caseId, count = 3) =>
     req(`/cases/${caseId}/plan-options`, json('POST', { count })),
 
+  /**
+   * 起草方案（流式）：**写完一份推一份**。
+   *
+   * 三份方案是一次模型调用写出来的，所以「已完成 1/3」只能从流里数。
+   * `onEvent` 收到 `{type:'writing',index}`（开始写第 n 份）和
+   * `{type:'option',index,option}`（第 n 份写完了）。
+   * 返回值和 `planOptions` 一样（`{options, warnings}`）。
+   */
+  planOptionsStream: (caseId, count, onEvent) => {
+    let final = null
+    return readStream(`/cases/${caseId}/plan-options-stream`, (ev) => {
+      if (ev.type === 'error') throw new Error(ev.message || '起草方案失败')
+      if (ev.type === 'done') final = ev
+      else onEvent(ev)
+    }).then(() => final || { options: [], warnings: [] })
+  },
+
   // 方案体检：哪些条款摆上桌会被打回。⚠️ 不调模型，纯规则，几十毫秒。
   planCheck: (caseId, clauses) =>
     req(`/cases/${caseId}/plan-check`, json('POST', { clauses })),
