@@ -168,6 +168,33 @@ function mockFetch() {
       return ok(EMPTY_NEG, 201)
     }
     if (/\/negotiations\/n_\d+$/.test(u) && method === 'GET') return ok(FINISHED_NEG)
+
+    // 流式：必须返回**真的带 body 的流**，而且按 SSE 帧（`data:…\n\n`）切。
+    // 返回普通 JSON 的话，前端解不出事件 —— 表现是「转圈转到天荒地老」，
+    // 这跟线上出问题时的样子一模一样，所以这里要照真协议来。
+    if (u.includes('/negotiations/n_1/step-stream')) {
+      stepCount += 1
+      const turns = Array.from({ length: stepCount }, (_, i) => ({
+        ...TURN, round_no: Math.floor(i / 2) + 1,
+      }))
+      const payload = { type: 'turn', ...EMPTY_NEG, round_no: Math.ceil(stepCount / 2), turns }
+      const sse = [
+        { type: 'delta', speech: '先说半句' },
+        payload,
+      ].map((e) => `data:${JSON.stringify(e)}\n\n`).join('')
+      return {
+        ok: true,
+        status: 200,
+        body: new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode(sse))
+            c.close()
+          },
+        }),
+        json: async () => ({}),
+      }
+    }
+
     // 一次 step = 一个人说一句。累积着返回，才测得出「一轮两句」
     if (u.includes('/negotiations/n_1/step')) {
       stepCount += 1

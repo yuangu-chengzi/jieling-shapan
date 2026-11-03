@@ -498,6 +498,57 @@ def internal_negotiate_step(body: NegStateIn):
             "warnings": state.warnings}
 
 
+@app.post("/internal/negotiate/step-stream")
+def internal_negotiate_step_stream(body: NegStateIn):
+    """和 `/internal/negotiate/step` 一模一样，只是**边生成边吐**。
+
+    一行一个 JSON：
+
+        {"type":"delta","speech":"孙先生，这事儿…"}   逐字长出来的那句话
+        {"type":"turn", "turn":{…}, "warnings":[…]}  最终结果，和 step 的返回相同
+        {"type":"error","message":"…"}               失败
+
+    ⚠️ `delta` 里是**到目前为止的整句话**，不是增量片段 ——
+    前端直接替换气泡文字就行，丢一行也不会错位。
+
+    ⚠️ 流出来的只是「模型正在写什么」，**不是结论**。格式校验、让步核对、
+    底线冲突判定都在流结束之后；`turn` 事件里的东西才可信。
+    """
+    state = _to_state(body)
+    if state.done:
+        return {"done": True, "turn": None, "warning": "已经到轮数上限"}
+
+    q: queue.Queue = queue.Queue()
+
+    def on_speech(text: str) -> None:
+        q.put({"type": "delta", "speech": text})
+
+    def worker() -> None:
+        try:
+            turn = ng.step(_client(), state, on_speech=on_speech)
+            if turn is None:
+                q.put({"type": "error",
+                       "message": state.warnings[-1] if state.warnings else "本轮失败"})
+            else:
+                q.put({"type": "turn", "turn": turn.model_dump(),
+                       "done": state.done, "warnings": state.warnings})
+        except Exception as exc:  # noqa: BLE001
+            q.put({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+        finally:
+            q.put(None)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def gen():
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            yield json.dumps(item, ensure_ascii=False) + NEWLINE
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
 @app.post("/internal/negotiate/finalize")
 def internal_negotiate_finalize(body: NegStateIn):
     """对话结束，出推荐方案。"""

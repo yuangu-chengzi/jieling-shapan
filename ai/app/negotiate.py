@@ -38,6 +38,7 @@ from pydantic import BaseModel, Field, ValidationError
 from . import concession as cc
 from . import plan_check as pc
 from .llm import LLMError, MaaSClient, parse_json
+from .streamjson import SpeechExtractor
 
 Role = Literal["甲方", "乙方"]
 
@@ -352,7 +353,7 @@ def _fix_recommendation(data: dict) -> tuple[dict, list[str]]:
 
 
 def _call(client: MaaSClient, system: str, user: str, model_cls,
-          *, temperature: float, max_tokens: int, fix=None):
+          *, temperature: float, max_tokens: int, fix=None, on_delta=None):
     """调一次，做一次格式重试。
 
     `fix` 是可选的「校验前先规整」钩子：拿解析出来的 dict，返回
@@ -362,7 +363,10 @@ def _call(client: MaaSClient, system: str, user: str, model_cls,
     prompt = user
     last = ""
     for attempt in range(2):
-        raw = client.chat(system, prompt, temperature=temperature, max_tokens=max_tokens)
+        # 流式只在第一遍开：格式不对要重出时，再流一遍会让用户看见两句话
+        raw = client.chat(system, prompt, temperature=temperature,
+                          max_tokens=max_tokens,
+                          on_delta=on_delta if attempt == 0 else None)
         try:
             data = parse_json(raw)
         except json.JSONDecodeError as exc:
@@ -403,8 +407,16 @@ def _party_system(round_no: int, total: int, opener: bool) -> str:
 
 
 def step(client: MaaSClient, state: NegState, *,
-         temperature: float = 0.7) -> Turn | None:
-    """跑一轮（一个人说一次话）。返回这一轮，失败返回 None。"""
+         temperature: float = 0.7, on_speech=None) -> Turn | None:
+    """跑一轮（一个人说一次话）。返回这一轮，失败返回 None。
+
+    `on_speech` 不为空时走流式：每多吐几个字就回调一次**到目前为止的整句话**
+    （不是增量片段）。界面上按整句替换最省事，也不会因为一次丢包就错位。
+
+    ⚠️ 流出来的是**中途状态**，不是结论。格式校验、让步核对、
+        底线冲突判定全都在流结束之后 —— 用户看到的字也许会改主意，
+        但**分析层永远拿不到没校验过的东西**。
+    """
     if state.done:
         return None
     who = state.speaker()
@@ -419,8 +431,17 @@ def step(client: MaaSClient, state: NegState, *,
         notes=p.notes or "（无）", plan=_fmt_plan(state.plan),
         transcript=state.transcript_text(), round_no=rnd)
 
+    sink = None
+    if on_speech is not None:
+        extractor = SpeechExtractor()
+
+        def sink(chunk: str) -> None:  # noqa: F811
+            text = extractor.feed(chunk)
+            if text is not None:
+                on_speech(text)
+
     turn, notes = _call(client, system, user, Turn,
-                        temperature=temperature, max_tokens=700)
+                        temperature=temperature, max_tokens=700, on_delta=sink)
     if turn is None:
         state.warnings.append(f"第{rnd}轮 {who} 输出不合 schema：{'；'.join(notes)}")
         return None

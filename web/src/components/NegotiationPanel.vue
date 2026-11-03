@@ -43,6 +43,14 @@ const historyCount = ref(0)
 /** 看的是历史记录（不是刚开的那一场）—— 只影响提示文案，不影响能不能接着跑 */
 const historyView = ref(false)
 
+/**
+ * 正在生成中的那一句。`speech` 是**目前为止的整句话**，不是增量。
+ *
+ * ⚠️ 这里的内容**没经过任何校验** —— 格式、让步核对、底线冲突都要等流结束后
+ * 才做。所以它只出现在「正在说」的气泡里，不能拿去算任何东西。
+ */
+const streaming = ref(null)
+
 const turns = computed(() => neg.value?.turns || [])
 const personas = computed(() => neg.value?.personas || {})
 const roleKeys = computed(() => Object.keys(personas.value))
@@ -200,7 +208,13 @@ async function step() {
     const need = partyCount.value - (turns.value.length % partyCount.value)
     for (let i = 0; i < need; i++) {
       const before = turns.value.length
-      const next = await api.stepNegotiation(neg.value.neg_id)
+      // 先说这句话的是谁 —— 一轮里两人各一句，按已说句数取模
+      const speaker = roleKeys.value[turns.value.length % partyCount.value]
+      streaming.value = { speaker, speech: '' }
+      const next = await api.stepNegotiationStream(neg.value.neg_id, (text) => {
+        if (streaming.value) streaming.value.speech = text
+      })
+      streaming.value = null
       neg.value = next
       if (next.warning) ElMessage.warning(next.warning)
       // 让步核对的结果（如「与底线冲突」）—— 调解员必须看见，不能只有分析层知道
@@ -212,6 +226,7 @@ async function step() {
   } catch (e) {
     error.value = e.message
   } finally {
+    streaming.value = null
     busy.value = false
   }
 }
@@ -324,6 +339,13 @@ function reset() {
 watch(() => turns.value.length, async () => {
   await nextTick()
   tail.value?.scrollIntoView?.({ behavior: 'smooth', block: 'end' })
+})
+
+// 流式说话时气泡在长高，也要跟着滚 —— 否则用户盯着半句话发呆，看不到后面的字。
+// 用 'auto' 而不是 'smooth'：每来一片就触发一次 smooth，页面会一直处于滚动动画里。
+watch(() => streaming.value?.speech, async () => {
+  await nextTick()
+  tail.value?.scrollIntoView?.({ block: 'end' })
 })
 </script>
 
@@ -444,7 +466,9 @@ watch(() => turns.value.length, async () => {
     <div class="neg-scroll">
       <!-- ── 对话（QQ 样式：头像 + 左右分列 + 气泡尾巴）── -->
       <div v-if="neg" class="chat">
-        <div v-if="!turns.length" class="empty" style="padding: 44px 20px">
+        <!-- 已经有「正在说」的气泡时就别再说「还没开始」—— 两句话同时出现，
+             用户会以为系统卡住了 -->
+        <div v-if="!turns.length && !streaming" class="empty" style="padding: 44px 20px">
           还没开始。点「下一轮」让{{ roleKeys[0] ? nameOf(roleKeys[0]) : '第一位当事人' }}先说。
         </div>
 
@@ -489,6 +513,25 @@ watch(() => turns.value.length, async () => {
           </div>
           </div>
         </template>
+
+        <!-- 正在说话的那一句。⚠️ 没经过校验，所以不显示「仅你可见」那一块，
+             也不进 turns —— 它只是一个「对方正在说」的临时画面 -->
+        <div v-if="streaming" class="msg"
+             :class="isLeft(streaming.speaker) ? 'msg-l' : 'msg-r'">
+          <div class="avatar" :class="isLeft(streaming.speaker) ? 'av-a' : 'av-b'">
+            {{ initial(streaming.speaker) }}
+          </div>
+          <div class="msg-main">
+            <div class="msg-hd">
+              <span class="msg-name">{{ nameOf(streaming.speaker) }}</span>
+              <span class="msg-role">{{ streaming.speaker }}</span>
+              <span class="msg-typing">正在说…</span>
+            </div>
+            <div class="bubble bubble-live">
+              {{ streaming.speech }}<span class="caret" />
+            </div>
+          </div>
+        </div>
 
         <div ref="tail" class="chat-tail" />
       </div>
@@ -764,6 +807,21 @@ watch(() => turns.value.length, async () => {
 }
 .msg-l .bubble { background: #fff; border: 1px solid var(--border); border-top-left-radius: 3px; }
 .msg-r .bubble { background: #dfecfa; border: 1px solid #c8ddf3; border-top-right-radius: 3px; }
+
+/* 正在说：虚线边框 + 闪烁光标。**必须一眼看出「这是还没说完的」**，
+   否则用户会把它当成已经说完的一句，等着下一句。 */
+.msg-l .bubble-live, .msg-r .bubble-live {
+  border-style: dashed; opacity: .92;
+}
+.caret {
+  display: inline-block; width: 2px; height: 1em; margin-left: 2px;
+  background: var(--accent); vertical-align: -2px;
+  animation: caret-blink 1s steps(2, start) infinite;
+}
+@keyframes caret-blink { to { visibility: hidden; } }
+.msg-typing {
+  font-size: 11px; color: var(--muted, #8a8a8a); margin-left: 4px;
+}
 
 .bubble::before {
   content: ''; position: absolute; top: 11px;

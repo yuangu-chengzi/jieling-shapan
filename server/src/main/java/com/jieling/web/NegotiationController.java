@@ -4,8 +4,10 @@ import com.jieling.dto.Dtos;
 import com.jieling.service.NegotiationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,48 @@ public class NegotiationController {
     @PostMapping("/negotiations/{negId}/step")
     public Map<String, Object> step(@PathVariable String negId) throws Exception {
         return service.step(negId);
+    }
+
+    /**
+     * 流式版：边生成边把「当事人正在说什么」推给前端。
+     *
+     * <p>SSE 事件：{@code delta}（<b>到目前为止的整句话</b>，不是增量）
+     * 若干条，然后一条 {@code turn}（结构同 {@code /step} 的返回），
+     * 出错时推一条 {@code error}。
+     *
+     * <p>⚠️ 用 POST 是因为要带 negId，但 SSE 是 GET 语义 —— 这里靠
+     * Spring 的 {@link org.springframework.web.servlet.mvc.method.annotation.SseEmitter}
+     * 在 POST 上开流，前端用 fetch + ReadableStream 读，不用 EventSource。
+     */
+    @PostMapping(value = "/negotiations/{negId}/step-stream",
+                 produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stepStream(@PathVariable String negId) {
+        // 一次模型调用 p50 约 8 秒，留够余量；超时就断，别让前端挂死
+        SseEmitter emitter = new SseEmitter(180_000L);
+        Thread t = new Thread(() -> {
+            try {
+                service.stepStream(negId, ev -> {
+                    try {
+                        emitter.send(SseEmitter.event().data(ev, MediaType.APPLICATION_JSON));
+                    } catch (Exception ex) {
+                        throw new IllegalStateException("写 SSE 失败：" + ex.getMessage(), ex);
+                    }
+                });
+                emitter.complete();
+            } catch (Exception ex) {
+                try {
+                    emitter.send(SseEmitter.event()
+                            .data(Map.of("type", "error", "message", String.valueOf(ex.getMessage())),
+                                    MediaType.APPLICATION_JSON));
+                } catch (Exception ignored) {
+                    // 前端可能已经断开，推不出去就算了
+                }
+                emitter.completeWithError(ex);
+            }
+        }, "sse-step-" + negId);
+        t.setDaemon(true);
+        t.start();
+        return emitter;
     }
 
     @PatchMapping("/negotiations/{negId}/personas")

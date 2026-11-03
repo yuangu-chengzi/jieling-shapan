@@ -24,6 +24,60 @@ async function req(path, options = {}) {
 
 const json = (method, data) => ({ method, body: JSON.stringify(data) })
 
+/**
+ * 读 NDJSON / SSE 流。
+ *
+ * ⚠️ 用 fetch + ReadableStream，**不用 EventSource** ——
+ * EventSource 只能发 GET，而这里的接口要 POST 带 negId。
+ *
+ * ⚠️ 按 `\n\n` 切事件块。SSE 的块可能跨 chunk 断开，
+ * 所以没收到空行之前必须先攒着，不能读到一段就解析 —— 实测这样会丢字。
+ */
+async function readStream(path, onEvent, options = {}) {
+  const res = await fetch(BASE + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    const msg =
+      body?.detail?.error?.message || body?.error?.message || `请求失败（${res.status}）`
+    throw new Error(msg)
+  }
+  if (!res.body) throw new Error('这个浏览器不支持流式响应')
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+    let cut
+    while ((cut = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, cut)
+      buf = buf.slice(cut + 2)
+      const data = block
+        .split('\n')
+        .filter((l) => l.startsWith('data:'))
+        .map((l) => l.slice(5).trim())
+        .join('\n')
+      if (!data) continue
+      let ev
+      try {
+        ev = JSON.parse(data)
+      } catch {
+        continue   // 心跳、注释、半包 —— 丢掉就行，不值得让整场预演失败
+      }
+      // ⚠️ 解析的 try 只管解析。onEvent 要放在外面 ——
+      // 它里面抛的错（比如后端推来的 error 事件）必须能传出去，
+      // 被这个 catch 吞掉的话，界面上就是「转圈转到天荒地老」。
+      onEvent(ev)
+    }
+  }
+}
+
 export const api = {
   health: () => req('/health'),
 
@@ -74,6 +128,25 @@ export const api = {
     req('/negotiations', json('POST', { case_id: caseId, plan_id: planId, plan, max_rounds: maxRounds })),
   getNegotiation: (negId) => req(`/negotiations/${negId}`),
   stepNegotiation: (negId) => req(`/negotiations/${negId}/step`, { method: 'POST' }),
+
+  /**
+   * 流式跑一句。`onDelta(speech)` 收到的是**到目前为止的整句话**，不是增量。
+   * 返回值和 `stepNegotiation` 一样 —— 调用方不用改后面的逻辑。
+   *
+   * ⚠️ `delta` 里的字**还没经过校验**（格式、让步核对、底线冲突都在流结束后做），
+   * 所以它只配出现在「正在说」的气泡里，不能拿去算任何东西。
+   */
+  stepNegotiationStream: (negId, onDelta) => {
+    let final = null
+    return readStream(`/negotiations/${negId}/step-stream`, (ev) => {
+      if (ev.type === 'delta') onDelta(ev.speech)
+      else if (ev.type === 'turn') final = ev
+      else if (ev.type === 'error') throw new Error(ev.message || '这一轮没产出结果')
+    }).then(() => {
+      if (!final) throw new Error('这一轮没产出结果')
+      return final
+    })
+  },
   finishNegotiation: (negId) => req(`/negotiations/${negId}/finish`, { method: 'POST' }),
   updatePersona: (negId, patch) =>
     req(`/negotiations/${negId}/personas`, json('PATCH', patch)),

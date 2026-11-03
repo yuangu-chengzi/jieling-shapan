@@ -77,7 +77,16 @@ class MaaSClient:
             self._last = time.time()
 
     def chat(self, system: str, user: str, *, temperature: float = 0.3,
-             max_tokens: int = 1200) -> str:
+             max_tokens: int = 1200, on_delta=None) -> str:
+        """调一次模型。
+
+        `on_delta` 不为空时走**流式**：每收到一小段文本就回调一次，最后返回全文。
+        **返回值和流式与否无关** —— 上层拿到的永远是完整字符串，
+        所以校验、重试、解析这些逻辑一行都不用改。
+
+        ⚠️ 流式只在「**首字之前**」重试。已经吐出字了再重试，用户会看到
+        同一句话说两遍 —— 宁可这一轮失败，也别让它看起来像模型结巴。
+        """
         body = {
             "model": self.model,
             "messages": [
@@ -87,6 +96,8 @@ class MaaSClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if on_delta is not None:
+            body["stream"] = True
         req = urllib.request.Request(
             self.base_url + "/chat/completions",
             data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
@@ -102,6 +113,8 @@ class MaaSClient:
             self.calls += 1
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    if on_delta is not None:
+                        return _read_sse(resp, on_delta)
                     payload = json.load(resp)
                 return payload["choices"][0]["message"]["content"].strip()
             except urllib.error.HTTPError as exc:
@@ -115,6 +128,34 @@ class MaaSClient:
                 raise LLMError(f"{type(exc).__name__}: {exc}") from exc
 
         raise LLMError("重试耗尽")
+
+
+def _read_sse(resp, on_delta) -> str:
+    """读 SSE 流，拼成全文。
+
+    实测（2026-10-27）：MaaS 支持 `stream: true`，返回 `text/event-stream`，
+    **首字 0.6 秒**，整句 8 秒 —— 差 13 倍，这就是流式的全部价值。
+    """
+    parts: list[str] = []
+    for raw in resp:
+        line = raw.decode("utf-8", "replace").strip()
+        if not line or line.startswith(":") or not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            obj = json.loads(data)
+        except json.JSONDecodeError:
+            continue          # 心跳/注释行，跳过即可，不必炸整场
+        choices = obj.get("choices") or []
+        if not choices:
+            continue
+        delta = (choices[0].get("delta") or {}).get("content")
+        if delta:
+            parts.append(delta)
+            on_delta(delta)
+    return "".join(parts).strip()
 
 
 def parse_json(raw: str) -> dict:

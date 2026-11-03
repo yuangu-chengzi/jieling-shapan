@@ -217,6 +217,29 @@ def flow_law(b: "Browser", query: str) -> None:
     b.wait("!!document.querySelector('.el-dialog .card')", what="检索结果")
 
 
+def flow_live(b: "Browser", wait_s: float) -> None:
+    """截「正在说」那一刻：点完下一轮就等一小会儿，不等它说完。
+
+    ⚠️ 流式效果**只能这样验** —— 等句子说完再截，看到的是最终气泡，
+    跟非流式长得一样，等于没验。
+    """
+    b.goto("http://127.0.0.1:8101/")
+    b.wait("!!document.querySelector('.case-card')", what="案子列表")
+    b.ev("document.querySelector('.case-card').click()")
+    b.wait("!!document.querySelector('.panel-hd')", what="工作台")
+    # 空库时没有已选方案，要先把某个版本点起来，否则没有方案可谈
+    if b.ev("!!document.querySelector('.ver')"):
+        b.ev("document.querySelector('.ver').click()")
+    time.sleep(0.8)
+    b.ev("""[...document.querySelectorAll('button')]
+        .find(x => x.innerText.includes('开始对抗预演'))?.click()""")
+    b.wait("!!document.querySelector('.chat')", what="对话区")
+    b.ev("""[...document.querySelectorAll('button')]
+        .find(x => x.innerText.includes('下一轮'))?.click()""")
+    time.sleep(wait_s)
+    b.shot(sys.argv[1], clip=None, scale=1.0)
+
+
 def main() -> None:
     out = sys.argv[1] if len(sys.argv) > 1 else "shot.png"
     url = "http://127.0.0.1:8101/"
@@ -243,6 +266,11 @@ def main() -> None:
         with Browser() as b:
             flow_law(b, query)
             b.shot(out, clip=clip, scale=scale)
+        return
+
+    if flow == "live":
+        with Browser() as b:
+            flow_live(b, 2.5)
         return
 
     with Browser() as b:

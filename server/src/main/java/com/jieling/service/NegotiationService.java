@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * 多轮对抗预演。
@@ -176,14 +177,7 @@ public class NegotiationService {
     // ── 跑一轮 ──────────────────────────────────────────────────────
 
     public Map<String, Object> step(String negId) throws Exception {
-        NegotiationEntity e = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
-        if ("done".equals(e.getStatus())) {
-            throw new IllegalArgumentException("这场预演已经结束了");
-        }
-        if (roundsOf(e) >= e.getMaxRounds()) {
-            throw new IllegalArgumentException("已经到轮数上限，请点「出推荐方案」");
-        }
+        NegotiationEntity e = loadForStep(negId);
 
         Map<String, Object> state = statePayload(e);
         JsonNode resp = python.negotiateStep(state);
@@ -210,6 +204,72 @@ public class NegotiationService {
             out.put("warnings", warns);
         }
         return out;
+    }
+
+    /**
+     * 流式跑一轮：边生成边把「当事人正在说什么」推给前端。
+     *
+     * <p>⚠️ **判定的逻辑一行都没变** —— 格式校验、让步核对、底线冲突
+     * 全在 Python 那边流结束之后做，这里推出去的 {@code delta} 只是
+     * 「模型正在写什么」。真正的结果是最后那个 {@code turn}。
+     *
+     * <p>⚠️ Java 仍然是唯一写者：{@code turn} 到了才落库，中途断掉什么也不留。
+     */
+    public void stepStream(String negId, Consumer<Map<String, Object>> sink) throws Exception {
+        NegotiationEntity e = loadForStep(negId);
+        Map<String, Object> state = statePayload(e);
+
+        JsonNode[] finalEvent = new JsonNode[1];
+        String[] error = new String[1];
+
+        python.streamNegotiateStep(state, ev -> {
+            switch (ev.path("type").asText("")) {
+                case "delta" -> sink.accept(Map.of(
+                        "type", "delta", "speech", ev.path("speech").asText("")));
+                case "turn" -> finalEvent[0] = ev;
+                case "error" -> error[0] = ev.path("message").asText("这一轮没产出结果");
+                default -> { /* 不认识的事件直接忽略，别让一次协议扩展把整场打断 */ }
+            }
+        });
+
+        if (error[0] != null) {
+            throw new IllegalStateException(error[0]);
+        }
+
+        JsonNode resp = finalEvent[0];
+        JsonNode turn = resp == null ? null : resp.get("turn");
+        if (turn != null && !turn.isNull()) {
+            ArrayNode arr = (ArrayNode) caseService.parse(e.getTurnsJson());
+            arr.add(turn);
+            e.setTurnsJson(arr.toString());
+            e.touch();
+            repo.save(e);
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>(view(e));
+        out.put("type", "turn");
+        JsonNode warns = resp == null ? null : resp.path("warnings");
+        if (warns != null && warns.isArray() && !warns.isEmpty()) {
+            // 让步核对的结果要一起上去 —— 不能让分析层知道而调解员不知道
+            out.put("warnings", warns);
+        }
+        if (turn == null || turn.isNull()) {
+            out.put("warning", resp == null ? "这一轮没产出结果"
+                    : resp.path("warning").asText("这一轮没产出结果"));
+        }
+        sink.accept(out);
+    }
+
+    private NegotiationEntity loadForStep(String negId) {
+        NegotiationEntity e = repo.findById(negId)
+                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        if ("done".equals(e.getStatus())) {
+            throw new IllegalArgumentException("这场预演已经结束了");
+        }
+        if (roundsOf(e) >= e.getMaxRounds()) {
+            throw new IllegalArgumentException("已经到轮数上限，请点「出推荐方案」");
+        }
+        return e;
     }
 
     // ── 改人设 ──────────────────────────────────────────────────────

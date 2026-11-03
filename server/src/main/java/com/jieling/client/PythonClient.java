@@ -116,11 +116,29 @@ public class PythonClient {
      */
     public void streamSimulate(Object body, Consumer<JsonNode> onEvent)
             throws IOException, InterruptedException {
+        streamNdjson("/internal/simulate", body, onEvent, "预演");
+    }
+
+    /**
+     * 跑一轮对抗预演，边生成边收。
+     *
+     * <p>事件：{@code delta}（目前为止的整句话，不是增量）/ {@code turn} / {@code error}。
+     * 调用方必须**只把 `turn` 当作结果** —— {@code delta} 是模型正在写什么，
+     * 没经过格式校验，也没过让步核对。
+     */
+    public void streamNegotiateStep(Object body, Consumer<JsonNode> onEvent)
+            throws IOException, InterruptedException {
+        streamNdjson("/internal/negotiate/step-stream", body, onEvent, "预演下一轮");
+    }
+
+    /** NDJSON 转发。两个流式接口只有路径不同，逻辑放一处，免得改一处漏一处。 */
+    private void streamNdjson(String path, Object body, Consumer<JsonNode> onEvent,
+                              String what) throws IOException, InterruptedException {
         String payload = mapper.writeValueAsString(body);
         // 之前出了个 "请求体为空" 的 422，查了半天 —— 日志先记下来
-        log.info("发往 Python 的预演请求：{} 字节，开头 {}", payload.length(),
+        log.info("发往 Python 的{}请求：{} 字节，开头 {}", what, payload.length(),
                 payload.length() > 120 ? payload.substring(0, 120) : payload);
-        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/internal/simulate"))
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Content-Type", "application/json; charset=utf-8")
                 .header("Accept", "application/x-ndjson")
                 .timeout(Duration.ofSeconds(timeoutSeconds))
@@ -131,7 +149,7 @@ public class PythonClient {
         if (resp.statusCode() / 100 != 2) {
             // 把 Python 的返回体一起带出来 —— 只说 "HTTP 422" 没法查
             String detail = resp.body().collect(java.util.stream.Collectors.joining("\n"));
-            throw new IOException("Python 预演失败（HTTP " + resp.statusCode() + "）：" + detail);
+            throw new IOException("Python " + what + "失败（HTTP " + resp.statusCode() + "）：" + detail);
         }
         resp.body().forEach(line -> {
             if (line == null || line.isBlank()) {
