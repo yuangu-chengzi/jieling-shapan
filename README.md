@@ -4,6 +4,10 @@
 > 把调解方案摆上桌，让代表双方的 AI 当事人先来回谈一遍，
 > 看这个方案会在哪一句上被打回、卡在哪个争点、下一步该先做什么。
 
+**仓库**：[GitHub](https://github.com/yuangu-chengzi/jieling-shapan) ·
+[华为云 CodeArts](https://devcloud.cn-southwest-2.huaweicloud.com/codehub)
+　**许可**：MIT（代码）· 判决语料不在许可范围内，见 [NOTICE](NOTICE)
+
 ---
 
 ## 现在能跑起来（2026-10-26）
