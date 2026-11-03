@@ -118,3 +118,4 @@ jieling-shapan/
 | [docs/回测结果.md](docs/回测结果.md) | 争点识别 F1 是怎么算的 |
 | [docs/凭证与环境.md](docs/凭证与环境.md) | 密钥怎么管（**提交前必扫一遍**） |
 | [docs/开源说明.md](docs/开源说明.md) | 哪些东西进了仓库、哪些移出了、为什么（含语料与许可证） |
+| [docs/推送步骤.md](docs/推送步骤.md) | 推到 CodeArts（留证）/ GitHub（开源）要做什么 |
