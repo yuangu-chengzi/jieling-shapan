@@ -599,6 +599,43 @@ data:{"type":"done","options":[…],"warnings":[]}
 
 ---
 
+## 二·六、助手（流式）
+
+### `POST /api/cases/{case_id}/assistant` ⚡
+
+问助手一句话。SSE。
+
+```json
+{"question": "现在谈不下去了，下一步该做什么？"}
+```
+
+```
+data:{"type":"delta","text":"现在卡在"}
+data:{"type":"done","msg_id":"am_xxx","role":"assistant","content":"…",
+      "sources":[{"article_no":288,"article_label":"第二百八十八条","text":"…","chapter":"…"}],
+      "warnings":[]}
+```
+
+**约定：**
+
+- `sources` 是**代码查出来的法条原文**，不是模型复述的。
+  界面上凡是显示条文的，一律从这儿取 —— 模型自己说的条号不可信，
+  `warnings` 里会点名那些没核对上的。
+- 上下文由 **Java 从库里拼**（案情、当事人底线、当前方案、最近一次体检的问题）。
+  前端**不用也不能**塞自己的判断进去。
+- 助手**不写方案、不预测当事人反应、不判对错**。这三条在
+  `ai/app/assistant.py` 里，代码还有两道闸门（条号核对 / 预测性措辞）。
+- 详见 [docs/助手.md](助手.md)。
+
+### `GET /api/cases/{case_id}/assistant`
+
+```json
+{"messages": [{"msg_id": "...", "role": "user|assistant", "content": "...",
+               "sources": [...], "warnings": [...], "created_at": "..."}]}
+```
+
+---
+
 ## 三、单句分析（同步）
 
 给调解员输入一句话，看争点拆解和翻译。**约 2 次调用，10~15 秒**，同步返回。
@@ -675,3 +712,4 @@ data:{"type":"done","options":[…],"warnings":[]}
 | 2026-11-03 | 新增 **查法条 / 类案**（二·五），纯 BM25、毫秒级 |
 | 2026-11-03 | 新增 **流式跑一轮** `step-stream`（SSE），结果与 `step` 相同 |
 | 2026-11-03 | 新增 **流式起草方案** `plan-options-stream`（SSE），写完一份推一份 |
+| 2026-11-03 | 新增 **助手**（二·六，SSE），不写方案/不猜反应/不判对错 |

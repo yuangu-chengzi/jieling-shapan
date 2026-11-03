@@ -128,6 +128,25 @@ export const api = {
     req(`/cases/${caseId}/law-search`,
         json('POST', { query, top_k: topK, include_outcome: includeOutcome })),
 
+  // 助手：这个案子的对话记录
+  assistantMessages: (caseId) => req(`/cases/${caseId}/assistant`),
+
+  /**
+   * 问助手。流式，`onDelta(text)` 收到的是**增量片段**（不是整句）。
+   * 返回最终那条（含 `sources` = 代码查出来的法条原文，和 `warnings`）。
+   */
+  askAssistant: (caseId, question, onDelta) => {
+    let final = null
+    return readStream(`/cases/${caseId}/assistant`, (ev) => {
+      if (ev.type === 'delta') onDelta(ev.text)
+      else if (ev.type === 'done') final = ev
+      else if (ev.type === 'error') throw new Error(ev.message || '助手没有回答')
+    }, { body: JSON.stringify({ question }) }).then(() => {
+      if (!final) throw new Error('助手没有回答')
+      return final
+    })
+  },
+
   // 预演
   simulate: (caseId, plan, planId = null) =>
     req('/simulate', json('POST', { case_id: caseId, plan, plan_id: planId })),

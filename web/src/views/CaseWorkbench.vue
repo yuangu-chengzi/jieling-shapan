@@ -7,6 +7,7 @@ import ClauseCard from '../components/ClauseCard.vue'
 import NegotiationPanel from '../components/NegotiationPanel.vue'
 import PlanCheckDialog from '../components/PlanCheckDialog.vue'
 import LawSearchDialog from '../components/LawSearchDialog.vue'
+import AssistantPanel from '../components/AssistantPanel.vue'
 import PlanOptionsDialog from '../components/PlanOptionsDialog.vue'
 import TranslateDialog from '../components/TranslateDialog.vue'
 
@@ -28,6 +29,7 @@ const translateOpen = ref(false)
 const optionsOpen = ref(false)
 const checkOpen = ref(false)
 const lawOpen = ref(false)
+const assistantOpen = ref(false)
 
 async function load() {
   const c = await api.getCase(props.caseId)
@@ -257,6 +259,12 @@ onMounted(load)
     <PlanOptionsDialog v-model="optionsOpen" :case-id="caseId" @pick="pickOption" />
     <PlanCheckDialog v-model="checkOpen" :case-id="caseId" :clauses="clauses" />
     <LawSearchDialog v-model="lawOpen" :case-id="caseId" :clauses="clauses" />
+    <AssistantPanel v-model="assistantOpen" :case-id="caseId" />
+
+    <!-- 悬浮问助手：不占版面，随叫随到 -->
+    <div class="assistant-fab" title="问助手：讲清提示、卡住了给个方向" @click="assistantOpen = true">
+      问助手
+    </div>
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />
@@ -290,4 +298,14 @@ onMounted(load)
   .board2 { grid-template-columns: 1fr; overflow-y: auto; }
   .col { overflow: visible; }
 }
+
+/* 悬浮「问助手」。放右下角，避开主舞台 —— 它是随叫随到的旁路，不是主流程 */
+.assistant-fab {
+  position: fixed; right: 22px; bottom: 22px; z-index: 20;
+  padding: 10px 16px; border-radius: 22px;
+  background: var(--accent); color: #fff; font-size: 13px; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+  transition: transform .15s;
+}
+.assistant-fab:hover { transform: translateY(-2px); }
 </style>

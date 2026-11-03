@@ -1,0 +1,204 @@
+<script setup>
+/**
+ * 调解员的助手。
+ *
+ * ⚠️ 它**不写方案、不预测当事人反应、不判断谁对谁错**。
+ * 这三条写在 ai/app/assistant.py 的提示词里，代码那边还有两道兜底：
+ * 条号只能从检索结果里挑，预测性措辞会被扫出来报警。
+ *
+ * ⚠️ `sources` 是**代码查出来的法条原文**，不是模型复述的。
+ * 界面上凡是显示条文的，一律从这儿取 —— 模型自己说的条号不可信。
+ */
+import { nextTick, ref, watch } from 'vue'
+import { api } from '../api'
+
+const props = defineProps({
+  caseId: { type: String, required: true },
+})
+const open = defineModel({ type: Boolean, default: false })
+
+const messages = ref([])
+const draft = ref('')
+const busy = ref(false)
+const error = ref('')
+/** 正在生成的那句话（增量拼起来） */
+const live = ref('')
+const scroller = ref(null)
+
+const SUGGESTIONS = [
+  '这四类问题（会被打回 / 写了也没用 / 要先确认 / 法律表述瑕疵）有什么区别？',
+  '现在谈不下去了，下一步该做什么？',
+  '第 288 条是什么意思？',
+]
+
+watch(open, async (v) => {
+  if (!v) return
+  error.value = ''
+  try {
+    const res = await api.assistantMessages(props.caseId)
+    messages.value = res.messages || []
+    await scrollDown()
+  } catch (e) {
+    error.value = e.message
+  }
+})
+
+async function scrollDown() {
+  await nextTick()
+  scroller.value?.scrollTo?.({ top: scroller.value.scrollHeight })
+}
+
+async function send(text) {
+  const q = (text ?? draft.value).trim()
+  if (!q || busy.value) return
+  draft.value = ''
+  error.value = ''
+  busy.value = true
+  live.value = ''
+  // 先显示出来 —— 用户要看见自己问的这句话进去了
+  messages.value.push({ role: 'user', content: q, sources: [], warnings: [] })
+  await scrollDown()
+  try {
+    const final = await api.askAssistant(props.caseId, q, (t) => {
+      live.value += t
+      scrollDown()
+    })
+    live.value = ''
+    messages.value.push(final)
+  } catch (e) {
+    error.value = e.message
+    // 把没答成的那句话标出来，别让它看起来像助手没理人
+    if (!messages.value.length || messages.value[messages.value.length - 1].role !== 'assistant') {
+      messages.value.push({
+        role: 'assistant',
+        content: '（这一问没答上来：' + e.message + '）',
+        sources: [],
+        warnings: [],
+        failed: true,
+      })
+    }
+  } finally {
+    busy.value = false
+    await scrollDown()
+  }
+}
+</script>
+
+<template>
+  <el-drawer v-model="open" title="问助手" size="440px" :close-on-click-modal="true">
+    <div class="wrap">
+      <div ref="scroller" class="msgs">
+        <div v-if="!messages.length && !live" class="empty">
+          <div class="empty-hd">可以问它</div>
+          <div class="empty-sub">
+            讲清某个提示是什么意思、卡住了给个方向、某个法条怎么说的。
+          </div>
+          <div class="sugs">
+            <div v-for="s in SUGGESTIONS" :key="s" class="sug" @click="send(s)">{{ s }}</div>
+          </div>
+          <div class="empty-foot">
+            它不写方案、不猜当事人会怎么反应、也不判断谁对谁错 —— 那些是预演和你的工作。
+          </div>
+        </div>
+
+        <template v-for="(m, i) in messages" :key="i">
+          <div class="msg" :class="m.role === 'user' ? 'me' : 'it'">
+            <div class="who">{{ m.role === 'user' ? '你' : '助手' }}</div>
+            <div class="bubble" :class="{ failed: m.failed }">{{ m.content }}</div>
+
+            <!-- 依据：代码查出来的原文，不是模型复述的 -->
+            <div v-if="m.sources?.length" class="src">
+              <div class="src-hd">依据（原文照录）</div>
+              <div v-for="s in m.sources" :key="s.article_no" class="src-item">
+                <b>《民法典》{{ s.article_label }}</b>
+                <div class="src-text">{{ s.text }}</div>
+              </div>
+            </div>
+
+            <div v-for="(w, j) in (m.warnings || [])" :key="'w' + j" class="warn">
+              ⚠️ {{ w }}
+            </div>
+          </div>
+        </template>
+
+        <!-- 正在说 -->
+        <div v-if="live" class="msg it">
+          <div class="who">助手<span class="typing">正在想…</span></div>
+          <div class="bubble live">{{ live }}<span class="caret" /></div>
+        </div>
+
+        <div v-if="busy && !live" class="msg it">
+          <div class="who">助手<span class="typing">正在想…</span></div>
+          <div class="bubble live"><span class="dots" /></div>
+        </div>
+      </div>
+
+      <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon
+                style="margin: 8px 0" />
+
+      <div class="input">
+        <el-input
+          v-model="draft" type="textarea" :rows="2" resize="none"
+          placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"
+          @keydown.enter.exact.prevent="send()"
+        />
+        <el-button type="primary" :loading="busy" :disabled="!draft.trim()" @click="send()">
+          发
+        </el-button>
+      </div>
+    </div>
+  </el-drawer>
+</template>
+
+<style scoped>
+.wrap { display: flex; flex-direction: column; height: 100%; }
+.msgs { flex: 1; overflow-y: auto; padding-right: 4px; }
+
+.empty { padding: 18px 4px; }
+.empty-hd { font-weight: 600; margin-bottom: 6px; }
+.empty-sub { font-size: 13px; color: var(--text-2); line-height: 1.7; }
+.sugs { margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.sug {
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  font-size: 13px; cursor: pointer; background: #fafbfc;
+}
+.sug:hover { border-color: var(--accent); }
+.empty-foot {
+  margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--border);
+  font-size: 12px; color: var(--text-2); line-height: 1.7;
+}
+
+.msg { margin-bottom: 14px; }
+.msg.me { text-align: right; }
+.who { font-size: 11px; color: var(--text-2); margin-bottom: 4px; }
+.bubble {
+  display: inline-block; text-align: left; max-width: 95%;
+  padding: 9px 12px; border-radius: 10px; font-size: 13.5px; line-height: 1.78;
+  white-space: pre-wrap; word-break: break-word;
+}
+.me .bubble { background: var(--accent-soft); }
+.it .bubble { background: #fff; border: 1px solid var(--border); }
+.bubble.failed { border-color: var(--warn); color: var(--warn); }
+.bubble.live { border-style: dashed; }
+
+.caret {
+  display: inline-block; width: 2px; height: 1em; margin-left: 2px;
+  background: var(--accent); vertical-align: -2px;
+  animation: blink 1s steps(2, start) infinite;
+}
+@keyframes blink { to { visibility: hidden; } }
+.dots::after { content: '···'; letter-spacing: 2px; color: var(--text-2); }
+.typing { margin-left: 6px; color: var(--text-2); }
+
+.src { margin-top: 8px; border-left: 3px solid var(--accent-soft); padding-left: 10px; }
+.src-hd { font-size: 11px; color: var(--text-2); margin-bottom: 4px; }
+.src-item { font-size: 12.5px; line-height: 1.7; margin-bottom: 6px; }
+.src-text { color: var(--text-2); white-space: pre-wrap; }
+
+.warn {
+  margin-top: 8px; font-size: 12px; color: var(--warn);
+  background: #fff8e6; border-radius: 6px; padding: 6px 8px;
+}
+
+.input { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
+</style>

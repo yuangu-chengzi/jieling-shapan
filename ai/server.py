@@ -35,6 +35,7 @@ from app.llm import LLMError, MaaSClient
 from app import negotiate as ng
 from app import plan_check as pc
 from app import plan_gen as pg
+from app import assistant
 from app.rag import cases, cite, statutes
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
@@ -698,6 +699,63 @@ def internal_law_search(body: LawSearchIn):
         "cases": [ch.judgment.as_dict(include_outcome=body.include_outcome)
                   for ch in case_hits],
     }
+
+
+class AssistantIn(BaseModel):
+    question: str
+    history: list[dict] = Field(default_factory=list)
+    case: dict = Field(default_factory=dict)
+    plan: list[ClauseIn] = Field(default_factory=list)
+    findings: list[dict] = Field(default_factory=list)
+    stage: str = ""
+
+
+@app.post("/internal/assistant/chat")
+def internal_assistant_chat(body: AssistantIn):
+    """调解员的助手。流式返回**纯文本**（不是 JSON，所以不用抠字段）。
+
+    一行一个 JSON：
+
+        {"type":"delta","text":"这个按钮"}           逐字长出来的回答
+        {"type":"done","reply":"…","sources":[…],"warnings":[…]}  最终结果
+        {"type":"error","message":"…"}
+
+    ⚠️ 法条原文由**代码**查出来附在 `sources` 里，不靠模型复述。
+    模型要是自己敲了列表外的条号，`warnings` 里会明说 ——
+    但**不改写它的回答**，改了就变成我们替它编。
+    """
+    if not body.question.strip():
+        _err(400, "empty_question", "问题不能为空")
+
+    q: queue.Queue = queue.Queue()
+
+    def worker() -> None:
+        try:
+            ans = assistant.answer(
+                _client(), body.question,
+                history=body.history,
+                case=body.case,
+                plan=[c.model_dump() for c in body.plan],
+                findings=body.findings,
+                stage=body.stage,
+                on_delta=lambda t: q.put({"type": "delta", "text": t}))
+            q.put({"type": "done", "reply": ans.reply,
+                   "sources": ans.sources, "warnings": ans.warnings})
+        except Exception as exc:  # noqa: BLE001
+            q.put({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+        finally:
+            q.put(None)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def gen():
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            yield json.dumps(item, ensure_ascii=False) + NEWLINE
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
 
 
 class ReviseIn(NegStateIn):

@@ -7,6 +7,7 @@ import com.jieling.domain.CaseEntity;
 import com.jieling.domain.PlanEntity;
 import com.jieling.domain.RunEntity;
 import com.jieling.dto.Dtos;
+import com.jieling.repo.AssistantRepo;
 import com.jieling.repo.CaseRepo;
 import com.jieling.repo.PlanRepo;
 import com.jieling.repo.NegotiationRepo;
@@ -31,14 +32,17 @@ public class CaseService {
     private final PlanRepo plans;
     private final RunRepo runs;
     private final NegotiationRepo negotiations;
+    private final AssistantRepo assistant;
     private final ObjectMapper mapper;
 
     public CaseService(CaseRepo cases, PlanRepo plans, RunRepo runs,
-                       NegotiationRepo negotiations, ObjectMapper mapper) {
+                       NegotiationRepo negotiations, AssistantRepo assistant,
+                       ObjectMapper mapper) {
         this.cases = cases;
         this.plans = plans;
         this.runs = runs;
         this.negotiations = negotiations;
+        this.assistant = assistant;
         this.mapper = mapper;
     }
 
@@ -113,6 +117,7 @@ public class CaseService {
         negotiations.deleteByCaseId(caseId);
         runs.deleteByCaseId(caseId);
         plans.deleteByCaseId(caseId);
+        assistant.deleteByCaseId(caseId);
         cases.deleteById(caseId);
         return true;
     }

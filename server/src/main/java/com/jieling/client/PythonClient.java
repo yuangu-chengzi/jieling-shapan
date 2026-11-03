@@ -142,6 +142,16 @@ public class PythonClient {
         streamNdjson("/internal/plan-options-stream", body, onEvent, "起草方案");
     }
 
+    /**
+     * 问助手一句话，边生成边收。
+     *
+     * <p>事件：{@code delta}（增量文字）/ {@code done}（回答 + 条文 + 警告）/ {@code error}。
+     */
+    public void streamAssistant(Object body, Consumer<JsonNode> onEvent)
+            throws IOException, InterruptedException {
+        streamNdjson("/internal/assistant/chat", body, onEvent, "助手回答");
+    }
+
     /** NDJSON 转发。两个流式接口只有路径不同，逻辑放一处，免得改一处漏一处。 */
     private void streamNdjson(String path, Object body, Consumer<JsonNode> onEvent,
                               String what) throws IOException, InterruptedException {

@@ -1,0 +1,234 @@
+package com.jieling.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.jieling.client.PythonClient;
+import com.jieling.domain.AssistantMessageEntity;
+import com.jieling.domain.CaseEntity;
+import com.jieling.domain.NegotiationEntity;
+import com.jieling.repo.AssistantRepo;
+import com.jieling.repo.NegotiationRepo;
+import com.jieling.web.NotFound;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Consumer;
+
+/**
+ * 调解员的助手。
+ *
+ * <p>⚠️ 会话状态存在这里（Java 是唯一写者）。Python 无状态 ——
+ * 每次把历史整个发过去，拿回这一句。
+ *
+ * <p>⚠️ 上下文**只放调解员屏幕上已经有的东西**：案情、当事人、当前方案的条款、
+ * 最近一次体检/推荐里标出来的问题。不给它额外的信息优势 ——
+ * 给了它就会说出「这个系统怎么会知道」的话。
+ *
+ * <p>⚠️ **不碰方案、不预测当事人反应、不判对错**。那三条写在
+ * {@code ai/app/assistant.py} 的提示词里，Java 这边不重复，但也不放松。
+ */
+@Service
+public class AssistantService {
+
+    private final AssistantRepo repo;
+    private final NegotiationRepo negotiations;
+    private final CaseService cases;
+    private final PythonClient python;
+    private final ObjectMapper mapper;
+
+    public AssistantService(AssistantRepo repo, NegotiationRepo negotiations,
+                            CaseService cases, PythonClient python, ObjectMapper mapper) {
+        this.repo = repo;
+        this.negotiations = negotiations;
+        this.cases = cases;
+        this.python = python;
+        this.mapper = mapper;
+    }
+
+    public List<Map<String, Object>> messages(String caseId) {
+        return repo.findByCaseIdOrderByCreatedAtAsc(caseId).stream()
+                .map(this::view).toList();
+    }
+
+    /**
+     * 问一句，边生成边推。
+     *
+     * <p>事件：{@code delta}（增量文字）/ {@code done}（回答 + 条文 + 警告）/ {@code error}。
+     *
+     * <p>⚠️ 用户那句**先落库再调模型**：模型挂了也要留下「他问过什么」，
+     * 否则同一句话会被反复重问。助手那句只在成功后才落库 ——
+     * 没答完的半句话存下来，下次读出来会是个残句。
+     */
+    public void chatStream(String caseId, String question, Consumer<Map<String, Object>> sink)
+            throws Exception {
+        CaseEntity c = cases.entity(caseId)
+                .orElseThrow(() -> new NotFound("没有这个案子：" + caseId));
+
+        List<AssistantMessageEntity> history = repo.findByCaseIdOrderByCreatedAtAsc(caseId);
+        AssistantMessageEntity userMsg = save(caseId, "user", question, null, null);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("question", question);
+        payload.put("history", history.stream()
+                .map(m -> Map.of("role", m.getRole(), "content", m.getContent()))
+                .toList());
+        payload.put("case", caseBlock(c));
+        payload.put("plan", currentPlan(caseId));
+        payload.put("findings", latestFindings(caseId));
+        payload.put("stage", stage(caseId));
+
+        JsonNode[] finalEvent = new JsonNode[1];
+        python.streamAssistant(payload, ev -> {
+            String type = ev.path("type").asText("");
+            if ("delta".equals(type)) {
+                sink.accept(Map.of("type", "delta", "text", ev.path("text").asText("")));
+            } else if ("done".equals(type)) {
+                finalEvent[0] = ev;
+            } else if ("error".equals(type)) {
+                throw new IllegalStateException(ev.path("message").asText("助手没有回答"));
+            }
+        });
+
+        JsonNode ev = finalEvent[0];
+        String reply = ev == null ? "" : ev.path("reply").asText("");
+        JsonNode sources = ev == null ? null : ev.path("sources");
+        JsonNode warnings = ev == null ? null : ev.path("warnings");
+
+        AssistantMessageEntity saved = save(caseId, "assistant", reply, sources, warnings);
+
+        Map<String, Object> out = view(saved);
+        out.put("type", "done");
+        // 用户那条的 id 一起回去，前端不用猜
+        out.put("user_msg_id", userMsg.getMsgId());
+        sink.accept(out);
+    }
+
+    // ── 上下文 ──────────────────────────────────────────────────────
+
+    private Map<String, Object> caseBlock(CaseEntity c) {
+        Map<String, Object> block = new LinkedHashMap<>();
+        block.put("title", c.getTitle());
+        block.put("summary", c.getSummary());
+        List<Map<String, Object>> parties = new ArrayList<>();
+        JsonNode arr = cases.parse(c.getPartiesJson());
+        if (arr != null && arr.isArray()) {
+            for (JsonNode p : arr) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("role", p.path("role").asText(""));
+                m.put("name", p.path("name").asText(""));
+                m.put("position", p.path("position").asText(""));
+                // 底线是「仅你可见」的 —— 助手服务于调解员，可以看
+                m.put("bottom_line", p.path("bottom_line").asText(""));
+                parties.add(m);
+            }
+        }
+        block.put("parties", parties);
+        return block;
+    }
+
+    /** 当前方案 = 最新一版。调解员手写还没存的，助手看不到 —— 这是已知的缺口。 */
+    private List<Map<String, Object>> currentPlan(String caseId) {
+        List<NegotiationEntity> negs = negotiations.findByCaseIdOrderByCreatedAtDesc(caseId);
+        String json = null;
+        if (!negs.isEmpty()) {
+            json = negs.get(0).getPlanJson();
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (json == null) {
+            return out;
+        }
+        JsonNode arr = cases.parse(json);
+        if (arr == null || !arr.isArray()) {
+            return out;
+        }
+        for (JsonNode c : arr) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("clause_id", c.path("clause_id").asText(""));
+            m.put("text", c.path("text").asText(""));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /**
+     * 最近一次推荐方案里标出来的问题。
+     *
+     * <p>⚠️ 只取 `caution`（代码扫出来的四类问题），**不取接受区间和金额** ——
+     * 那些是模拟出来的，本身不稳，助手拿它们当事实说会误导人。
+     */
+    private List<Map<String, Object>> latestFindings(String caseId) {
+        for (NegotiationEntity n : negotiations.findByCaseIdOrderByCreatedAtDesc(caseId)) {
+            JsonNode rec = cases.parse(n.getRecommendationJson());
+            if (rec == null) {
+                continue;
+            }
+            JsonNode caution = rec.path("caution");
+            if (!caution.isArray() || caution.isEmpty()) {
+                continue;
+            }
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (JsonNode f : caution) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("kind", f.path("kind").asText(""));
+                m.put("message", f.path("message").asText(""));
+                out.add(m);
+            }
+            return out;
+        }
+        return List.of();
+    }
+
+    private String stage(String caseId) {
+        List<NegotiationEntity> negs = negotiations.findByCaseIdOrderByCreatedAtDesc(caseId);
+        if (negs.isEmpty()) {
+            return "还没开始预演（在定起点方案）";
+        }
+        NegotiationEntity n = negs.get(0);
+        if ("done".equals(n.getStatus())) {
+            return "一场预演刚跑完，正在看推荐方案";
+        }
+        return "预演进行中，第 " + (n.getTurnsJson() == null ? 0
+                : countTurns(n.getTurnsJson())) + " 句";
+    }
+
+    private int countTurns(String turnsJson) {
+        JsonNode arr = cases.parse(turnsJson);
+        return arr != null && arr.isArray() ? arr.size() : 0;
+    }
+
+    // ── 存 ──────────────────────────────────────────────────────────
+
+    private AssistantMessageEntity save(String caseId, String role, String content,
+                                        JsonNode sources, JsonNode warnings) {
+        AssistantMessageEntity m = new AssistantMessageEntity();
+        m.setMsgId("am_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        m.setCaseId(caseId);
+        m.setRole(role);
+        m.setContent(content == null ? "" : content);
+        m.setSourcesJson(sources == null || sources.isNull() || !sources.isArray()
+                || sources.isEmpty() ? null : sources.toString());
+        m.setWarningsJson(warnings == null || warnings.isNull() || !warnings.isArray()
+                || warnings.isEmpty() ? null : warnings.toString());
+        m.setCreatedAt(Instant.now());
+        return repo.save(m);
+    }
+
+    private Map<String, Object> view(AssistantMessageEntity m) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("msg_id", m.getMsgId());
+        out.put("role", m.getRole());
+        out.put("content", m.getContent());
+        out.put("sources", m.getSourcesJson() == null ? List.of()
+                : mapper.convertValue(cases.parse(m.getSourcesJson()), List.class));
+        out.put("warnings", m.getWarningsJson() == null ? List.of()
+                : mapper.convertValue(cases.parse(m.getWarningsJson()), List.class));
+        out.put("created_at", m.getCreatedAt());
+        return out;
+    }
+
+    public void deleteByCase(String caseId) {
+        repo.deleteByCaseId(caseId);
+    }
+}
