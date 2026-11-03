@@ -190,12 +190,41 @@ class Browser:
         print("截图已存：", path)
 
 
+def flow_law(b: "Browser", query: str) -> None:
+    """查法条对话框。
+
+    ⚠️ Element Plus 的输入框是受控组件：直接改 `input.value` 不会触发 Vue 的
+    更新，必须在原生 setter 之后补一个 input 事件 —— 否则点了「查」发出去的是空串。
+    """
+    b.goto("http://127.0.0.1:8101/")
+    b.wait("!!document.querySelector('.case-card')", what="案子列表")
+    b.ev("document.querySelector('.case-card').click()")
+    b.wait("!!document.querySelector('.panel-hd')", what="工作台")
+    b.click("查法条")
+    b.wait("!!document.querySelector('.el-dialog input')", what="查询输入框")
+    b.ev("""(() => {
+        const el = document.querySelector('.el-dialog input');
+        const set = Object.getOwnPropertyDescriptor(
+            window.HTMLInputElement.prototype, 'value').set;
+        set.call(el, %s);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    })()""" % json.dumps(query))
+    b.ev("""(() => {
+        const btn = [...document.querySelectorAll('.el-dialog button')]
+            .find(x => x.textContent.trim() === '查');
+        if (btn) btn.click();
+    })()""")
+    b.wait("!!document.querySelector('.el-dialog .card')", what="检索结果")
+
+
 def main() -> None:
     out = sys.argv[1] if len(sys.argv) > 1 else "shot.png"
     url = "http://127.0.0.1:8101/"
     rounds = 3
     clip = None
     scale = 1.0
+    flow = "neg"
+    query = "楼上空调外机滴水，墙面渗水，邻居不管"
     for i, a in enumerate(sys.argv):
         if a == "--url":
             url = sys.argv[i + 1]
@@ -205,6 +234,16 @@ def main() -> None:
             clip = tuple(float(x) for x in sys.argv[i + 1].split(","))
         if a == "--scale":
             scale = float(sys.argv[i + 1])
+        if a == "--flow":
+            flow = sys.argv[i + 1]
+        if a == "--query":
+            query = sys.argv[i + 1]
+
+    if flow == "law":
+        with Browser() as b:
+            flow_law(b, query)
+            b.shot(out, clip=clip, scale=scale)
+        return
 
     with Browser() as b:
         b.goto(url)

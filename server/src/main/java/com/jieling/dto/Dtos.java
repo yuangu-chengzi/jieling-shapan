@@ -74,6 +74,17 @@ public final class Dtos {
     /** 给一份方案做体检。**不调模型**，纯规则，几十毫秒。 */
     public record PlanCheck(@NotNull @Size(min = 1, max = 12) List<Clause> clauses) {}
 
+    /**
+     * 查法条 / 类案。
+     *
+     * <p>{@code includeOutcome} 决定类案里要不要带上判决结果。
+     * <b>给调解员看可以，绝不能出现在喂给模拟当事人的内容里</b> ——
+     * 当事人照着判项讨价还价，预演就不再是预演了（项目定义 §5.3）。
+     */
+    public record LawSearch(@NotBlank @Size(max = 500) String query,
+                            Integer topK,
+                            Boolean includeOutcome) {}
+
     /** 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b */
     public record Revise(@NotBlank String lean, String note) {}
 }

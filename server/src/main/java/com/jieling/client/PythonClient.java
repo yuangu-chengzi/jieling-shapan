@@ -90,6 +90,11 @@ public class PythonClient {
         return postJson("/internal/plan-check", body);
     }
 
+    /** 查法条和类案。**不调模型**，纯 BM25，毫秒级。 */
+    public JsonNode lawSearch(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/law-search", body);
+    }
+
     private JsonNode postJson(String path, Object body) throws IOException, InterruptedException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Content-Type", "application/json; charset=utf-8")

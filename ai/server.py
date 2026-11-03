@@ -35,6 +35,7 @@ from app.llm import LLMError, MaaSClient
 from app import negotiate as ng
 from app import plan_check as pc
 from app import plan_gen as pg
+from app.rag import cases, cite, statutes
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
 
@@ -553,6 +554,53 @@ def internal_plan_check(body: PlanCheckIn):
     personas = {k: ng.Persona(**v.model_dump()) for k, v in body.parties.items()}
     clauses = [ng.Clause(**c.model_dump()) for c in body.clauses]
     return {"findings": [f.as_dict() for f in pc.check_plan(clauses, personas)]}
+
+
+class LawSearchIn(BaseModel):
+    query: str
+    #: 不传就从文本里推（`app.rag.query.infer_issues`）。
+    issue_codes: list[str] | None = None
+    top_k: int = 5
+    #: 类案里的判项要不要一起返回。**给调解员看可以，给模拟的当事人看不行** ——
+    #: 当事人照着判项讨价还价，预演结果就不可信了（项目文档 §5.3）。
+    include_outcome: bool = False
+
+
+@app.post("/internal/law-search")
+def internal_law_search(body: LawSearchIn):
+    """查法条 + 类案。**不调模型**，纯 BM25，毫秒级。
+
+    返回的每一条 `quote` 都是原文切片，并且当场过一遍 `cite.verify` ——
+    界面上凡是写着「依据」的东西，必须在这一步就证明得了，不能等出事再查。
+    """
+    if not body.query.strip():
+        _err(400, "empty_query", "查询不能为空")
+
+    hits = statutes.search(body.query,
+                           issue_codes=body.issue_codes,
+                           top_k=max(1, min(20, body.top_k)))
+    allowed = [h.statute for h in hits]
+    cits = cite.verify_all([cite.from_statute(h.statute) for h in hits], allowed)
+
+    rows = []
+    for h in hits:
+        c = next((x for x in cits.valid if x.article_no == h.statute.article_no), None)
+        rows.append({
+            **h.statute.as_dict(),
+            "score": round(h.score, 3),
+            "quote": c.quote if c else "",
+            # 校验没过的引用直接不返回引文 —— 界面上宁可空着，不能显示一条没验过的
+            "verified": c is not None,
+        })
+
+    case_hits = cases.search(body.query, top_k=3)
+    return {
+        "query": body.query,
+        "statutes": rows,
+        "warnings": cits.warnings,
+        "cases": [ch.judgment.as_dict(include_outcome=body.include_outcome)
+                  for ch in case_hits],
+    }
 
 
 class ReviseIn(NegStateIn):

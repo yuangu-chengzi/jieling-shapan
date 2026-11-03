@@ -6,6 +6,7 @@ import CaseForm from '../components/CaseForm.vue'
 import ClauseCard from '../components/ClauseCard.vue'
 import NegotiationPanel from '../components/NegotiationPanel.vue'
 import PlanCheckDialog from '../components/PlanCheckDialog.vue'
+import LawSearchDialog from '../components/LawSearchDialog.vue'
 import PlanOptionsDialog from '../components/PlanOptionsDialog.vue'
 import TranslateDialog from '../components/TranslateDialog.vue'
 
@@ -26,6 +27,7 @@ const editSaving = ref(false)
 const translateOpen = ref(false)
 const optionsOpen = ref(false)
 const checkOpen = ref(false)
+const lawOpen = ref(false)
 
 async function load() {
   const c = await api.getCase(props.caseId)
@@ -202,6 +204,7 @@ onMounted(load)
               <el-button size="small" :disabled="!clauses.length" @click="checkOpen = true">
                 体检
               </el-button>
+              <el-button size="small" @click="lawOpen = true">查法条</el-button>
               <el-button size="small" @click="optionsOpen = true">AI 出方案</el-button>
               <el-button size="small" @click="editing = !editing">{{ editing ? '完成' : '编辑' }}</el-button>
               <el-button v-if="editing" size="small" @click="addClause">+</el-button>
@@ -253,6 +256,7 @@ onMounted(load)
     <TranslateDialog v-model="translateOpen" :case-id="caseId" :parties="detail?.parties || []" />
     <PlanOptionsDialog v-model="optionsOpen" :case-id="caseId" @pick="pickOption" />
     <PlanCheckDialog v-model="checkOpen" :case-id="caseId" :clauses="clauses" />
+    <LawSearchDialog v-model="lawOpen" :case-id="caseId" :clauses="clauses" />
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />

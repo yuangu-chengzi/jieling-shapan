@@ -116,6 +116,26 @@ public class CaseController {
         return python.planCheck(payload);
     }
 
+    /**
+     * 查法条和类案。**不调模型**，纯 BM25，毫秒级。
+     *
+     * <p>挂在案件下面而不是做成全局接口：调解员永远是从「哪个案子」出发去问的，
+     * 案子决定了他关心什么（谈采光的案子给他端上物业费条款，等于没查）。
+     *
+     * <p>⚠️ {@code includeOutcome} 只在给调解员看的时候为 true。
+     * 判决结果是答案，进到模拟当事人嘴里，整场预演就废了。
+     */
+    @PostMapping("/cases/{caseId}/law-search")
+    public JsonNode lawSearch(@PathVariable String caseId,
+                              @Valid @RequestBody Dtos.LawSearch req) throws Exception {
+        service.entity(caseId).orElseThrow(() -> new NotFound("没有这个案子：" + caseId));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("query", req.query());
+        payload.put("top_k", req.topK() == null ? 5 : req.topK());
+        payload.put("include_outcome", Boolean.TRUE.equals(req.includeOutcome()));
+        return python.lawSearch(payload);
+    }
+
     @GetMapping("/runs/{runId}")
     public Map<String, Object> getRun(@PathVariable String runId) {
         return service.run(runId).orElseThrow(() -> new NotFound("没有这条预演记录"));

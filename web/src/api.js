@@ -48,6 +48,15 @@ export const api = {
   planCheck: (caseId, clauses) =>
     req(`/cases/${caseId}/plan-check`, json('POST', { clauses })),
 
+  // 查法条 / 类案。⚠️ 不调模型，纯 BM25，毫秒级。
+  // includeOutcome 只在给调解员看时为 true —— 判项进到模拟当事人嘴里就是作弊。
+  // ⚠️ 字段名是**下划线**：后端 application.yml 设了 property-naming-strategy: SNAKE_CASE，
+  //    发驼峰的话 Jackson 找不到对应字段，**不报错、直接当没传** ——
+  //    实测踩过：top_k 和 include_outcome 都被静默忽略。
+  lawSearch: (caseId, query, topK = 5, includeOutcome = false) =>
+    req(`/cases/${caseId}/law-search`,
+        json('POST', { query, top_k: topK, include_outcome: includeOutcome })),
+
   // 预演
   simulate: (caseId, plan, planId = null) =>
     req('/simulate', json('POST', { case_id: caseId, plan, plan_id: planId })),
