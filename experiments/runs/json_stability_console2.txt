@@ -1,0 +1,43 @@
+======================================================================
+MaaS structured-output stability probe
+models=3  cases=3  runs/case=3  temp=0.8
+======================================================================
+total calls = 54  (json_mode on/off 各一半)
+
+  ... 10/54
+  ... 20/54
+  ... 30/54
+  ... 40/54
+  ... 50/54
+
+======================================================================
+model                json_mode    http   parse   schema   p50 lat   p50 wall  retry
+----------------------------------------------------------------------------------
+deepseek-v4-flash    True         9/9     9/9      9/9       7.0s       7.0s      0
+deepseek-v4-flash    False        9/9     9/9      9/9      12.3s      12.3s      0
+glm-5.3              True         0/9     0/9      0/9       0.1s       1.1s      0
+glm-5.3              False        0/9     0/9      0/9       0.1s       1.1s      0
+qwen3-30b-a3b        True         0/9     0/9      0/9       0.1s       1.1s      0
+qwen3-30b-a3b        False        0/9     0/9      0/9       0.1s       1.1s      0
+
+--- 未通过 schema 校验的样本（共 36 条，列前 8）---
+[glm-5.3 json_mode=True case1] finish=None
+    - HTTP 403: {"error":{"code":"ModelArts.81004","message":"Invalid request because you do not have access to it.","param":null,"type":"Forbidden"},"error_code":"ModelArts.81004","error_msg":"Invalid request because you do not have access to it.","span_id":"70f10dcb93005da2b44b4c1a6d7d2175"}
+[glm-5.3 json_mode=False case1] finish=None
+    - HTTP 403: {"error":{"code":"ModelArts.81004","message":"Invalid request because you do not have access to it.","param":null,"type":"Forbidden"},"error_code":"ModelArts.81004","error_msg":"Invalid request because you do not have access to it.","span_id":"fdaca70a4e3f5eebc26c667e2f8ae137"}
+[glm-5.3 json_mode=True case1] finish=None
+    - HTTP 403: {"error":{"code":"ModelArts.81004","message":"Invalid request because you do not have access to it.","param":null,"type":"Forbidden"},"error_code":"ModelArts.81004","error_msg":"Invalid request because you do not have access to it.","span_id":"05f757fc1d690f69008aca9ed6823725"}
+[glm-5.3 json_mode=False case1] finish=None
+    - HTTP 403: {"error":{"code":"ModelArts.81004","message":"Invalid request because you do not have access to it.","param":null,"type":"Forbidden"},"error_code":"ModelArts.81004","error_msg":"Invalid request because you do not have access to it.","span_id":"0bd7f83105a6b8061f82510351ce378e"}
+[glm-5.3 json_mode=True case1] finish=None
+    - HTTP 403: {"error":{"code":"ModelArts.81004","message":"Invalid request because you do not have access to it.","param":null,"type":"Forbidden"},"error_code":"ModelArts.81004","error_msg":"Invalid request because you do not have access to it.","span_id":"3070669bb3e5616aecd715aedb2b450f"}
+[glm-5.3 json_mode=False case1] finish=None
+    - HTTP 403: {"error":{"code":"ModelArts.81004","message":"Invalid request because you do not have access to it.","param":null,"type":"Forbidden"},"error_code":"ModelArts.81004","error_msg":"Invalid request because you do not have access to it.","span_id":"34d1028a8079753f9509cab31b282aa2"}
+[glm-5.3 json_mode=True case2] finish=None
+    - HTTP 403: {"error":{"code":"ModelArts.81004","message":"Invalid request because you do not have access to it.","param":null,"type":"Forbidden"},"error_code":"ModelArts.81004","error_msg":"Invalid request because you do not have access to it.","span_id":"8288a29a04f48b82a802d4fcfa687809"}
+[glm-5.3 json_mode=False case2] finish=None
+    - HTTP 403: {"error":{"code":"ModelArts.81004","message":"Invalid request because you do not have access to it.","param":null,"type":"Forbidden"},"error_code":"ModelArts.81004","error_msg":"Invalid request because you do not have access to it.","span_id":"a5fefc5977ca1595f371734bacd203c2"}
+
+tokens: prompt=5808  completion=10563  (共 54 次调用)
+
+结果写入: D:\agent-project\jieling-shapan\experiments\runs\json_stability_20261021-172144.json

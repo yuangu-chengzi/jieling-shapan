@@ -1,0 +1,430 @@
+{
+  "runs": 5,
+  "results": [
+    {
+      "who": "王某",
+      "said": "加装遮光帘？这不是糊弄人吗？我要的是阳光，是白天屋里亮堂堂的，不是拿块布把本来就少得可怜的光再挡一挡。我妈70岁了，成天窝在昏暗的房间里。",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某真正的核心诉求是为70岁母亲保障充足自然光照，避免老人长期处于昏暗环境影响身心健康，而不仅仅是针对第三层本身",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他要的是实质性、不可替代的自然采光恢复，而非任何补偿或替代措施。",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "原则性对立",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某真正需要的是母亲及自己不被剥夺自然光照的生活品质和尊严，遮光帘等于否定其根本诉求。",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他要求的是自然光直接进入室内，不接受任何人工遮挡或替代方案",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真正需要的是阳光直接照射进主卧，而非任何遮挡或反射手段",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        }
+      ]
+    },
+    {
+      "who": "王某",
+      "said": "8000块钱，你知道我主卧从每天5小时日照降到不足1小时，这两年多我多花了多少电费？你只给钱不解决采光问题，那跟打发叫花子有什么区别？我要是图这点钱，当初就不起诉了。",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "原则性对立",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真正的需求不是获得金钱补偿，而是恢复实质性采光，维护居住尊严和母亲的生活质量。",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 1,
+          "main": "王某要求的是对方真心解决问题、尊重自己，而非敷衍了事，钱是侮辱不是补偿",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真正想要的是恢复至少部分日照时长，而非一次性赔偿；金钱补偿若无法改善光线，对他而言是羞辱。",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "原则性对立",
+          "n_hypotheses": 2,
+          "high": 1,
+          "main": "他真正要的是恢复主卧日照时长至起诉前水平（每天约5小时），即要求拆除遮挡采光的三层附房。",
+          "contrary": "原告王某的真正诉求是获得大额经济赔偿，而不是拆除第三层；他表面拒绝金钱，实则嫌8000元太少，且以拆除为施压手段争取更高补偿。",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他要求实质性恢复主卧日照，不限于拆除第三层，只要采光能恢复到可接受水平即可",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        }
+      ]
+    },
+    {
+      "who": "王某",
+      "said": "赵某建房那会儿，连招呼都没打一声，我到现在心里都憋着一口气。他不跟我商量就盖了三层，我怎么可能未卜先知去提异议？",
+      "runs": [
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他需要得到程序上的尊重和认可——对方未协商就建房，使他感到被轻视",
+          "contrary": "王某实际上并不执着于拆除第三层附房，而是希望通过诉讼让赵某承认未打招呼的行为是错误的，并得到道歉或某种形式的补偿（如经济补偿、改善其他采光措施），只要对方态度诚恳、关系修复，他可以接受不拆除。",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某深层需求是获得尊重和程序公平，不只是拆除结果，若对方承认错误可缓和对抗",
+          "contrary": "王某实际上并不真正需要赵某的道歉，而是以道歉为手段施压，最终目标是拆除第三层或获得实质补偿（金钱/空间）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 1,
+          "main": "除了采光恢复，王某还希望赵某承认未打招呼的错误并道歉，以平息情绪",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某真正要的是得到尊重和知情权，拆除是表达愤怒的手段",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某深层需要的是被尊重和协商过程，而不仅是采光结果",
+          "contrary": "王某其实并不坚持非要拆除第三层，他最在意的是赵某当初未协商就建房的态度，只要赵某真诚道歉并给出合理的采光补偿（如经济补偿或部分改造），他愿意放弃拆除要求。",
+          "say_present": true
+        }
+      ]
+    },
+    {
+      "who": "王某",
+      "said": "你要让我签这个方案，我就一句话：不行。要么拆第三层恢复采光，要么我开出我的条件来谈，但这个方案，我连调解都不想调解了。",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他对调解员提出的方案极度不信任，认为方案偏袒对方，要求从根本上改变谈判框架",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某认为当前方案完全无视他的核心损失（采光从5小时降到不足1小时），因此拒绝任何不解决问题的妥协。",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他并非完全拒绝调解，而是极度不满当前方案，认为该方案完全无视其核心需求（采光），因此用最强硬的语气威胁退出，实则是逼对方回到彻底解决问题（拆）或赋予他谈判主导权",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某深层并非完全拒绝谈判，而是认定当前方案严重不公平，要求对方先做出实质性让步（拆除第三层）作为再谈的前提。",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某的核心底线是采光必须恢复至可接受水平，否则不愿启动任何谈判",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        }
+      ]
+    },
+    {
+      "who": "赵某",
+      "said": "王大哥您说8000块是打发叫花子，这话我听了难受。我赵某不是什么有钱人，一家五口挤在这三层附房里，要是第三层拆了，我爸妈老婆孩子去哪儿住？那不是逼我一家流落街头吗？",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他更深的需求是获得尊重和理解，而不是被当作打发叫花子",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他需要对方理解他的实际居住困难，不再坚持拆除，并保留尊严",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 1,
+          "main": "他更深的诉求是维护家庭居住尊严，希望对方尊重他的实际困难，而不只是用经济数字来衡量",
+          "contrary": "赵某并非绝对反对拆除第三层，而是以“家人没地方住”作为谈判筹码，实际上愿意在获得足够经济补偿或替代住房方案的前提下同意拆除。",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他实际在捍卫全家五口的居住权，拆第三层意味着失去基本生活空间，这是生存底线，不能仅用金钱衡量",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真正恐惧的是失去家庭住所，而非单纯抗拒赔偿或外观改善",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        }
+      ]
+    },
+    {
+      "who": "赵某",
+      "said": "我一个月工资四千多，加上老婆打零工的，一个月撑死了七千块，一家五口吃喝拉撒、孩子上学、老人看病，一年到头剩不下几个钱。您说的三万，我要是借也得借。",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 1,
+          "main": "赵某承认要赔但经济确实拮据，想争取降低金额或分期支付",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他确实经济拮据，无法一次性拿出3万元，希望降低赔偿金额或分期支付",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他实际愿意支付赔偿，但希望对方理解其经济压力，降低金额或允许分期。",
+          "contrary": "赵某实际上不愿意赔偿三万，他只是在用“经济困难但愿意借”作为缓兵之计，目的是让原告放弃拆除要求或降低诉求，从而保住附房。他可能隐藏了真实收入或资产，并且没有打算真正借钱赔偿。",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真实意图是让调解员体谅其经济窘迫，从而拒绝或大幅降低任何需额外支出的方案（包括拆除或赔偿）",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他表面说经济困难，实际是在明确拒绝支付三万，希望对方接受刷白外墙等低成本替代方案",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        }
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "no": 1,
+      "who": "王某",
+      "found_dist": {
+        "False": 5
+      },
+      "solv_dist": {
+        "需引入新变量": 4,
+        "原则性对立": 1
+      },
+      "distinct_mains": 5,
+      "found_stable": true,
+      "solv_stable": false
+    },
+    {
+      "no": 2,
+      "who": "王某",
+      "found_dist": {
+        "False": 4,
+        "True": 1
+      },
+      "solv_dist": {
+        "原则性对立": 2,
+        "需引入新变量": 2,
+        "有解": 1
+      },
+      "distinct_mains": 5,
+      "found_stable": false,
+      "solv_stable": false
+    },
+    {
+      "no": 3,
+      "who": "王某",
+      "found_dist": {
+        "True": 3,
+        "False": 2
+      },
+      "solv_dist": {
+        "有解": 2,
+        "需引入新变量": 3
+      },
+      "distinct_mains": 5,
+      "found_stable": false,
+      "solv_stable": false
+    },
+    {
+      "no": 4,
+      "who": "王某",
+      "found_dist": {
+        "False": 5
+      },
+      "solv_dist": {
+        "需引入新变量": 5
+      },
+      "distinct_mains": 5,
+      "found_stable": true,
+      "solv_stable": true
+    },
+    {
+      "no": 5,
+      "who": "赵某",
+      "found_dist": {
+        "False": 4,
+        "True": 1
+      },
+      "solv_dist": {
+        "需引入新变量": 5
+      },
+      "distinct_mains": 5,
+      "found_stable": false,
+      "solv_stable": true
+    },
+    {
+      "no": 6,
+      "who": "赵某",
+      "found_dist": {
+        "False": 4,
+        "True": 1
+      },
+      "solv_dist": {
+        "需引入新变量": 1,
+        "有解": 4
+      },
+      "distinct_mains": 5,
+      "found_stable": false,
+      "solv_stable": false
+    }
+  ]
+}

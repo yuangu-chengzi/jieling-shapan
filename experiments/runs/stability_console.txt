@@ -1,0 +1,46 @@
+  [1/6] 第1次  found=False  需引入新变量  22s
+  [1/6] 第2次  found=False  需引入新变量  51s
+  [1/6] 第3次  found=False  原则性对立  74s
+  [1/6] 第4次  found=False  需引入新变量  99s
+  [1/6] 第5次  found=False  需引入新变量  117s
+  [2/6] 第1次  found=False  原则性对立  137s
+  [2/6] 第2次  found=False  需引入新变量  159s
+  [2/6] 第3次  found=False  需引入新变量  182s
+  [2/6] 第4次  found=True  原则性对立  227s
+  [2/6] 第5次  found=False  有解  255s
+  [3/6] 第1次  found=True  有解  286s
+  [3/6] 第2次  found=True  需引入新变量  328s
+  [3/6] 第3次  found=False  有解  349s
+  [3/6] 第4次  found=False  需引入新变量  377s
+  [3/6] 第5次  found=True  需引入新变量  408s
+  [4/6] 第1次  found=False  需引入新变量  436s
+  [4/6] 第2次  found=False  需引入新变量  455s
+  [4/6] 第3次  found=False  需引入新变量  498s
+  [4/6] 第4次  found=False  需引入新变量  533s
+  [4/6] 第5次  found=False  需引入新变量  570s
+  [5/6] 第1次  found=False  需引入新变量  590s
+  [5/6] 第2次  found=False  需引入新变量  607s
+  [5/6] 第3次  found=True  需引入新变量  640s
+  [5/6] 第4次  found=False  需引入新变量  664s
+  [5/6] 第5次  found=False  需引入新变量  681s
+  [6/6] 第1次  found=False  需引入新变量  698s
+  [6/6] 第2次  found=False  有解  733s
+  [6/6] 第3次  found=True  有解  763s
+  [6/6] 第4次  found=False  有解  804s
+  [6/6] 第5次  found=False  有解  830s
+
+==============================================================================
+#  found           solvability                       主假设不同写法
+------------------------------------------------------------------------------
+1  否5              需引入新变量×4 | 原则性对立×1                5
+2  否4/是1           原则性对立×2 | 需引入新变量×2 | 有解×1         5
+3  否2/是3           需引入新变量×3 | 有解×2                   5
+4  否5              需引入新变量×5                          5
+5  否4/是1           需引入新变量×5                          5
+6  否4/是1           有解×4 | 需引入新变量×1                   5
+------------------------------------------------------------------------------
+found 稳定：2/6    solvability 稳定：2/6
+总耗时 830s，调用 61 次，429 0 次
+
+结果: D:\agent-project\jieling-shapan\experiments\runs\stability_20261022-155126.json
+可读版: D:\agent-project\jieling-shapan\experiments\runs\stability_readable.md

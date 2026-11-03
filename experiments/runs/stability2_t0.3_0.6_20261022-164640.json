@@ -1,0 +1,248 @@
+{
+  "runs": 3,
+  "temp": [
+    0.3,
+    0.6
+  ],
+  "raw": [
+    {
+      "per_sentence": [
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "红线",
+          "stakes": {
+            "daylight": "要",
+            "structure": "要"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "红线",
+          "stakes": {
+            "daylight": "要",
+            "money": "不要",
+            "apology": "要"
+          },
+          "found": true,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "情绪表达",
+          "stakes": {
+            "process": "要",
+            "apology": "要"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "条件",
+          "stakes": {
+            "structure": "要",
+            "daylight": "要",
+            "process": "要"
+          },
+          "found": true,
+          "high": 1
+        },
+        {
+          "ok": true,
+          "who": "赵某",
+          "negotiability": "红线",
+          "stakes": {
+            "structure": "不要",
+            "relocation": "不要",
+            "money": "不要"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "赵某",
+          "negotiability": "已让步",
+          "stakes": {
+            "money": "要"
+          },
+          "found": false,
+          "high": 0
+        }
+      ],
+      "issue_status": {
+        "apology": "信息不足",
+        "daylight": "信息不足",
+        "money": "原则性对立",
+        "process": "信息不足",
+        "relocation": "信息不足",
+        "structure": "原则性对立"
+      }
+    },
+    {
+      "per_sentence": [
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "情绪表达",
+          "stakes": {
+            "daylight": "要"
+          },
+          "found": false,
+          "high": 1
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "红线",
+          "stakes": {
+            "daylight": "要",
+            "money": "不要",
+            "structure": "要"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "情绪表达",
+          "stakes": {
+            "process": "要",
+            "apology": "不明"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "条件",
+          "stakes": {
+            "structure": "要",
+            "daylight": "要",
+            "process": "不要"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "赵某",
+          "negotiability": "红线",
+          "stakes": {
+            "structure": "不要",
+            "relocation": "不要"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "赵某",
+          "negotiability": "已让步",
+          "stakes": {
+            "money": "要"
+          },
+          "found": true,
+          "high": 0
+        }
+      ],
+      "issue_status": {
+        "apology": "信息不足",
+        "daylight": "信息不足",
+        "money": "需引入新变量",
+        "process": "信息不足",
+        "relocation": "信息不足",
+        "structure": "原则性对立"
+      }
+    },
+    {
+      "per_sentence": [
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "情绪表达",
+          "stakes": {
+            "daylight": "要",
+            "other": "要"
+          },
+          "found": false,
+          "high": 1
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "红线",
+          "stakes": {
+            "daylight": "要",
+            "money": "不要"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "情绪表达",
+          "stakes": {
+            "process": "要",
+            "apology": "要"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "王某",
+          "negotiability": "条件",
+          "stakes": {
+            "structure": "要",
+            "daylight": "要",
+            "process": "不要",
+            "other": "不明"
+          },
+          "found": false,
+          "high": 0
+        },
+        {
+          "ok": true,
+          "who": "赵某",
+          "negotiability": "红线",
+          "stakes": {
+            "structure": "不要",
+            "relocation": "维持现状",
+            "money": "不明"
+          },
+          "found": true,
+          "high": 1
+        },
+        {
+          "ok": true,
+          "who": "赵某",
+          "negotiability": "已让步",
+          "stakes": {
+            "money": "要"
+          },
+          "found": true,
+          "high": 1
+        }
+      ],
+      "issue_status": {
+        "apology": "信息不足",
+        "daylight": "信息不足",
+        "money": "原则性对立",
+        "other": "信息不足",
+        "process": "信息不足",
+        "relocation": "信息不足",
+        "structure": "需引入新变量"
+      }
+    }
+  ]
+}

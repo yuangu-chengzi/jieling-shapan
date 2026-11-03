@@ -1,0 +1,73 @@
+{
+  "usable": [
+    "deepseek-v4-flash"
+  ],
+  "results": [
+    {
+      "model": "deepseek-v4-flash",
+      "status": 200,
+      "latency": 0.95,
+      "note": "'收到'"
+    },
+    {
+      "model": "deepseek-v4.1-flash",
+      "status": 403,
+      "latency": 0.13,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "glm-5.1",
+      "status": 403,
+      "latency": 0.14,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "glm-5.2",
+      "status": 403,
+      "latency": 0.1,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "glm-5.3",
+      "status": 403,
+      "latency": 0.17,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "glm.5.2-arkts-spark",
+      "status": 403,
+      "latency": 0.12,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "kimi-k2.6",
+      "status": 403,
+      "latency": 0.1,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "openpangu-2.0-flash",
+      "status": 403,
+      "latency": 0.11,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "openpangu-2.0-pro",
+      "status": 403,
+      "latency": 0.17,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "status": 403,
+      "latency": 0.13,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    },
+    {
+      "model": "qwen3-32b",
+      "status": 403,
+      "latency": 0.15,
+      "note": "{\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid reques"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+  [1/6] 第1次  found=False  需引入新变量  28s
+  [1/6] 第2次  found=False  需引入新变量  48s
+  [1/6] 第3次  found=False  需引入新变量  86s
+  [2/6] 第1次  found=False  需引入新变量  117s
+  [2/6] 第2次  found=True  需引入新变量  156s
+  [2/6] 第3次  found=False  需引入新变量  188s
+  [3/6] 第1次  found=False  需引入新变量  225s
+  [3/6] 第2次  found=False  需引入新变量  259s
+  [3/6] 第3次  found=False  需引入新变量  296s
+  [4/6] 第1次  found=False  需引入新变量  321s
+  [4/6] 第2次  found=False  需引入新变量  365s
+  [4/6] 第3次  found=False  需引入新变量  398s
+  [5/6] 第1次  found=False  需引入新变量  418s
+  [5/6] 第2次  found=False  需引入新变量  449s
+  [5/6] 第3次  found=False  需引入新变量  470s
+  [6/6] 第1次  found=False  需引入新变量  506s
+  [6/6] 第2次 失败
+  [6/6] 第3次  found=False  需引入新变量  540s
+
+==============================================================================
+#  found           solvability                       主假设不同写法
+------------------------------------------------------------------------------
+1  否3              需引入新变量×3                          3
+2  否2/是1           需引入新变量×3                          3
+3  否3              需引入新变量×3                          3
+4  否3              需引入新变量×3                          3
+5  否3              需引入新变量×3                          3
+6  否2              需引入新变量×2                          2
+------------------------------------------------------------------------------
+found 稳定：5/6    solvability 稳定：6/6
+总耗时 540s，调用 36 次，429 0 次
+
+结果: D:\agent-project\jieling-shapan\experiments\runs\stability_20261022-160848.json
+可读版: D:\agent-project\jieling-shapan\experiments\runs\stability_readable_t0.0_0.0.md

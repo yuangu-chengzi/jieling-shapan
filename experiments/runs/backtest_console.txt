@@ -1,0 +1,20 @@
+[1/14] （2025）沪0101民初6309号     gold=1 base=2 sys=2  F1 base=0.67 sys=0.67
+[2/14] （2025）沪0101民初9359号     gold=3 base=3 sys=4  F1 base=1.00 sys=0.57
+[3/14] （2025）沪0101民初9621号     gold=1 base=2 sys=3  F1 base=0.67 sys=0.50
+[4/14] （2025）沪0104民初5932号     gold=1 base=1 sys=2  F1 base=1.00 sys=0.67
+[5/14] （2025）沪0104民初5967号     gold=2 base=2 sys=4  F1 base=1.00 sys=0.67
+[6/14] （2025）沪0104民初6465号     gold=1 base=2 sys=4  F1 base=0.67 sys=0.40
+[7/14] （2025）沪0104民初7245号     gold=2 base=2 sys=2  F1 base=1.00 sys=0.50
+[8/14] （2025）沪0104民初9460号     gold=1 base=2 sys=2  F1 base=0.67 sys=0.67
+[9/14] （2025）沪0109民初4475号     gold=2 base=3 sys=5  F1 base=0.80 sys=0.57
+[10/14] （2025）沪0115民初24710号    gold=3 base=2 sys=3  F1 base=0.40 sys=0.67
+[11/14] （2025）沪0116民初12005号    gold=2 base=2 sys=2  F1 base=1.00 sys=0.50
+[12/14] （2025）沪0116民初9699号     gold=2 base=2 sys=4  F1 base=0.50 sys=0.33
+[13/14] hshfy                  gold=2 base=2 sys=2  F1 base=0.50 sys=0.50
+[14/14] zyyj                   gold=2 base=2 sys=2  F1 base=1.00 sys=0.50
+
+============================================================
+平均 F1  基线 0.776   系统 0.551   差 -0.226
+逐案胜负：系统赢 1 / 输 10 / 平 3（共 14）
+耗时 932s，调用 85 次
+结果：D:\agent-project\jieling-shapan\experiments\runs\backtest_20261024-152355.json

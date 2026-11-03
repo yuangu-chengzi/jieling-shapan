@@ -1,0 +1,43 @@
+======================================================================
+MaaS structured-output stability probe
+models=3  cases=3  runs/case=3  temp=0.8
+======================================================================
+total calls = 54  (json_mode on/off 各一半)
+
+  ... 10/54
+  ... 20/54
+  ... 30/54
+  ... 40/54
+  ... 50/54
+
+======================================================================
+model                json_mode    http   parse   schema   p50 lat
+----------------------------------------------------------------------
+deepseek-v4-flash    True         0/9     0/9      0/9      0.1s
+deepseek-v4-flash    False        1/9     1/9      1/9      0.2s
+glm-5.3              True         0/9     0/9      0/9      0.1s
+glm-5.3              False        0/9     0/9      0/9      0.1s
+qwen3-30b-a3b        True         0/9     0/9      0/9      0.1s
+qwen3-30b-a3b        False        0/9     0/9      0/9      0.1s
+
+--- 未通过 schema 校验的样本（共 53 条，列前 8）---
+[deepseek-v4-flash json_mode=True case1] finish=None
+    - HTTP 429: {"error":{"code":"ModelArts.81101","message":"Too many requests, the rate limit is 1 per second.","param":null,"type":"TooManyRequests"},"error_code":"ModelArts.81101","error_msg":"Too many requests, the rate limit is 1 per second.","span_id":"e1c2690ec6c43aaafeb6b477ada2270a"}
+[deepseek-v4-flash json_mode=True case1] finish=None
+    - HTTP 429: {"error":{"code":"ModelArts.81101","message":"Too many requests, the rate limit is 1 per second.","param":null,"type":"TooManyRequests"},"error_code":"ModelArts.81101","error_msg":"Too many requests, the rate limit is 1 per second.","span_id":"420752abfd60c32e0ddcf974d4d71140"}
+[deepseek-v4-flash json_mode=False case1] finish=None
+    - HTTP 429: {"error":{"code":"ModelArts.81101","message":"Too many requests, the rate limit is 1 per second.","param":null,"type":"TooManyRequests"},"error_code":"ModelArts.81101","error_msg":"Too many requests, the rate limit is 1 per second.","span_id":"edfa65ce5ebff852c9a35e977f4cb23c"}
+[deepseek-v4-flash json_mode=True case1] finish=None
+    - HTTP 429: {"error":{"code":"ModelArts.81101","message":"Too many requests, the rate limit is 1 per second.","param":null,"type":"TooManyRequests"},"error_code":"ModelArts.81101","error_msg":"Too many requests, the rate limit is 1 per second.","span_id":"9138b22acdf22cbee30f0e05e5a73faa"}
+[deepseek-v4-flash json_mode=False case1] finish=None
+    - HTTP 429: {"error":{"code":"ModelArts.81101","message":"Too many requests, the rate limit is 1 per second.","param":null,"type":"TooManyRequests"},"error_code":"ModelArts.81101","error_msg":"Too many requests, the rate limit is 1 per second.","span_id":"be957ef759e42a43522dbdc735ee0c1f"}
+[deepseek-v4-flash json_mode=True case2] finish=None
+    - HTTP 429: {"error":{"code":"ModelArts.81101","message":"Too many requests, the rate limit is 1 per second.","param":null,"type":"TooManyRequests"},"error_code":"ModelArts.81101","error_msg":"Too many requests, the rate limit is 1 per second.","span_id":"a532c1f9bbd08e9667efdac20391beb3"}
+[deepseek-v4-flash json_mode=False case2] finish=None
+    - HTTP 429: {"error":{"code":"ModelArts.81101","message":"Too many requests, the rate limit is 1 per second.","param":null,"type":"TooManyRequests"},"error_code":"ModelArts.81101","error_msg":"Too many requests, the rate limit is 1 per second.","span_id":"342f94511802df384416e4609d086f79"}
+[deepseek-v4-flash json_mode=True case2] finish=None
+    - HTTP 429: {"error":{"code":"ModelArts.81101","message":"Too many requests, the rate limit is 1 per second.","param":null,"type":"TooManyRequests"},"error_code":"ModelArts.81101","error_msg":"Too many requests, the rate limit is 1 per second.","span_id":"e8f497b586200d930d6edbeb25bc258c"}
+
+tokens: prompt=324  completion=480  (共 54 次调用)
+
+结果写入: D:\agent-project\jieling-shapan\experiments\runs\json_stability_20261021-171718.json

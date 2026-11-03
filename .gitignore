@@ -37,6 +37,16 @@ corpus/statutes/raw/
 # 抓取过程中的临时会话 cookie（匿名 JSESSIONID，不是账号凭据，但没必要进库）
 *_cookies.txt
 
+# 探测时抓下来的第三方原始数据（HTTP header、页面正文、数据集清单）。
+# 理由：**不是我们的东西**。`scripts/verify/causes_other.txt` 里就有带出生日期的
+# 判决书正文 —— 它是公开文书，但「公开」不等于「可以由这个仓库再分发一遍」。
+# 保留的是**方法**（scripts/*/*.py）和**结论**（docs/），而不是原始抓取物。
+scripts/probe/*.txt
+scripts/probe/*.json
+scripts/verify/*.txt
+scripts/verify/*.json
+scripts/verify/*.md
+
 # 探测时下载的第三方页面与 JS 快照（约 1 MB）
 # 理由：不是我们的东西、体积大、随时可重新抓。
 # 关键结论已写进 docs/Phase0-发现记录.md，附复现命令，不需要靠快照留存。
@@ -48,5 +58,7 @@ scripts/probe/*.js
 *.faiss
 .cache/
 
-# 回测的临时产物
-experiments/runs/
+# ⚠️ experiments/runs/ **不要排除**（2026-11-03 改）。
+#    当初把它当「回测的临时产物」排掉了 —— 但 docs/ 里到处拿它当证据：
+#    「结果在 experiments/runs/xxx.json」「数字由此文件重算」。
+#    证据不在仓库里，等于没有证据。总共 893K，没有排除的理由。

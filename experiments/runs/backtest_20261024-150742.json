@@ -1,0 +1,38 @@
+[
+  {
+    "case_no": "（2025）沪0101民初6309号",
+    "gold": [
+      "structure"
+    ],
+    "base": [
+      "structure"
+    ],
+    "sys": [
+      "other",
+      "process",
+      "structure"
+    ],
+    "f1_base": 1.0,
+    "f1_sys": 0.5
+  },
+  {
+    "case_no": "（2025）沪0101民初9359号",
+    "gold": [
+      "daylight",
+      "money",
+      "structure"
+    ],
+    "base": [
+      "daylight",
+      "money",
+      "structure"
+    ],
+    "sys": [
+      "money",
+      "other",
+      "structure"
+    ],
+    "f1_base": 1.0,
+    "f1_sys": 0.667
+  }
+]

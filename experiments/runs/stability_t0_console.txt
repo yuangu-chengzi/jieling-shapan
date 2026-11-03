@@ -1,0 +1,34 @@
+  [1/6] 第1次  found=False  原则性对立  21s
+  [1/6] 第2次  found=False  需引入新变量  43s
+  [1/6] 第3次  found=False  原则性对立  60s
+  [2/6] 第1次  found=True  需引入新变量  78s
+  [2/6] 第2次  found=True  有解  103s
+  [2/6] 第3次  found=True  需引入新变量  131s
+  [3/6] 第1次  found=False  有解  157s
+  [3/6] 第2次  found=False  需引入新变量  188s
+  [3/6] 第3次  found=True  需引入新变量  207s
+  [4/6] 第1次  found=False  有解  232s
+  [4/6] 第2次  found=False  有解  261s
+  [4/6] 第3次  found=False  需引入新变量  289s
+  [5/6] 第1次  found=False  需引入新变量  311s
+  [5/6] 第2次  found=False  有解  330s
+  [5/6] 第3次  found=False  需引入新变量  352s
+  [6/6] 第1次  found=False  需引入新变量  374s
+  [6/6] 第2次  found=False  需引入新变量  400s
+  [6/6] 第3次  found=True  需引入新变量  443s
+
+==============================================================================
+#  found           solvability                       主假设不同写法
+------------------------------------------------------------------------------
+1  否3              原则性对立×2 | 需引入新变量×1                3
+2  是3              需引入新变量×2 | 有解×1                   3
+3  否2/是1           需引入新变量×2 | 有解×1                   3
+4  否3              有解×2 | 需引入新变量×1                   3
+5  否3              需引入新变量×2 | 有解×1                   3
+6  否2/是1           需引入新变量×3                          3
+------------------------------------------------------------------------------
+found 稳定：4/6    solvability 稳定：1/6
+总耗时 443s，调用 39 次，429 0 次
+
+结果: D:\agent-project\jieling-shapan\experiments\runs\stability_20261022-155920.json
+可读版: D:\agent-project\jieling-shapan\experiments\runs\stability_readable_t0.0_0.0.md

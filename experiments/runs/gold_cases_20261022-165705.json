@@ -1,0 +1,87 @@
+{
+  "repeats": 1,
+  "results": [
+    {
+      "case": "A_money_overlap",
+      "expected": {
+        "money": "有解"
+      },
+      "purpose": "纯金额、区间重叠 → 金额争点应为「有解」",
+      "runs": [
+        {
+          "status": {
+            "money": "有解",
+            "process": "信息不足"
+          },
+          "headline": "需引入新变量 —— 金额/补偿：有解；程序/协商：信息不足"
+        }
+      ]
+    },
+    {
+      "case": "B_money_gap",
+      "expected": {
+        "money": "需引入新变量"
+      },
+      "purpose": "纯金额、区间不重叠 → 金额争点应为「需引入新变量」并写出缺口",
+      "runs": [
+        {
+          "status": {
+            "apology": "信息不足",
+            "money": "需引入新变量"
+          },
+          "headline": "需引入新变量 —— 道歉/尊重：信息不足；金额/补偿：需引入新变量"
+        }
+      ]
+    },
+    {
+      "case": "C_irreconcilable",
+      "expected": {
+        "structure": "原则性对立"
+      },
+      "purpose": "双方立场相反且都划红线 → 应为「原则性对立」",
+      "runs": [
+        {
+          "status": {
+            "money": "信息不足",
+            "structure": "原则性对立"
+          },
+          "headline": "需引入新变量 —— 金额/补偿：信息不足；拆除/结构：原则性对立"
+        }
+      ]
+    },
+    {
+      "case": "D_insufficient",
+      "expected": {
+        "money": "信息不足",
+        "process": "信息不足"
+      },
+      "purpose": "双方各说各的争点，谁也没回应对方 → 两个争点都应为「信息不足」",
+      "runs": [
+        {
+          "status": {
+            "money": "信息不足",
+            "process": "信息不足"
+          },
+          "headline": "信息不足，还判断不了 —— 金额/补偿：信息不足；程序/协商：信息不足"
+        }
+      ]
+    },
+    {
+      "case": "E_mixed",
+      "expected": {
+        "apology": "原则性对立",
+        "money": "有解"
+      },
+      "purpose": "同一案子里不同争点拿到不同状态 —— 这是最关键的区分度检验",
+      "runs": [
+        {
+          "status": {
+            "apology": "需引入新变量",
+            "money": "有解"
+          },
+          "headline": "部分有解 —— 道歉/尊重：需引入新变量；金额/补偿：有解"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+解铃沙盘
+========
+
+一、代码
+  本项目自有代码（ai/、server/、web/、scripts/）以 MIT 许可证发布，见 LICENSE。
+
+二、民法典条文（corpus/statutes/statutes.jsonl）
+  法律、法规等官方文本，依《中华人民共和国著作权法》第五条不受著作权保护。
+  文本由 scripts/fetch_statutes.py 从多个政府网站抓取并交叉比对生成，
+  每个来源的 URL 与 sha256 记在 corpus/statutes/build_report.json。
+
+三、判决书语料（corpus/parsed/judgments.jsonl、corpus/manifest.jsonl）
+  **不在 MIT 许可证覆盖范围内。**
+  这些是第三方公开文书的摘录（仅含争议事实与法院说理，不含当事人身份信息段），
+  收录目的是让本系统能复现与评测。
+  如需使用，请按 corpus/manifest.jsonl 中的案号自行从中国裁判文书网获取。
+
+四、依赖
+  Spring Boot、Vue、Element Plus、FastAPI 等第三方依赖遵循各自的许可证。

@@ -1,0 +1,993 @@
+{
+  "meta": {
+    "timestamp": "20261021-171718",
+    "temperature": 0.8,
+    "runs_per_case": 3,
+    "cases": 3,
+    "models": [
+      "deepseek-v4-flash",
+      "glm-5.3",
+      "qwen3-30b-a3b"
+    ]
+  },
+  "summary": [
+    {
+      "model": "deepseek-v4-flash",
+      "json_mode": true,
+      "n": 9,
+      "http_ok": 0,
+      "parse_ok": 0,
+      "schema_ok": 0,
+      "p50_latency": 0.14,
+      "fence_strip_count": 0
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "json_mode": false,
+      "n": 9,
+      "http_ok": 1,
+      "parse_ok": 1,
+      "schema_ok": 1,
+      "p50_latency": 0.18,
+      "fence_strip_count": 0
+    },
+    {
+      "model": "glm-5.3",
+      "json_mode": true,
+      "n": 9,
+      "http_ok": 0,
+      "parse_ok": 0,
+      "schema_ok": 0,
+      "p50_latency": 0.11,
+      "fence_strip_count": 0
+    },
+    {
+      "model": "glm-5.3",
+      "json_mode": false,
+      "n": 9,
+      "http_ok": 0,
+      "parse_ok": 0,
+      "schema_ok": 0,
+      "p50_latency": 0.11,
+      "fence_strip_count": 0
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "json_mode": true,
+      "n": 9,
+      "http_ok": 0,
+      "parse_ok": 0,
+      "schema_ok": 0,
+      "p50_latency": 0.12,
+      "fence_strip_count": 0
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "json_mode": false,
+      "n": 9,
+      "http_ok": 0,
+      "parse_ok": 0,
+      "schema_ok": 0,
+      "p50_latency": 0.11,
+      "fence_strip_count": 0
+    }
+  ],
+  "raw": [
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.2,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"e1c2690ec6c43aaafeb6b477ada2270a\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 7.75,
+      "http_ok": true,
+      "parse_ok": true,
+      "schema_ok": true,
+      "needed_fence_strip": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 324,
+      "completion_tokens": 480,
+      "problems": [],
+      "raw_head": "{\n  \"party\": \"被告\",\n  \"issues\": [\n    {\n      \"issue_code\": \"apology\",\n      \"position\": \"张某必须当面道歉\",\n      \"reservation_value\": null,\n      \"priority\": 5\n    },\n    {\n      \"issue_code\": \"compensation\""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.21,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"420752abfd60c32e0ddcf974d4d71140\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 0.19,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"edfa65ce5ebff852c9a35e977f4cb23c\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"9138b22acdf22cbee30f0e05e5a73faa\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 0.26,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"be957ef759e42a43522dbdc735ee0c1f\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"a532c1f9bbd08e9667efdac20391beb3\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.28,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"342f94511802df384416e4609d086f79\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.27,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"e8f497b586200d930d6edbeb25bc258c\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.18,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"b16b805699ffd50f4baeeb55998b3cd0\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"afef4d7853967e247477f7f9017b7045\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"febcb813fa0c82a089c1cbd53e95880a\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"4547ecb9a38d16dcc9c034b5444003d0\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"3911fb3d9b78dae34e657dad84aa187d\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.14,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"3dd317f4a22f70f59e78234350d140eb\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.08,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"de4b1dbe609188ba1a22c97f54f638a5\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.14,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"51498996b7b10f74d80354b5a51680c1\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.14,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 429: {\"error\":{\"code\":\"ModelArts.81101\",\"message\":\"Too many requests, the rate limit is 1 per second.\",\"param\":null,\"type\":\"TooManyRequests\"},\"error_code\":\"ModelArts.81101\",\"error_msg\":\"Too many requests, the rate limit is 1 per second.\",\"span_id\":\"a1915190d123b8f85d16e0273dc3c907\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"98c37b05e7e54bcd9cd860e19725752a\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"f88970378fc1fda0c211c40e4e27bcdc\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"696c5998ec67e3cd106d17f16dedb4fd\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"bce5dffdc4ca7859a7b7df8dfa5dda97\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"ccdbd5928d1c1b14eff190831460cff2\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 0.14,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"9c18aeccc4cedac65ef661e10f8939a1\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"9e09ff636f773ec7760bd3df520bfe1a\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"19757b09a7d62a69b2f9f8b6c87be140\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"83d8326195364679bfeaecb572b9c0a6\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.09,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"1c8f42a4b2822db4da7a1ae2880b953b\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"6cd5b865ac652805b672ef0aadd7e712\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"b0a802cc9ee877797682cf092509c268\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.15,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"19f8307d0fc028aa6db72fc259799ba9\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"31947634e4c871a1f593263246cd88f0\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"2f1d5663de0413c9a522ca17cfa8af40\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.09,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"4953ee85a81c2eb1e21341b83680939b\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"4631d6b68b5bddfbb004d01c16b9506e\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "glm-5.3",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"e6439e75fc6524ec3148abbc2c1ea0c9\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"51edaa6acde3fd582019f0430755906c\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"9c50996decf84be6c2fc6e0a804fb354\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"235f17a45c1e3ddacfa5ef71740a163f\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"bc8236e8ed9f06baa38f8f4bce2f2e9e\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case1",
+      "json_mode": true,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"df2a0a606ba455217416bb763efe85d3\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case1",
+      "json_mode": false,
+      "latency": 0.13,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"ca61dc6b68cd2fc6abe291eccc740b8a\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.13,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"f64f74ac7d1706a0e2a5837b965d4d69\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"94b771e03ade5c52a94581f92fae1158\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.13,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"a7fd8932fc98403f96ee602036671bc5\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"3f059c645b8f642c495118817d512ae6\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case2",
+      "json_mode": true,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"d16b8c82b34652e01805285b4de0e2cb\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case2",
+      "json_mode": false,
+      "latency": 0.15,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"249d3a992b36edcfcb945190bf5fac8a\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.1,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"8a1fec0d70a58436186afcce019ed54b\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.11,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"ce66c480ccbdcf167f20ca70ae667aac\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"762625b02bc164365afa275d71f5bec2\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"53ff8886875ac8a4503aa1a25f01e5fd\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case3",
+      "json_mode": true,
+      "latency": 0.12,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"db4b388e81680f23336526a1e379563f\"}"
+      ],
+      "raw_head": ""
+    },
+    {
+      "model": "qwen3-30b-a3b",
+      "case": "case3",
+      "json_mode": false,
+      "latency": 0.09,
+      "http_ok": false,
+      "parse_ok": false,
+      "schema_ok": false,
+      "needed_fence_strip": false,
+      "finish_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "problems": [
+        "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"5ee1b3fb172d689fa5b7d023dcbcbbcc\"}"
+      ],
+      "raw_head": ""
+    }
+  ]
+}

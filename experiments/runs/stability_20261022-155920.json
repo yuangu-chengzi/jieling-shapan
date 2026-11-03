@@ -1,0 +1,308 @@
+{
+  "runs": 3,
+  "results": [
+    {
+      "who": "王某",
+      "said": "加装遮光帘？这不是糊弄人吗？我要的是阳光，是白天屋里亮堂堂的，不是拿块布把本来就少得可怜的光再挡一挡。我妈70岁了，成天窝在昏暗的房间里。",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "原则性对立",
+          "n_hypotheses": 2,
+          "high": 1,
+          "main": "王某真正在乎的是母亲（70岁）的居住舒适度与健康，不愿老人长期处于昏暗环境",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 1,
+          "main": "他真正的需求是让70岁母亲能享受充足日照，改善居住环境健康与舒适度",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "原则性对立",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真正在意的是家中70岁母亲长期处于昏暗环境，影响身心健康，而非单纯个人感受",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        }
+      ]
+    },
+    {
+      "who": "王某",
+      "said": "8000块钱，你知道我主卧从每天5小时日照降到不足1小时，这两年多我多花了多少电费？你只给钱不解决采光问题，那跟打发叫花子有什么区别？我要是图这点钱，当初就不起诉了。",
+      "runs": [
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 1,
+          "main": "他真正在意的是采光恢复和尊严感，而非经济补偿",
+          "contrary": "王某实际上更希望得到一笔足够高的金钱补偿，而不是真的坚持拆除第三层，他拒绝8000元是因为数额太低，与他的心理价位相差太远。",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某的核心诉求是尊严和实质性解决，而非任何形式的金钱弥补。",
+          "contrary": "他实际愿意接受金钱补偿，但数额必须足够覆盖他的损失和维权成本，而不是非要拆除。",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他要的是实质性的采光恢复，而非任何形式的金钱替代",
+          "contrary": "他并非绝对不能接受经济补偿，而是嫌8000元太少且有羞辱感。如果补偿金额足够覆盖他的实际损失（如电费、房屋贬值、精神困扰）并给予合理额外补偿，他可能愿意放弃拆除要求。",
+          "say_present": false
+        }
+      ]
+    },
+    {
+      "who": "王某",
+      "said": "赵某建房那会儿，连招呼都没打一声，我到现在心里都憋着一口气。他不跟我商量就盖了三层，我怎么可能未卜先知去提异议？",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某深层的需求是获得尊重和程序正义，而不仅仅是采光补救",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某的核心情绪是觉得被轻视，需要对方承认程序不当并道歉，才能考虑其他方案",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "王某需要的不仅是采光恢复，更是被尊重的程序正义——赵某未打招呼就建房让他感到被冒犯，只有明确承认此错误才能化解情绪核心",
+          "contrary": "王某的真实诉求并非拆除第三层，而是要求赵某就未协商一事正式道歉并给予象征性补偿，拆房只是施压手段。",
+          "say_present": true
+        }
+      ]
+    },
+    {
+      "who": "王某",
+      "said": "你要让我签这个方案，我就一句话：不行。要么拆第三层恢复采光，要么我开出我的条件来谈，但这个方案，我连调解都不想调解了。",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他对当前方案极度不满，认为对方毫无诚意，必须从根本上解决采光问题才会考虑调解",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真正目标是恢复采光（拆第三层），但当前方案没被接受前拒绝继续调解，同时留了开条件谈判的后路",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他实际在表明底线：必须实质解决采光问题，当前方案未触及核心，他感到被敷衍。",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        }
+      ]
+    },
+    {
+      "who": "赵某",
+      "said": "王大哥您说8000块是打发叫花子，这话我听了难受。我赵某不是什么有钱人，一家五口挤在这三层附房里，要是第三层拆了，我爸妈老婆孩子去哪儿住？那不是逼我一家流落街头吗？",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "赵某真正的深层诉求是避免家庭住房危机，需要对方理解其实际居住困难，而非单纯捍卫财产",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "有解",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真正需要保障一家五口有稳定的居住空间，并且希望对方理解他的难处而非侮辱他",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他真正担心的是拆第三层导致家庭居住崩溃，而非单纯觉得被侮辱",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        }
+      ]
+    },
+    {
+      "who": "赵某",
+      "said": "我一个月工资四千多，加上老婆打零工的，一个月撑死了七千块，一家五口吃喝拉撒、孩子上学、老人看病，一年到头剩不下几个钱。您说的三万，我要是借也得借。",
+      "runs": [
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他不仅客观没钱，更害怕高额债务压垮家庭生活，因此坚决拒绝拆除方案",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": false
+        },
+        {
+          "ok": true,
+          "found": false,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "他实际在表达经济承受能力极低，希望调解方案能避开大额现金补偿或分期/实物替代",
+          "contrary": "（红队没找到真正相反的可能，这条不是漏了）",
+          "say_present": true
+        },
+        {
+          "ok": true,
+          "found": true,
+          "solvability": "需引入新变量",
+          "n_hypotheses": 2,
+          "high": 0,
+          "main": "赵某实际上是在强调自己完全没有积蓄，任何超过零花钱额度的支出都必须靠借债，因此希望调解员或原告降低经济要求",
+          "contrary": "赵某其实有能力承担3万元（可以通过借款或动用积蓄），他声称经济困难只是作为拒绝拆除的谈判策略，并非事实上的无力支付。",
+          "say_present": true
+        }
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "no": 1,
+      "who": "王某",
+      "found_dist": {
+        "False": 3
+      },
+      "solv_dist": {
+        "原则性对立": 2,
+        "需引入新变量": 1
+      },
+      "distinct_mains": 3,
+      "found_stable": true,
+      "solv_stable": false
+    },
+    {
+      "no": 2,
+      "who": "王某",
+      "found_dist": {
+        "True": 3
+      },
+      "solv_dist": {
+        "需引入新变量": 2,
+        "有解": 1
+      },
+      "distinct_mains": 3,
+      "found_stable": true,
+      "solv_stable": false
+    },
+    {
+      "no": 3,
+      "who": "王某",
+      "found_dist": {
+        "False": 2,
+        "True": 1
+      },
+      "solv_dist": {
+        "有解": 1,
+        "需引入新变量": 2
+      },
+      "distinct_mains": 3,
+      "found_stable": false,
+      "solv_stable": false
+    },
+    {
+      "no": 4,
+      "who": "王某",
+      "found_dist": {
+        "False": 3
+      },
+      "solv_dist": {
+        "有解": 2,
+        "需引入新变量": 1
+      },
+      "distinct_mains": 3,
+      "found_stable": true,
+      "solv_stable": false
+    },
+    {
+      "no": 5,
+      "who": "赵某",
+      "found_dist": {
+        "False": 3
+      },
+      "solv_dist": {
+        "需引入新变量": 2,
+        "有解": 1
+      },
+      "distinct_mains": 3,
+      "found_stable": true,
+      "solv_stable": false
+    },
+    {
+      "no": 6,
+      "who": "赵某",
+      "found_dist": {
+        "False": 2,
+        "True": 1
+      },
+      "solv_dist": {
+        "需引入新变量": 3
+      },
+      "distinct_mains": 3,
+      "found_stable": false,
+      "solv_stable": true
+    }
+  ]
+}

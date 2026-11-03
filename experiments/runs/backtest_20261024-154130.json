@@ -1,0 +1,240 @@
+[
+  {
+    "case_no": "（2025）沪0101民初6309号",
+    "gold": [
+      "daylight",
+      "structure"
+    ],
+    "base": [
+      "structure"
+    ],
+    "sys": [
+      "structure"
+    ],
+    "f1_base": 0.667,
+    "f1_sys": 0.667
+  },
+  {
+    "case_no": "（2025）沪0101民初9359号",
+    "gold": [
+      "money",
+      "structure"
+    ],
+    "base": [
+      "daylight",
+      "money",
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "money",
+      "process",
+      "structure"
+    ],
+    "f1_base": 0.8,
+    "f1_sys": 0.667
+  },
+  {
+    "case_no": "（2025）沪0101民初9621号",
+    "gold": [
+      "structure"
+    ],
+    "base": [
+      "daylight",
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "money",
+      "structure"
+    ],
+    "f1_base": 0.667,
+    "f1_sys": 0.5
+  },
+  {
+    "case_no": "（2025）沪0104民初5932号",
+    "gold": [
+      "daylight",
+      "structure"
+    ],
+    "base": [
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "structure"
+    ],
+    "f1_base": 0.667,
+    "f1_sys": 1.0
+  },
+  {
+    "case_no": "（2025）沪0104民初5967号",
+    "gold": [
+      "structure"
+    ],
+    "base": [
+      "daylight",
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "relocation",
+      "structure"
+    ],
+    "f1_base": 0.667,
+    "f1_sys": 0.5
+  },
+  {
+    "case_no": "（2025）沪0104民初6465号",
+    "gold": [
+      "structure"
+    ],
+    "base": [
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "structure"
+    ],
+    "f1_base": 1.0,
+    "f1_sys": 0.667
+  },
+  {
+    "case_no": "（2025）沪0104民初7245号",
+    "gold": [
+      "daylight",
+      "structure"
+    ],
+    "base": [
+      "daylight",
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "relocation",
+      "structure"
+    ],
+    "f1_base": 1.0,
+    "f1_sys": 0.8
+  },
+  {
+    "case_no": "（2025）沪0104民初9460号",
+    "gold": [
+      "structure"
+    ],
+    "base": [
+      "daylight",
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "structure"
+    ],
+    "f1_base": 0.667,
+    "f1_sys": 0.667
+  },
+  {
+    "case_no": "（2025）沪0109民初4475号",
+    "gold": [
+      "daylight",
+      "structure"
+    ],
+    "base": [
+      "daylight",
+      "money",
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "money",
+      "structure"
+    ],
+    "f1_base": 0.8,
+    "f1_sys": 0.8
+  },
+  {
+    "case_no": "（2025）沪0115民初24710号",
+    "gold": [
+      "daylight",
+      "money",
+      "structure"
+    ],
+    "base": [
+      "daylight",
+      "structure"
+    ],
+    "sys": [
+      "daylight",
+      "money",
+      "structure"
+    ],
+    "f1_base": 0.8,
+    "f1_sys": 1.0
+  },
+  {
+    "case_no": "（2025）沪0116民初12005号",
+    "gold": [
+      "daylight",
+      "money"
+    ],
+    "base": [
+      "daylight",
+      "money"
+    ],
+    "sys": [
+      "daylight",
+      "money"
+    ],
+    "f1_base": 1.0,
+    "f1_sys": 1.0
+  },
+  {
+    "case_no": "（2025）沪0116民初9699号",
+    "gold": [
+      "daylight",
+      "money"
+    ],
+    "base": [
+      "money"
+    ],
+    "sys": [
+      "daylight",
+      "money"
+    ],
+    "f1_base": 0.667,
+    "f1_sys": 1.0
+  },
+  {
+    "case_no": "hshfy",
+    "gold": [
+      "daylight",
+      "money"
+    ],
+    "base": [
+      "daylight",
+      "money"
+    ],
+    "sys": [
+      "daylight",
+      "money"
+    ],
+    "f1_base": 1.0,
+    "f1_sys": 1.0
+  },
+  {
+    "case_no": "zyyj",
+    "gold": [
+      "daylight",
+      "money"
+    ],
+    "base": [
+      "daylight",
+      "money"
+    ],
+    "sys": [
+      "money"
+    ],
+    "f1_base": 1.0,
+    "f1_sys": 0.667
+  }
+]
