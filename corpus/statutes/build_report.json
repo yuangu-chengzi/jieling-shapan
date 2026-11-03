@@ -1,0 +1,69 @@
+{
+  "sources": {
+    "longling": {
+      "url": "https://www.longling.gov.cn/info/15244/2578159.htm",
+      "sha256": "a1508df9c1a80d7fd986547a09086eda84e7a30083de3be6d7614b28cdcb60de",
+      "articles": 1260,
+      "range": [
+        1,
+        1260
+      ]
+    },
+    "tltg": {
+      "url": "https://www.tltg.gov.cn/openness/OpennessContent/show/461404.html",
+      "sha256": "ec1054651ec1cde1b5f155fbcaa5bf185c230062f97ac7b3fc431265f60c78aa",
+      "articles": 1260,
+      "range": [
+        1,
+        1260
+      ]
+    },
+    "gongbao": {
+      "url": "http://gongbao.court.gov.cn/Details/dfe439fb9450f0525bd7e7b50a6242.html",
+      "sha256": "4de5c543230199c902666a78d3b48b6626b9dc3273ba94ffefd4933a37b05b81",
+      "articles": 452,
+      "range": [
+        205,
+        656
+      ]
+    },
+    "sanya": {
+      "url": "https://zgj.sanya.gov.cn/zgjsite/flfgbdc/202508/cde93f471b304cf7a09a5a4c39ecb5cb.shtml",
+      "sha256": "fae473111c6b241ad23a25725b27028743b2e9e73a5594debc0ce4305bb724e1",
+      "articles": 9,
+      "range": [
+        288,
+        296
+      ]
+    },
+    "spp": {
+      "url": "https://www.spp.gov.cn/spp/ssmfdyflvdtpgz/202008/t20200831_478419.shtml",
+      "sha256": "5cca901d424e9d922b948a0b03d2d40e83568b088d83ab4cd9300ef81e3df520",
+      "articles": 97,
+      "range": [
+        1164,
+        1260
+      ]
+    }
+  },
+  "wanted": 60,
+  "built": 60,
+  "disputed": [],
+  "absent": [],
+  "outvoted": [
+    {
+      "article_no": 1253,
+      "kept": "spp",
+      "outvoted": {
+        "longling": "【建筑物、构筑物或者其他设施及其搁置物、悬挂物脱落、坠落致害责任】建筑物、构筑物或者其他设施及其搁置物、悬挂物发生脱落、坠落造成他人损害,所有人、管理人或者使用人不能证明自己没有过错的,应当承担侵权责任。所有人、管理人或者使用人赔偿后,有其他责任人的,有权向其他责任人追偿。"
+      }
+    },
+    {
+      "article_no": 1254,
+      "kept": "spp",
+      "outvoted": {
+        "longling": "禁止从建筑物中抛掷物品。从建筑物中抛掷物品或者从建筑物上坠落的物品造成他人损害的,由侵权人依法承担侵权责任;经调查难以确定具体侵权人的,除能够证明自己不是侵权人的外,有可能加害的建筑物使用人给予补偿。可能加害的建筑物使用人补偿后,有权向侵权人追偿。\n物业服务企业等建筑物管理人应当采取必要的安全保障措施防止前款规定情形的发生;未采取必要的安全保障措施的,应当依法承担未履行安全保障义务的侵权责任。\n发"
+      }
+    }
+  ]
+}
