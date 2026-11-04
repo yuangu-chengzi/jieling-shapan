@@ -1,0 +1,153 @@
+<!-- 打印版：A4 一页，已验证（794px 宽下高 961px，上限 1017px）。
+     内容与 一页纸.md 一致 —— 改内容两边都要改，别只改一个。 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>解铃沙盘 · 一页纸</title>
+<style>
+  /* A4 打印：210×297mm，四边 14mm。这个文件就是用来看「到底装不装得下一页」的 */
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 8.9pt; line-height: 1.5; color: #1b1b1b;
+  }
+  h1 { font-size: 20pt; margin: 0 0 1mm; letter-spacing: .5px; }
+  .sub { font-size: 11pt; color: #555; margin-bottom: 2.5mm; }
+  .lede {
+    background: #f4f7fb; border-left: 3px solid #2f6fb3;
+    padding: 1.8mm 3mm; margin: 0 0 2.4mm; font-size: 9.5pt;
+  }
+  h2 {
+    font-size: 10.2pt; margin: 2.6mm 0 1.2mm;
+    padding-bottom: .8mm; border-bottom: 1px solid #ddd;
+  }
+  p { margin: 0 0 1.1mm; }
+  .flow {
+    font-family: Consolas, Menlo, monospace; font-size: 8.2pt;
+    background: #fafafa; border: 1px solid #e6e6e6; border-radius: 2mm;
+    padding: 2mm 3mm; white-space: pre; margin: 0 0 2mm; line-height: 1.5;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 1.6mm; font-size: 8.4pt; }
+  th, td { border: 1px solid #ddd; padding: 1.1mm 2mm; text-align: left; vertical-align: top; }
+  th { background: #f2f2f2; font-weight: 600; }
+  .ok { color: #17723a; font-weight: 600; }
+  .warn { color: #9a6b00; font-weight: 600; }
+  .bad { color: #a01f1f; font-weight: 600; }
+  .note { font-size: 8.3pt; color: #666; }
+  .warnbox {
+    border: 1px solid #f0d9a8; background: #fffaf0;
+    border-radius: 2mm; padding: 2mm 3mm; margin: 0 0 2mm;
+  }
+  .warnbox ol { margin: 0; padding-left: 5mm; }
+  .foot { margin-top: 3mm; padding-top: 1.6mm; border-top: 1px solid #ddd;
+          font-size: 8pt; color: #777; }
+  em { font-style: normal; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>解铃沙盘</h1>
+<div class="sub">给人民调解员的对抗性预演台</div>
+
+<div class="lede">
+  把调解方案摆上桌，让代表双方的 AI 当事人先吵一遍，
+  看它会在<em>哪一句</em>上被打回、卡在<em>哪个争点</em>、下一步该先做什么。
+</div>
+
+<h2>问题</h2>
+<p>调解员的活儿，难的往往不在劝人，而在<em>提方案</em>。一个方案提出来，两边都摇头，
+双方关系就崩一次——试错的代价是真的，而且由当事人承担。
+现在没有工具能在上桌之前告诉他：这份方案会被哪一方、因为哪一句话顶回来。</p>
+
+<h2>做法</h2>
+<div class="flow">定起点方案 → 双方 AI 当事人多轮对抗（一轮 = 双方各说一句）
+    → 方案体检 → 推荐方案 + 逐争点接受区间
+    → 按结果调方案 → 自动存新版 → 再预演 → 历次并排对比</div>
+
+<p><em>① 打回点识别</em>（纯规则，几十毫秒，不调模型）——从方案里扫出四类问题，
+分类维度是<em>谁在拒绝</em>：</p>
+<table>
+  <tr><th>会被打回</th><th>写了也没用</th><th>要先确认</th><th>法律表述瑕疵</th></tr>
+  <tr>
+    <td>当事人不接受实体内容</td>
+    <td>第三人不受协议约束</td>
+    <td>当事人还没表态</td>
+    <td>法院在司法确认环节会驳回</td>
+  </tr>
+</table>
+<p class="note">四类不是拍脑袋分的——第四类是调解员在访谈里亲口补的，说「不是不想接受，
+也不是约束案外人，只是写法有法律硬伤」。</p>
+
+<p><em>② 法条 / 类案检索</em>——60 条民法典原文，从 5 个政府网站抓取并<em>逐字交叉比对</em>
+（比对抓出一个真实错字：某地方门户在第 1254 条漏了「由」字）。
+每条引用过三关：条号在检索结果内、标签一致、引文逐字命中。
+<em>一条编造的法条比没有法条更糟，因为它看起来很可信。</em></p>
+
+<p><em>③ 让步分可信度</em>——模型说「换来的」不算数，代码去对方上一句里找有没有具体条件。</p>
+
+<h2>验证到哪一步了</h2>
+<table>
+  <tr><th style="width:22%">能力</th><th style="width:17%">状态</th><th>依据</th></tr>
+  <tr>
+    <td><em>打回点识别</em></td>
+    <td class="ok">过了留出测试</td>
+    <td>换 3 个从没见过的新案子：<b>召回 3/4、精确 4/4、零误伤</b></td>
+  </tr>
+  <tr>
+    <td>争点识别</td>
+    <td class="warn">打平</td>
+    <td>召回 0.929 vs 基线 0.869，但 F1 低 0.033（14 案，噪声范围内）</td>
+  </tr>
+  <tr>
+    <td>结论稳定性</td>
+    <td class="warn">结构稳、价值飘</td>
+    <td>3 案 × 3 次：结构判断 100% 一致，<b>价值判断只有 67%</b></td>
+  </tr>
+  <tr>
+    <td>多 agent vs 单模型</td>
+    <td class="bad">盲评没过闸门</td>
+    <td>6 案盲评：A 3 / A+ 1 / <b>B 2</b>。B 创意最多，踩雷也最多</td>
+  </tr>
+  <tr>
+    <td>AI 助手</td>
+    <td class="bad">没验证</td>
+    <td>只测了代码闸门，没和调解员一起测过</td>
+  </tr>
+</table>
+<p class="note"><b>表里没有对应验证动作的，都还不算数。</b>
+上一个把「设计」写成「已完成」的项目，最后被评委问穿了。</p>
+
+<h2>两条必须说清的负面事实</h2>
+<div class="warnbox">
+<ol>
+  <li><b>模型太容易让步</b>——实测被告一轮从 8000 让到 10000 还主动加码。真人不会这样，
+      <b>模拟出的接受区间会系统性偏宽</b>。盲评里调解员因此判定「这一版最该被打回」，
+      而我们自己的判断正好相反。</li>
+  <li><b>接受区间建立在「当事人报出的底线是真的」这个假设上</b>，
+      而调解员的原话是「说不谈钱只要说法的人反而要警惕」。</li>
+</ol>
+</div>
+
+<h2>技术</h2>
+<table>
+  <tr><th style="width:22%">华为云 MaaS</th>
+      <td><code>deepseek-v4-flash</code>，流式输出（首字 2.0–2.9 秒）</td></tr>
+  <tr><th>华为云 CodeArts</th>
+      <td>Repo 托管 + Pipeline 构建（1m22s 通过）</td></tr>
+  <tr><th>应用</th>
+      <td>Spring Boot 3.5 / Java 21 · FastAPI · Vue 3</td></tr>
+  <tr><th>边界</th>
+      <td><b>Java 是唯一写者，Python 无状态</b>——一次推演 = 一个纯函数</td></tr>
+</table>
+
+<div class="foot">
+  代码：github.com/yuangu-chengzi/jieling-shapan（MIT）·
+  判决语料不在许可范围内，见 NOTICE ·
+  验证细节与复现命令见 docs/解铃沙盘-项目定义.md §六
+</div>
+
+</body>
+</html>
