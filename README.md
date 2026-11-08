@@ -123,5 +123,6 @@ jieling-shapan/
 | [docs/凭证与环境.md](docs/凭证与环境.md) | 密钥怎么管（**提交前必扫一遍**） |
 | [docs/开源说明.md](docs/开源说明.md) | 哪些东西进了仓库、哪些移出了、为什么（含语料与许可证） |
 | [docs/推送步骤.md](docs/推送步骤.md) | 推到 CodeArts（留证）/ GitHub（开源）要做什么 |
+| [docs/五案子复评.md](docs/五案子复评.md) | 拿调解员当初的四条批评当验收，逐条看解决了没有 |
 | [docs/一页纸.md](docs/一页纸.md) | **一页纸**（给评委）：问题 / 做法 / 验证到哪一步（[PDF](docs/一页纸.pdf)） |
 | [docs/CodeArts流水线.md](docs/CodeArts流水线.md) | 流水线怎么建、跑之前要确认什么、失败了怎么办 |

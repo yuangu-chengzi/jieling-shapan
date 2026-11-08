@@ -189,7 +189,7 @@ def apply_couplings(issues: list[IssueStatus], couplings: list[Coupling],
                                  "未确认是真实底线还是口头策略")
         else:
             dep.coupling_note = (f"表面有解；但{c.party}在同一句话里对「{blk_label}」划红线、"
-                                 f"对「{dep.label}」给可谈姿态，**疑似绑定**，"
+                                 f"对「{dep.label}」给可谈姿态，疑似绑定，"
                                  "未确认前不能当作可单独成交")
         dep.confirm_question = (
             f"「{dep.label}」和「{blk_label}」是不是绑在一起的？"
@@ -205,7 +205,7 @@ def apply_couplings(issues: list[IssueStatus], couplings: list[Coupling],
         #    调解员原话：「只是疑似绑定，还没向孙某核实确认，
         #    不能直接下定论『方案等于空谈』」—— 那等于把推测当事实。
         dep.impact = (
-            f"现在只是**疑似**，还没核实，别急着下定论。"
+            f"现在只是疑似，还没核实，别急着下定论。"
             f"先把原计划调成「不优先主攻{dep.label}」，把这件事列为首要核实项。"
             f"核实后分两条：确认绑定 → 「{blk_label}」变成前置门槛，先搁置{dep.label}、"
             f"转头去谈{blk_label}的替代方案；"

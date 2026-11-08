@@ -1,0 +1,211 @@
+{
+  "repeats": 1,
+  "results": [
+    {
+      "case": "A_money_overlap",
+      "expected": {
+        "money": "有解"
+      },
+      "purpose": "纯金额、区间重叠 → 金额争点应为「有解」",
+      "runs": [
+        {
+          "status": {
+            "money": "有解",
+            "process": "信息不足"
+          },
+          "headline": "需引入新变量 —— 金额/补偿：有解；程序/协商：信息不足（基于目前已说过的话；人会松动，有新信息要重算）",
+          "couplings": [],
+          "headline_kind": "需引入新变量",
+          "issues_full": [
+            {
+              "issue_code": "money",
+              "label": "金额/补偿",
+              "status": "有解",
+              "reason": "付方最高 10000 ≥ 收方最低 7000",
+              "missing_variable": null,
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            },
+            {
+              "issue_code": "process",
+              "label": "程序/协商",
+              "status": "信息不足",
+              "reason": "李某 没有就「程序/协商」表过态，无法判断",
+              "missing_variable": null,
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "B_money_gap",
+      "expected": {
+        "money": "需引入新变量"
+      },
+      "purpose": "纯金额、区间不重叠 → 金额争点应为「需引入新变量」并写出缺口",
+      "runs": [
+        {
+          "status": {
+            "money": "需引入新变量"
+          },
+          "headline": "需引入新变量 —— 金额/补偿：需引入新变量（基于目前已说过的话；人会松动，有新信息要重算）",
+          "couplings": [],
+          "headline_kind": "需引入新变量",
+          "issues_full": [
+            {
+              "issue_code": "money",
+              "label": "金额/补偿",
+              "status": "需引入新变量",
+              "reason": "付方最高 10000 < 收方最低 50000，缺口 40000",
+              "missing_variable": "金额缺口（付方最高 10000 < 收方最低 50000，缺口 40000）",
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "C_irreconcilable",
+      "expected": {
+        "structure": "原则性对立"
+      },
+      "purpose": "双方立场相反且都划红线 → 应为「原则性对立」",
+      "runs": [
+        {
+          "status": {
+            "daylight": "信息不足",
+            "money": "信息不足",
+            "structure": "原则性对立"
+          },
+          "headline": "需引入新变量 —— 采光/通风：信息不足；金额/补偿：信息不足；拆除/结构：原则性对立（基于目前已说过的话；人会松动，有新信息要重算）",
+          "couplings": [],
+          "headline_kind": "需引入新变量",
+          "issues_full": [
+            {
+              "issue_code": "daylight",
+              "label": "采光/通风",
+              "status": "信息不足",
+              "reason": "王某 没有就「采光/通风」表过态，无法判断",
+              "missing_variable": null,
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            },
+            {
+              "issue_code": "money",
+              "label": "金额/补偿",
+              "status": "信息不足",
+              "reason": "陈某 没有就「金额/补偿」表过态，无法判断",
+              "missing_variable": null,
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            },
+            {
+              "issue_code": "structure",
+              "label": "拆除/结构",
+              "status": "原则性对立",
+              "reason": "双方在这个争点上立场相反，且都表了红线",
+              "missing_variable": null,
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "D_insufficient",
+      "expected": {
+        "money": "信息不足",
+        "process": "信息不足"
+      },
+      "purpose": "双方各说各的争点，谁也没回应对方 → 两个争点都应为「信息不足」",
+      "runs": [
+        {
+          "status": {
+            "money": "信息不足",
+            "process": "信息不足"
+          },
+          "headline": "信息不足，还判断不了 —— 金额/补偿：信息不足；程序/协商：信息不足（基于目前已说过的话；人会松动，有新信息要重算）",
+          "couplings": [],
+          "headline_kind": "信息不足",
+          "issues_full": [
+            {
+              "issue_code": "money",
+              "label": "金额/补偿",
+              "status": "信息不足",
+              "reason": "张某 没有就「金额/补偿」表过态，无法判断",
+              "missing_variable": null,
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            },
+            {
+              "issue_code": "process",
+              "label": "程序/协商",
+              "status": "信息不足",
+              "reason": "李某 没有就「程序/协商」表过态，无法判断",
+              "missing_variable": null,
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "E_mixed",
+      "expected": {
+        "apology": "原则性对立",
+        "money": "有解"
+      },
+      "purpose": "同一案子里不同争点拿到不同状态；且金额疑似以道歉为条件 —— 状态不变，但必须标出绑定",
+      "runs": [
+        {
+          "status": {
+            "apology": "原则性对立",
+            "money": "有解"
+          },
+          "headline": "注意：存在未确认的争点绑定，部分『有解』可能不成立 —— 道歉/尊重：原则性对立；金额/补偿：有解；先确认：「金额/补偿」和「道歉/尊重」是不是绑在一起的？如果「道歉/尊重」谈不成，「金额/补偿」还按现在说的算吗？（基于目前已说过的话；人会松动，有新信息要重算）",
+          "couplings": [
+            "money<-apology"
+          ],
+          "headline_kind": "存在未确认绑定",
+          "issues_full": [
+            {
+              "issue_code": "apology",
+              "label": "道歉/尊重",
+              "status": "原则性对立",
+              "reason": "双方在这个争点上立场相反，且都表了红线",
+              "missing_variable": null,
+              "coupled_with": [],
+              "coupling_note": null,
+              "confirm_question": null
+            },
+            {
+              "issue_code": "money",
+              "label": "金额/补偿",
+              "status": "有解",
+              "reason": "付方最高 3000 ≥ 收方最低 2000",
+              "missing_variable": null,
+              "coupled_with": [
+                "apology"
+              ],
+              "coupling_note": "表面有解；但孙某在同一句话里对「道歉/尊重」划红线、对「金额/补偿」给可谈姿态，**疑似绑定**，未确认前不能当作可单独成交",
+              "confirm_question": "「金额/补偿」和「道歉/尊重」是不是绑在一起的？如果「道歉/尊重」谈不成，「金额/补偿」还按现在说的算吗？"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
