@@ -30,6 +30,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -39,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from app.rag.statutes import default_index  # noqa: E402
+from app.rag.statutes import default_index, search_hybrid  # noqa: E402
 from fetch_statutes import cn_to_int  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "parsed" / "judgments.jsonl"
@@ -62,11 +63,17 @@ def cited(judgment: dict) -> set[int]:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dense", action="store_true",
+                    help="用「BM25 + 向量」融合检索（默认只跑 BM25）")
+    args = ap.parse_args()
+
     idx = default_index()
     have = {s.article_no for s in idx.statutes}
     rows = [json.loads(l) for l in CORPUS.open(encoding="utf-8") if l.strip()]
 
-    print(f"法条库 {len(have)} 条，判决 {len(rows)} 份\n")
+    mode = "BM25 + 向量融合" if args.dense else "纯 BM25"
+    print(f"法条库 {len(have)} 条，判决 {len(rows)} 份（{mode}）\n")
     print(f"{'案件':<26} {'标答(在库内)':<20} {'命中@5':<18} 结果")
     print("-" * 78)
 
@@ -80,8 +87,13 @@ def main() -> int:
         if not gold:
             continue
         query = f"{r.get('claim','')} {r.get('defense','')}"
-        hits = idx.search(query, top_k=10)
-        got = [h.statute.article_no for h in hits]
+        hits = (search_hybrid(query, top_k=10) if args.dense
+                else idx.search(query, top_k=10))
+        # ⚠️ 只算法典的命中。库里有消防法、人民调解法，
+        # 它们的条号会和民法典撞车 —— 消防法第 28 条冒充民法典第 28 条，
+        # 会让评测凭空多出「命中」。判据是法官援引的**民法典**条文。
+        got = [h.statute.article_no for h in hits
+               if h.statute.law == "中华人民共和国民法典"]
 
         def recall(k: int) -> float:
             return len(set(got[:k]) & gold) / len(gold)

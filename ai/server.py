@@ -674,9 +674,11 @@ def internal_law_search(body: LawSearchIn):
     if not body.query.strip():
         _err(400, "empty_query", "查询不能为空")
 
-    hits = statutes.search(body.query,
-                           issue_codes=body.issue_codes,
-                           top_k=max(1, min(20, body.top_k)))
+    # BM25 + 向量融合。语义缺口实测：纯 BM25 在「消防通道」这类说法上
+    # 12 条里面只中 5 条，融合后 11 条（scripts/eval_semantic.py）。
+    # 向量索引没建时 search_hybrid 会自动退回纯 BM25，不会整体失败。
+    hits = statutes.search_hybrid(body.query,
+                                  top_k=max(1, min(20, body.top_k)))
     allowed = [h.statute for h in hits]
     cits = cite.verify_all([cite.from_statute(h.statute) for h in hits], allowed)
 

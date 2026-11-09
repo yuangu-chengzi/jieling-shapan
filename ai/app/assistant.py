@@ -216,7 +216,7 @@ def answer(client: MaaSClient, question: str, *, history: list[dict] | None = No
     # 那句话本身没有任何法条词汇，光拿它去检索会空手而归。
     extra = " ".join(f.get("message", "") for f in (findings or []))
     query = f"{question} {extra}".strip()
-    hits = law_rag.search(query, top_k=4)
+    hits = law_rag.search_hybrid(query, top_k=4)
 
     # 调解员点名问某一条时，直接按条号取 —— 别指望 BM25。
     # 实测：「第288条是什么意思」检索出来的是第 5 条（「第288条」被切成二元组，

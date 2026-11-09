@@ -190,3 +190,114 @@ def lookup(article_no: int, law: str = "中华人民共和国民法典") -> Stat
 def search(query: str, *, issue_codes: list[str] | None = None,
            top_k: int = 5) -> list[Hit]:
     return default_index().search(query, issue_codes=issue_codes, top_k=top_k)
+
+
+# ── 向量检索（2026-11-09 接华为云 bge-m3）───────────────────────────
+#
+# 为什么现在才接：之前语料只有 60 条，BM25 + 手写同义词够用。
+# 扩到 1365 条之后，字面不重合的问题压不住了 ——
+# 「消防通道」和法条里的「疏散通道、消防车通道」一个字都不沾，
+# BM25 永远抓不到。这是**语义缺口**，不是排序问题。
+
+EMB_FILE = ROOT / "corpus" / "statutes" / "embeddings.npy"
+EMB_META = ROOT / "corpus" / "statutes" / "embeddings.json"
+
+
+def full_corpus() -> list[dict]:
+    """向量编码的全集，**顺序必须和 scripts/build_embeddings.py 一致**。
+
+    改了这里就要重跑编码，否则向量和法条会对错位 ——
+    比检索不到更糟：会一本正经地引错条。
+    """
+    rows: list[dict] = []
+    for path in (FULL_LIBRARY, OTHER_LAWS):
+        if not path.exists():
+            continue
+        with path.open(encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    d = json.loads(line)
+                    rows.append({
+                        "law": d.get("law", "中华人民共和国民法典"),
+                        "article_no": int(d["article_no"]),
+                        "text": d["text"],
+                        "doc": f"{d.get('chapter', '')} {d['text']}".strip(),
+                    })
+    return rows
+
+
+class DenseIndex:
+    """向量检索。索引是离线编好的，这里只做「编码 query + 算余弦」。"""
+
+    def __init__(self) -> None:
+        import numpy as np
+
+        if not (EMB_FILE.exists() and EMB_META.exists()):
+            raise FileNotFoundError(
+                f"向量索引不存在：{EMB_FILE.name}\n"
+                "先跑 `python scripts/build_embeddings.py` 建索引（约 10 分钟）。")
+        self.meta = json.loads(EMB_META.read_text(encoding="utf-8"))
+        self.mat = np.load(EMB_FILE)
+        self.rows = full_corpus()
+        if len(self.rows) != self.mat.shape[0]:
+            raise RuntimeError(
+                f"向量有 {self.mat.shape[0]} 行，语料有 {len(self.rows)} 条 —— "
+                "对不上，重跑 scripts/build_embeddings.py")
+        # 归一化一次，之后点积就是余弦
+        norms = np.linalg.norm(self.mat, axis=1, keepdims=True)
+        self.mat = self.mat / np.clip(norms, 1e-8, None)
+
+    def search(self, query: str, *, top_k: int = 10) -> list[tuple[Statute, float]]:
+        import numpy as np
+
+        from .embed import embed_one
+
+        q = np.asarray(embed_one(query), dtype="float32")
+        q = q / max(float(np.linalg.norm(q)), 1e-8)
+        sims = self.mat @ q
+        order = np.argsort(-sims)[:top_k]
+        out: list[tuple[Statute, float]] = []
+        for i in order:
+            r = self.rows[int(i)]
+            s = lookup(r["article_no"], r["law"])
+            if s is not None:
+                out.append((s, float(sims[int(i)])))
+        return out
+
+
+@lru_cache(maxsize=1)
+def dense_index() -> DenseIndex:
+    return DenseIndex()
+
+
+def search_hybrid(query: str, *, top_k: int = 5, recall_k: int = 20,
+                  use_dense: bool = True) -> list[Hit]:
+    """BM25（精选集）+ 向量（全库）融合。
+
+    ⚠️ 两边**索引的不是同一批文档**：BM25 只跑精选的 60 条，
+    向量跑全库 1365 条。这是故意的 ——
+    BM25 在精确术语上准且快，向量负责补语义缺口；
+    让 BM25 去扫 1365 条只会把精确性稀释掉（实测 recall 归零）。
+
+    融合用 RRF（只看名次）。两边的分数量纲不可比，加权要调参，RRF 不用。
+    """
+    bm = default_index().search(query, top_k=recall_k)
+    if not use_dense:
+        return bm[:top_k]
+    try:
+        de = dense_index().search(query, top_k=recall_k)
+    except Exception:      # 向量索引没建 / 网络断了 → 退回纯 BM25，不整体失败
+        return bm[:top_k]
+
+    acc: dict[tuple[str, int], float] = {}
+    keep: dict[tuple[str, int], Statute] = {}
+    for rank, h in enumerate(bm, start=1):
+        key = (h.statute.law, h.statute.article_no)
+        acc[key] = acc.get(key, 0.0) + 1.0 / (10 + rank)
+        keep[key] = h.statute
+    for rank, (s, _) in enumerate(de, start=1):
+        key = (s.law, s.article_no)
+        acc[key] = acc.get(key, 0.0) + 1.0 / (10 + rank)
+        keep.setdefault(key, s)
+    ranked = sorted(acc.items(), key=lambda kv: kv[1], reverse=True)[:top_k]
+    return [Hit(keep[k], v) for k, v in ranked]

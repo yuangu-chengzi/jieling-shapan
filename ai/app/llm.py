@@ -22,6 +22,13 @@ import urllib.error
 import urllib.request
 
 DEFAULT_MIN_INTERVAL = 1.15
+
+#: ⚠️ **不用系统代理**。实测（2026-11-09）本机有个 127.0.0.1:33210 的代理：
+#:   · 向量服务：走代理 8 条 7.03 秒，直连 0.85 秒（差 8 倍）
+#:   · 对话模型：走代理直接 ConnectionError，直连 3.05 秒
+#: 之前「模型慢」有一部分是这个代理造成的，不是模型本身。
+#: 只在这个客户端里绕开，不影响系统其它程序。
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 MAX_RETRIES = 3
 
 
@@ -119,7 +126,7 @@ class MaaSClient:
             self._pace()
             self.calls += 1
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                with _OPENER.open(req, timeout=self.timeout) as resp:
                     if stream:
                         return _read_sse(resp, on_delta, on_reasoning)
                     payload = json.load(resp)
