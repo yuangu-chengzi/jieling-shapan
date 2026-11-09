@@ -219,7 +219,9 @@ def answer(client: MaaSClient, question: str, *, history: list[dict] | None = No
     m = _CITE.search(question)
     if m:
         no = _cn_to_int(m.group(1))
-        s = law_rag.default_index().get(no) if no else None
+        # 用 `lookup` 而不是检索索引 —— 它查的是**全库 1257 条**，
+        # 调解员问「第 942 条怎么说的」，不该因为 942 不在精选的 60 条里就答不上来。
+        s = law_rag.lookup(no) if no else None
         if s is not None:
             direct.append(s)
 

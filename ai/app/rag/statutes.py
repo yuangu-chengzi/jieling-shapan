@@ -23,6 +23,13 @@ from .query import expand, infer_issues
 ROOT = Path(__file__).resolve().parents[3]
 LIBRARY = ROOT / "corpus" / "statutes" / "statutes.jsonl"
 
+#: 全库（民法典 1257 条）。**只用来按条号直查，不做 BM25 检索。**
+#:
+#: 2026-11-09 实测：拿全库做检索，recall@5 从 0.115 掉到 0 ——
+#: 法官援引的兜底条款（第 288 条）在 1257 条里排不进前五。
+#: 所以检索仍走精选的 60 条，全库只回答「第 X 条怎么说的」。
+FULL_LIBRARY = ROOT / "corpus" / "statutes" / "statutes_full.jsonl"
+
 
 @dataclass(frozen=True)
 class Statute:
@@ -63,17 +70,19 @@ def load(path: Path | None = None) -> list[Statute]:
     out: list[Statute] = []
     with p.open(encoding="utf-8") as f:
         for line in f:
-            if not line.strip():
-                continue
-            d = json.loads(line)
-            out.append(Statute(
-                article_no=int(d["article_no"]),
-                article_label=d["article_label"],
-                chapter=d.get("chapter", ""),
-                text=d["text"],
-                issue_tags=tuple(d.get("issue_tags", ())),
-            ))
+            if line.strip():
+                out.append(_parse_row(json.loads(line)))
     return out
+
+
+def _parse_row(d: dict) -> Statute:
+    return Statute(
+        article_no=int(d["article_no"]),
+        article_label=d["article_label"],
+        chapter=d.get("chapter", ""),
+        text=d["text"],
+        issue_tags=tuple(d.get("issue_tags", ())),
+    )
 
 
 class StatuteIndex:
@@ -131,6 +140,31 @@ class StatuteIndex:
 def default_index() -> StatuteIndex:
     """进程内单例。库文件固定，重载没有意义，还平白多一次 IO。"""
     return StatuteIndex()
+
+
+@lru_cache(maxsize=1)
+def _full_by_no() -> dict[int, Statute]:
+    """全库的条号索引。**不建 BM25** —— 它只用来按条号取，不参与检索。"""
+    if not FULL_LIBRARY.exists():
+        return {}
+    out: dict[int, Statute] = {}
+    with FULL_LIBRARY.open(encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                s = _parse_row(json.loads(line))
+                out[s.article_no] = s
+    return out
+
+
+def lookup(article_no: int) -> Statute | None:
+    """按条号取一条。**先查全库**，全库没有（或还没建）再回落到精选集。
+
+    调解员问「第 942 条怎么说的」，不该因为 942 不在精选的 60 条里就答不上来。
+    """
+    s = _full_by_no().get(article_no)
+    if s is not None:
+        return s
+    return default_index().get(article_no)
 
 
 def search(query: str, *, issue_codes: list[str] | None = None,

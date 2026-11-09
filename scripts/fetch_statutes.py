@@ -66,29 +66,36 @@ SOURCES = [
 # 婚姻家庭、继承的条款，反而稀释掉有用的那几条。
 #
 # 每一段都写清楚为什么收 —— 以后要加，得先说服这段注释。
+#: 收哪些条。**2026-11-09 改成全收 1260 条。**
+#:
+#: 原来是只收 60 条精挑的（相邻关系、物业、侵权……），理由是「收全了会稀释」。
+#: 改主意的原因：调解员指着《消防法》那类问题说我们「忽略法律强制性约束」，
+#: 而只收 60 条永远补不上这个洞 —— 谁也不知道下一个案子会撞到哪一章。
+#:
+#: ⚠️ 全收之后**干扰项变多**，检索质量不一定更好。改完必须重跑
+#: `scripts/eval_statutes.py` 看数字，不能假设「数据多 = 效果好」。
 RANGES: list[tuple[int, int, str]] = [
-    (3, 10, "总则编·基本原则（第3条民事权益保护、第7条诚信、第9条绿色原则、"
-            "第10条习惯可以补充）—— 噪声、采光这类没有具体条文的争点全靠第10条兜底"),
-    (132, 132, "总则编·禁止权利滥用 —— 一方把自家卫生间改到别人卧室正上方时用得上"),
-    (179, 179, "总则编·承担民事责任的方式 —— 「停止侵害 / 排除妨碍 / 恢复原状 / 赔偿损失」"
-               "这些调解方案里的选项，法源就是这一条。"
-               "**语料里有判决真的援引了它**，不是我们猜的"),
-    (233, 239, "物权编·物权的保护 —— 排除妨害、恢复原状请求权的基础，"
-               "相邻纠纷调解方案里「拆除」「恢复原状」的法源都在这"),
-    (271, 287, "物权编·业主的建筑物区分所有权 —— 公共部位安装、楼顶/外墙使用、"
-               "物业职责，社区邻里纠纷用得最多的一段"),
-    (288, 296, "物权编·相邻关系 —— **核心中的核心**，9 条覆盖排水、通行、"
-               "管线、通风采光、污染、施工安全"),
-    (937, 945, "合同编·物业服务合同 —— 争议牵涉物业时，「物业该不该管」的依据"),
-    (1032, 1033, "人格权编·隐私权与私人生活安宁 —— 摄像头对门、深夜噪声这类"
-                 "「没碰到你家东西，但日子过不下去」的纠纷，相邻关系条款管不住，"
-                 "得靠「私人生活安宁」这一条"),
-    (1165, 1167, "侵权责任编·过错责任 + 停止侵害/排除妨碍 —— "
-                 "调解谈不拢时的底线依据"),
-    (1184, 1184, "侵权责任编·财产损失计算 —— 赔偿金额怎么算，调解里最常被追问的一句"),
-    (1253, 1254, "侵权责任编·搁置物坠落 / 高空抛物 —— "
-                 "老旧小区外墙、阳台物件掉落类纠纷"),
+    (1, 1260, "民法典全文"),
 ]
+
+#: **检索用的精选集**。BM25 只在这 60 条上跑。
+#:
+#: 为什么不全库检索：2026-11-09 实测，全库 recall@5 = 0.000，
+#: 精选集 0.115 —— 数据变多，检索反而变差，见写文件那段注释。
+CURATED: set[int] = (
+    set(range(3, 11)) | {132, 179} | set(range(233, 240)) | set(range(271, 297))
+    | set(range(937, 946)) | {1032, 1033} | {1165, 1166, 1167, 1184, 1253, 1254}
+)
+
+#: 以前精挑的那 60 条 —— 留着当「哪些章最常用」的备忘，不再用来限范围。
+#: 相邻关系(288-296) 仍然是最核心的 9 条，任何改动都别把它们弄丢。
+CURATED_NOTE = """
+    总则·基本原则(3-10) / 禁止权利滥用(132) / 承担民事责任的方式(179)
+    物权·物权的保护(233-239) / 业主的建筑物区分所有权(271-287) / 相邻关系(288-296)
+    合同·物业服务合同(937-945)
+    人格权·隐私权和个人信息保护(1032-1033)
+    侵权·过错责任与排除妨碍(1165-1167) / 财产损失计算(1184) / 高空抛物(1253-1254)
+"""
 
 # ── 条 → 争点码 ─────────────────────────────────────────────────────
 #
@@ -157,6 +164,10 @@ _TAIL_MARKERS = (
     "相关稿件", "扫一扫", "版权所有", "ICP备", "政府网站标识码", "主办单位",
     "版权声明", "打印本页", "关闭窗口", "站点地图", "联系我们", "返回手机版",
     "上一篇", "下一篇", "责任编辑", "分享到", "移动版", "电脑版",
+    # 页码尾巴：实测 tltg 的最后一条后面挂着这串，把第 1260 条污染了
+    "用微信", "分享至", "扫描二维码", "长按识别",
+    # 第 1260 条后面挂着的两坨：主席令，和最高检的「相关新闻」导航
+    "中华人民共和国主席令", "相关新闻", "相关链接",
 )
 
 #: 条号后面可能有空白，也可能直接跟一个冒号/顿号 ——
@@ -232,7 +243,8 @@ def parse(raw: str) -> tuple[dict[int, str], dict[int, str]]:
     for line in html_to_lines(raw):
         if not line:
             continue
-        if any(line.startswith(t) for t in _TAIL_MARKERS):
+        # 页脚可能带括号前缀（「[责任编辑：…]」），先把括号和空白剥掉再比
+        if any(line.lstrip(" [【（(").startswith(t) for t in _TAIL_MARKERS):
             flush()
             continue
         m = _HEADING_RE.match(line)
@@ -259,15 +271,54 @@ def parse(raw: str) -> tuple[dict[int, str], dict[int, str]]:
                 flush()
                 cur_no = no
                 expected = no + 1
-                rest = _TITLE_HINT_RE.sub("", line[m.end():]).strip()
+                rest = strip_hints(line[m.end():])
                 if rest:
                     buf.append(rest)
                 continue
             # 条号不连续 → 不是正文（导航、相关文件、别的法规），忽略
         if cur_no is not None:
+            # 标签也可能**单独成段**（条号那一行只有「第X条」，下一行才是【…】）。
+            # 所以正文第一行也要切一次，否则那句编辑注记会被当成法条原文。
+            if not buf:
+                line = strip_hints(line)
+                if not line:
+                    continue
             buf.append(line)
     flush()
     return articles, chapters
+
+
+#: 按**章名**推争点标签。
+#:
+#: 全收 1260 条之后，手写的 ISSUE_TAGS 只覆盖 60 条；
+#: 而检索时是按标签筛的 —— 不补这张表，剩下 1200 条永远筛不进来。
+#:
+#: 用章名而不是逐条手写：章名是官方目录，稳定、可核查，而且**不会随条文内容变**。
+#: 只给明显相关的章打标，拿不准的一律 `other` —— 宁可漏，不要乱标。
+CHAPTER_TAGS: dict[str, tuple[str, ...]] = {
+    "相邻关系": ("daylight", "structure", "relocation"),
+    "业主的建筑物区分所有权": ("structure", "process"),
+    "物权的保护": ("structure", "money"),
+    "物业服务合同": ("process", "money"),
+    "损害赔偿": ("money",),
+    "建筑物和物件损害责任": ("structure", "money"),
+    "环境污染和生态破坏责任": ("daylight",),
+    "隐私权和个人信息保护": ("daylight",),
+    "饲养动物损害责任": ("daylight", "money"),
+    "租赁合同": ("money", "process"),
+    "民事责任": ("money", "structure"),
+}
+
+
+def tags_for(no: int, chapter: str) -> list[str]:
+    """一条法条的争点标签：手写的优先，没手写的按章推。"""
+    if no in ISSUE_TAGS:
+        return ISSUE_TAGS[no]
+    tail = (chapter or "").split(" / ")[-1]
+    for key, tags in CHAPTER_TAGS.items():
+        if key in tail:
+            return list(tags)
+    return ["other"]
 
 
 def norm(s: str) -> str:
@@ -277,7 +328,24 @@ def norm(s: str) -> str:
 
 #: 有的站点在每条前面加了「【处理相邻关系的原则】」这种**条文主旨**标签。
 #: 它是编辑加的，不在法条原文里 —— 必须切掉，否则引用校验会天天报「与原文不符」。
-_TITLE_HINT_RE = re.compile(r"^\s*【[^】]{0,30}】\s*")
+#: 两种括号都要认：有的站点用【处理相邻关系的原则】，
+#: 另一个用 `[ 条文主旨为编者所加，仅供参考]` —— 后者是编辑自己的免责声明，
+#: 更不该混进法条正文。
+_TITLE_HINT_RE = re.compile(r"^\s*(?:【[^】]{0,60}】|\[[^\]]{0,40}\])\s*")
+
+
+def strip_hints(s: str) -> str:
+    """把开头的编辑注记**全部**切掉（可能连着好几个）。
+
+    实测：longling 的第 1 条开头是「第一条 【立法目的】[ 条文主旨为编者所加，仅供参考]为了…」，
+    两个标签挨着。只切一次，剩下那个 `[条文主旨…]` 就混进正文了 ——
+    而它是编辑的免责声明，不是法条。
+    """
+    prev = None
+    while prev != s:
+        prev = s
+        s = _TITLE_HINT_RE.sub("", s)
+    return s.strip()
 
 #: 比对用的标点归一：有的站点把全角逗号换成了半角（CMS 转码造成的）。
 #: ⚠️ **只用于判断「两个来源是不是同一条」**，不写进库里 ——
@@ -395,7 +463,7 @@ def main() -> int:
             "article_label": f"第{_int_to_cn(no)}条",
             "chapter": ch,
             "text": body,
-            "issue_tags": ISSUE_TAGS.get(no, ["other"]),
+            "issue_tags": tags_for(no, ch),
             "text_source": body_src,
             "sources": sorted(texts),
         })
@@ -403,9 +471,23 @@ def main() -> int:
     rows.sort(key=lambda r: r["article_no"])
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    with OUT.open("w", encoding="utf-8", newline="\n") as f:
+
+    # ── 两个文件，各干各的 ──
+    #
+    # 2026-11-09 实测：全库（1257 条）拿去做 BM25 检索，recall@5 从 0.115 **掉到 0**。
+    # 原因不是检索坏了 —— 是法官援引的第 288 条那种兜底条款，
+    # 在 1257 条里排不进前五。**数据变多，检索反而变差。**
+    #
+    # 所以分工：
+    #   statutes_full.jsonl  —— 全库，**按条号直查**用（「第 942 条怎么说的」）
+    #   statutes.jsonl       —— 精选集，**检索**用（BM25 在这 60 条上量过）
+    with OUT.with_name("statutes_full.jsonl").open("w", encoding="utf-8", newline="\n") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    with OUT.open("w", encoding="utf-8", newline="\n") as f:
+        for r in rows:
+            if r["article_no"] in CURATED:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
     report = {
         "sources": meta,
