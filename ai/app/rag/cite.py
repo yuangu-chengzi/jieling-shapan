@@ -82,7 +82,7 @@ def from_statute(s: Statute, *, max_chars: int = 200) -> Citation:
         cut = max(head.rfind("。"), head.rfind("；"))
         quote = head[: cut + 1] if cut > max_chars // 3 else head
     return Citation(article_no=s.article_no, article_label=s.article_label,
-                    quote=quote)
+                    quote=quote, law=s.law)
 
 
 @dataclass
@@ -107,8 +107,10 @@ def verify(cit: Citation | dict, allowed: Sequence[Statute]) -> CheckResult:
     if s is None:
         return CheckResult(False, f"条号 {no} 不在本次检索结果内，疑似凭空引用")
 
-    if law and normalize(law) != normalize(LAW_NAME):
-        return CheckResult(False, f"法名不符：引用写「{law}」，库里是「{LAW_NAME}」")
+    # ⚠️ 和**这一条自己的法名**比，不是和常量「民法典」比 ——
+    # 库里现在还有消防法、人民调解法，拿常量比会把它们的引用全判成错。
+    if law and normalize(law) != normalize(s.law):
+        return CheckResult(False, f"法名不符：引用写「{law}」，库里是「{s.law}」")
 
     if label and normalize(label) != normalize(s.article_label):
         return CheckResult(

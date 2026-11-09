@@ -14,6 +14,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { api } from '../api'
+import { lawShort } from '../constants'
 
 const props = defineProps({
   caseId: { type: String, required: true },
@@ -101,7 +102,7 @@ async function toggleOutcome() {
       </div>
       <div v-for="s in statutes" :key="s.article_no" class="card">
         <div class="card-hd">
-          <b>《民法典》{{ s.article_label }}</b>
+          <b>《{{ lawShort(s.law) }}》{{ s.article_label }}</b>
           <span class="sub">{{ s.chapter }}</span>
         </div>
         <div class="text">{{ s.text }}</div>

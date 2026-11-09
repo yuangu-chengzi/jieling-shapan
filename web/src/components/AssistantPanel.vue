@@ -11,6 +11,7 @@
  */
 import { nextTick, ref, watch } from 'vue'
 import { api } from '../api'
+import { lawShort } from '../constants'
 
 const props = defineProps({
   caseId: { type: String, required: true },
@@ -110,7 +111,7 @@ async function send(text) {
             <div v-if="m.sources?.length" class="src">
               <div class="src-hd">依据（原文照录）</div>
               <div v-for="s in m.sources" :key="s.article_no" class="src-item">
-                <b>《民法典》{{ s.article_label }}</b>
+                <b>《{{ lawShort(s.law) }}》{{ s.article_label }}</b>
                 <div class="src-text">{{ s.text }}</div>
               </div>
             </div>

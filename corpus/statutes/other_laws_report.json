@@ -1,0 +1,92 @@
+{
+  "中华人民共和国消防法": {
+    "sources": {
+      "xiaofang_gz119": {
+        "url": "https://gz.119.gov.cn/xxgk/zfxxgk/fdzdgknr/lzyj/flfg/202503/t20250303_86974482.html",
+        "sha256": "37bf913a193310a8fd59577d96ab2f0097711fa6f36f80e8800f4256865b0079",
+        "articles": 74,
+        "range": [
+          1,
+          74
+        ]
+      },
+      "xiaofang_yiwu": {
+        "url": "http://www.yw.gov.cn/art/2022/10/9/art_1229458048_1774141.html",
+        "sha256": "77080a9582fc759db3e99220d25362e2b7bcde82e71246bd82fbc6b481a98ef0",
+        "articles": 74,
+        "range": [
+          1,
+          74
+        ]
+      },
+      "xiaofang_gd": {
+        "url": "https://yjgl.gd.gov.cn/gkmlpt/content/3/3668/mpost_3668648.html",
+        "sha256": "a1c3310dac0e077a4c1e39ab220bee307238821c8169c2e8cd58a45a1ca579aa",
+        "articles": 74,
+        "range": [
+          1,
+          74
+        ]
+      },
+      "xiaofang_wuhan": {
+        "url": "https://gaj.wuhan.gov.cn/zwgk_12/zcfg/flfg/202001/t20200108_659550.html",
+        "sha256": "d5cefc74cf5c3a4345546fd49ac7258a8432c48e94a5c83a30865586b3ed1ae9",
+        "articles": 74,
+        "range": [
+          1,
+          74
+        ]
+      }
+    },
+    "disputed": [
+      74
+    ],
+    "built": 73,
+    "curated": [
+      16,
+      28,
+      60
+    ]
+  },
+  "中华人民共和国人民调解法": {
+    "sources": {
+      "tiaojie_sc": {
+        "url": "https://www.sc.gov.cn/10462/10464/10683/10685/2010/9/6/10143621.shtml",
+        "sha256": "739dfeb9f8c743d513624625af63655bee9bda7e4a20664a23a4f3fd66832b34",
+        "articles": 35,
+        "range": [
+          1,
+          35
+        ]
+      },
+      "tiaojie_shfgw": {
+        "url": "https://fgw.sh.gov.cn/ys-gjmy-1.2.3.2.5/20240314/284a1ad312ca4f47a7629e2aff1014e0.html",
+        "sha256": "f1dbeb7bd9726282f068204ff90c44d432babb5793c007293ca8400e5996b283",
+        "articles": 35,
+        "range": [
+          1,
+          35
+        ]
+      },
+      "tiaojie_ah": {
+        "url": "https://sft.ah.gov.cn/zhzx/pfxc/18579710.html",
+        "sha256": "1b2eaa78a5a384be9b729c2b9f5859ead8e25ff7aaf460d718308c983d8473fb",
+        "articles": 35,
+        "range": [
+          1,
+          35
+        ]
+      }
+    },
+    "disputed": [],
+    "built": 35,
+    "curated": [
+      28,
+      29,
+      30,
+      31,
+      32,
+      33
+    ]
+  }
+}

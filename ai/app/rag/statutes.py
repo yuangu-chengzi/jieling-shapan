@@ -30,6 +30,10 @@ LIBRARY = ROOT / "corpus" / "statutes" / "statutes.jsonl"
 #: 所以检索仍走精选的 60 条，全库只回答「第 X 条怎么说的」。
 FULL_LIBRARY = ROOT / "corpus" / "statutes" / "statutes_full.jsonl"
 
+#: 民法典以外的法（消防法、人民调解法）。由 scripts/fetch_other_laws.py 生成。
+#: 只有标了 `retrieval` 的条进检索集，其余只进全库供按条号直查。
+OTHER_LAWS = ROOT / "corpus" / "statutes" / "other_laws.jsonl"
+
 
 @dataclass(frozen=True)
 class Statute:
@@ -38,10 +42,10 @@ class Statute:
     chapter: str
     text: str
     issue_tags: tuple[str, ...] = ()
-
-    @property
-    def law(self) -> str:
-        return "中华人民共和国民法典"
+    #: ⚠️ 法名是**字段**，不是常量。民法典之外还有消防法、人民调解法，
+    #: 而且不同法律的条号会重复（消防法第 28 条 ≠ 民法典第 28 条），
+    #: 所以「第几条」永远得连着法名一起说。
+    law: str = "中华人民共和国民法典"
 
     def as_dict(self) -> dict:
         return {
@@ -72,6 +76,18 @@ def load(path: Path | None = None) -> list[Statute]:
         for line in f:
             if line.strip():
                 out.append(_parse_row(json.loads(line)))
+
+    # 民法典以外的法：只把标了 retrieval 的并进检索集。
+    # 不并会被检索不到（消防法第 28 条就白收了）；全并会把 74 条处罚程序
+    # 塞进来稀释 —— 详见 fetch_other_laws.py 的说明。
+    if p == LIBRARY and OTHER_LAWS.exists():
+        with OTHER_LAWS.open(encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                d = json.loads(line)
+                if d.get("retrieval"):
+                    out.append(_parse_row(d))
     return out
 
 
@@ -82,6 +98,7 @@ def _parse_row(d: dict) -> Statute:
         chapter=d.get("chapter", ""),
         text=d["text"],
         issue_tags=tuple(d.get("issue_tags", ())),
+        law=d.get("law", "中华人民共和国民法典"),
     )
 
 
@@ -145,26 +162,29 @@ def default_index() -> StatuteIndex:
 @lru_cache(maxsize=1)
 def _full_by_no() -> dict[int, Statute]:
     """全库的条号索引。**不建 BM25** —— 它只用来按条号取，不参与检索。"""
-    if not FULL_LIBRARY.exists():
-        return {}
-    out: dict[int, Statute] = {}
-    with FULL_LIBRARY.open(encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                s = _parse_row(json.loads(line))
-                out[s.article_no] = s
+    out: dict[tuple[str, int], Statute] = {}
+    for path in (FULL_LIBRARY, OTHER_LAWS):
+        if not path.exists():
+            continue
+        with path.open(encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    s = _parse_row(json.loads(line))
+                    out[(s.law, s.article_no)] = s
     return out
 
 
-def lookup(article_no: int) -> Statute | None:
-    """按条号取一条。**先查全库**，全库没有（或还没建）再回落到精选集。
+def lookup(article_no: int, law: str = "中华人民共和国民法典") -> Statute | None:
+    """按「法名 + 条号」取一条。**先查全库**，没有再回落到精选集。
 
     调解员问「第 942 条怎么说的」，不该因为 942 不在精选的 60 条里就答不上来。
+
+    ⚠️ 法名不能省：消防法第 28 条和民法典第 28 条是两条完全不同的规定。
     """
-    s = _full_by_no().get(article_no)
+    s = _full_by_no().get((law, article_no))
     if s is not None:
         return s
-    return default_index().get(article_no)
+    return None if law != "中华人民共和国民法典" else default_index().get(article_no)
 
 
 def search(query: str, *, issue_codes: list[str] | None = None,

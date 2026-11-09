@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.rag import cite, search_laws
+from app.rag import cite, search_laws, statutes
 from app.rag.statutes import default_index
 
 
@@ -147,6 +147,44 @@ def test_privacy_query_not_filtered_out_by_structure_code():
     got = [h.statute.article_no for h in search_laws(
         "他在我家门口装摄像头，正对着我家门", top_k=5)]
     assert 1032 in got or 1033 in got, f"隐私权条款被筛掉了：{got}"
+
+
+# ── 民法典以外的法（2026-11-09） ────────────────────────────────────
+
+def test_other_laws_are_lookupable():
+    """消防法第 28 条必须查得到。
+
+    调解员的批评 ③：「消防通道、违建，法律不允许协商折中」——
+    民法典里补不了这个洞，消防通道根本不在民法典里。
+    """
+    s = statutes.lookup(28, "中华人民共和国消防法")
+    assert s is not None, "全库没查到消防法第 28 条"
+    assert "消防车通道" in s.text, s.text[:60]
+
+
+def test_same_article_number_does_not_collide():
+    """**消防法第 28 条 ≠ 民法典第 28 条。**
+
+    不同法律的条号会重复，所以「第几条」永远得连着法名一起说。
+    这一条守的是索引键 —— 键里少一个法名，两部法就串了。
+    """
+    civ = statutes.lookup(28, "中华人民共和国民法典")
+    fire = statutes.lookup(28, "中华人民共和国消防法")
+    assert civ is not None and fire is not None
+    assert civ.law != fire.law
+    assert civ.text != fire.text
+
+
+def test_citation_across_laws_is_not_rejected():
+    """引消防法不能被判「法名不符」。
+
+    原来的校验拿常量「民法典」去比，库里一多出别的法，
+    它们的引用会被全部判成错 —— 而这是校验自己错了。
+    """
+    s = statutes.lookup(33, "中华人民共和国人民调解法")
+    assert s is not None
+    c = cite.from_statute(s)
+    assert cite.verify(c, [s]).ok, cite.verify(c, [s]).reason
 
 
 # ── 简单 runner（没装 pytest 时也能跑）──────────────────────────────

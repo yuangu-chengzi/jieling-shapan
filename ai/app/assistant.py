@@ -138,6 +138,11 @@ def _block(title: str, body: str) -> str:
     return f"{title}：{body}\n" if body else ""
 
 
+def _short_law(law: str) -> str:
+    """`中华人民共和国民法典` → `民法典`。库里有好几部法，名字不能写死。"""
+    return (law or "").replace("中华人民共和国", "")
+
+
 def build_user(
     question: str,
     *,
@@ -166,8 +171,9 @@ def build_user(
         "；".join(f"【{f.get('kind','')}】{f.get('message','')}"
                  for f in (findings or []) if f.get("message")))
 
+    # 法名不能写死 —— 库里还有消防法、人民调解法
     src = "\n".join(
-        f"[{i + 1}] 《民法典》{s.article_label}：{s.text}"
+        f"[{i + 1}] 《{_short_law(s.law)}》{s.article_label}：{s.text}"
         for i, s in enumerate(sources)) or "（没有检索到相关条文）"
 
     return USER_ASSISTANT.format(
