@@ -73,11 +73,32 @@ def test_status_is_not_downgraded():
     assert by["money"].status == "有解"
 
 
-def test_confirm_question_is_ready_to_say():
-    """要给的是一句**能直接说出口**的话，不是一个抽象提示。"""
+def test_confirm_question_never_says_bound():
+    """**问句里一个字都不许提「绑定」。**
+
+    2026-11-09 调解员否掉了第一版：「现场不能用这么干、像问卷式的提问……
+    直白的绑定提问容易让当事人立刻警觉、把原本可松动的立场锁死。」
+
+    所以只能用假设句：「如果最后 A 谈不成，B 还按现在说的算吗？」
+    """
     _, by = _run()
     q = by["money"].confirm_question
-    assert "绑在一起" in q and q.rstrip().endswith(("？", "?")), q
+    assert q.rstrip().endswith(("？", "?")), q
+    for bad in ("绑在一起", "绑定", "是不是绑"):
+        assert bad not in q, f"问句里出现了「{bad}」：{q}"
+    assert "如果" in q, "必须是假设句，不是选择题"
+
+
+def test_ask_caution_warns_about_side_effect():
+    """提问本身会把「可以绑死」这个念头递给当事人 —— 必须提醒。
+
+    调解员原话：「提问本身就有『提醒当事人可以把两件事绑死』的副作用，
+    所以话术一定要轻量化，不要强化绑定思维。」
+    """
+    _, by = _run()
+    c = by["money"].ask_caution or ""
+    assert "别照念" in c or "轻" in c, c
+    assert "绑" in c, "得说清是哪来的副作用"
 
 
 def test_no_markdown_in_generated_text():
@@ -87,7 +108,8 @@ def test_no_markdown_in_generated_text():
     """
     _, by = _run()
     for code, issue in by.items():
-        for field in ("coupling_note", "impact", "confirm_question", "when_to_ask"):
+        for field in ("coupling_note", "impact", "confirm_question",
+                      "when_to_ask", "ask_caution"):
             v = getattr(issue, field, None) or ""
             assert "**" not in v, f"{code}.{field} 里有 markdown：{v[:60]}"
             assert "`" not in v, f"{code}.{field} 里有反引号：{v[:60]}"

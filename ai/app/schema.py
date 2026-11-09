@@ -225,6 +225,10 @@ class IssueStatus(BaseModel):
     # 调解员明确说：时机他平时想不到。所以问题之外还要给时机和影响。
     when_to_ask: Optional[str] = None
     impact: Optional[str] = None
+    #: ⚠️ 提问本身的副作用。调解员 2026-11-09 原话：
+    #: 「提问本身就有『提醒当事人可以把两件事绑死』的副作用，
+    #: 　所以话术一定要轻量化，不要强化绑定思维。」
+    ask_caution: Optional[str] = None
 
 
 class CaseAssessment(BaseModel):
