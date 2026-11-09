@@ -88,12 +88,30 @@ def main() -> int:
     mat = None
     if not args.force and OUT.exists() and INDEX.exists():
         meta = json.loads(INDEX.read_text(encoding="utf-8"))
-        if meta.get("fingerprints") == prints and meta.get("model") == MODEL:
-            done = meta.get("done", 0)
-            mat = np.load(OUT)
-            print(f"  续跑：已有 {done} 条")
-        else:
-            print("  缓存与当前语料不一致，重编")
+        old = meta.get("fingerprints") or []
+        if meta.get("model") == MODEL and old:
+            # 只复用**前缀**。语料是追加式的（民法典全库 → 消防法 → 城乡规划法 → 调解法），
+            # 中间插一部法时，它前面的部分指纹原样不变，不用重编。
+            if old == prints:
+                done = meta.get("done", 0)
+            else:
+                done = 0
+                while done < min(len(old), len(prints)) and old[done] == prints[done]:
+                    done += 1
+            if done:
+                old_mat = np.load(OUT)
+                if old_mat.shape[0] < done:
+                    done = 0
+                else:
+                    # ⚠️ 必须**新开一个尺寸正确的矩阵**再拷前缀。
+                    # 直接拿旧矩阵往下写会越界：语料变长了，旧矩阵还是老行数，
+                    # 报错是 "could not broadcast input array from shape (16,1024)
+                    # into shape (3,1024)"。
+                    mat = np.zeros((len(rows), DIM), dtype="float32")
+                    mat[:done] = old_mat[:done]
+                    print(f"  续跑：前 {done} 条指纹未变，从这里接着编")
+        if mat is None:
+            print("  没有可复用的缓存，从头编")
 
     if mat is None:
         mat = np.zeros((len(rows), DIM), dtype="float32")

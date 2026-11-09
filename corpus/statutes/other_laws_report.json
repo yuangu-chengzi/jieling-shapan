@@ -21,7 +21,7 @@
       },
       "xiaofang_gd": {
         "url": "https://yjgl.gd.gov.cn/gkmlpt/content/3/3668/mpost_3668648.html",
-        "sha256": "a1c3310dac0e077a4c1e39ab220bee307238821c8169c2e8cd58a45a1ca579aa",
+        "sha256": "990dda3349a24aab30000869351e99f56e8bdf0f57133056b75869f48b8718bd",
         "articles": 74,
         "range": [
           1,
@@ -46,6 +46,45 @@
       16,
       28,
       60
+    ]
+  },
+  "中华人民共和国城乡规划法": {
+    "sources": {
+      "guihua_gd": {
+        "url": "https://nr.gd.gov.cn/ztzlnew/bxqzwcgzlfz/zchb/yb/content/mpost_4481677.html",
+        "sha256": "c2896719f0993e25bc61a3806a16e3d25a6e52811c39d08c15119505efc11e7a",
+        "articles": 70,
+        "range": [
+          1,
+          70
+        ]
+      },
+      "guihua_npc": {
+        "url": "http://www.npc.gov.cn/c2/c30834/201906/t20190608_298039.html",
+        "sha256": "a2cedb8313a31d4b129f7f6c9e88e89a916c1e7295675f66dee8d0306467c53b",
+        "articles": 70,
+        "range": [
+          1,
+          70
+        ]
+      },
+      "guihua_gov2007": {
+        "url": "https://www.gov.cn/gongbao/content/2007/content_823771.htm",
+        "sha256": "fe5d1e4e22597220cb46982a9aae17a1e3d764f9af9ad7f7b9a6f85ac86e7347",
+        "articles": 70,
+        "range": [
+          1,
+          70
+        ]
+      }
+    },
+    "disputed": [
+      70
+    ],
+    "built": 69,
+    "curated": [
+      40,
+      64
     ]
   },
   "中华人民共和国人民调解法": {

@@ -35,6 +35,7 @@ from app.rag.statutes import default_index, search_hybrid  # noqa: E402
 CODE = "中华人民共和国民法典"
 FIRE = "中华人民共和国消防法"
 MED = "中华人民共和国人民调解法"
+PLAN = "中华人民共和国城乡规划法"
 
 #: (口语说法, 期望命中的 (法名, 条号) 集合)
 #:
@@ -53,6 +54,8 @@ CASES: list[tuple[str, set[tuple[str, int]]]] = [
     ("外墙搭了雨棚，挡我家光", {(CODE, 293)}),
     ("楼上漏水泡了我家天花板", {(CODE, 290), (CODE, 296)}),
     ("阳台花盆掉下来砸了车", {(CODE, 1253), (CODE, 1254)}),
+    ("楼上私自搭了个阳光房，这算违建吗", {(PLAN, 64)}),
+    ("小区里有人加盖了一层，没人管", {(PLAN, 64)}),
 ]
 
 

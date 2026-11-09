@@ -74,6 +74,24 @@ LAWS: list[dict] = [
         "why": "消防通道、疏散通道不能协商保留 —— 批评③",
     },
     {
+        "name": "中华人民共和国城乡规划法",
+        "sources": [
+            # 前两个是 2019 修正版全文；第三个是 2007 原版。
+            # 混版本是**故意的**：被 2019 改过的条会出现 2:1，多数票留下修正版；
+            # 没改过的条三票一致，等于多一层校验。
+            ("guihua_gd",
+             "https://nr.gd.gov.cn/ztzlnew/bxqzwcgzlfz/zchb/yb/content/mpost_4481677.html"),
+            ("guihua_npc",
+             "http://www.npc.gov.cn/c2/c30834/201906/t20190608_298039.html"),
+            ("guihua_gov2007",
+             "https://www.gov.cn/gongbao/content/2007/content_823771.htm"),
+        ],
+        # 40 建设工程规划许可证 / 64 未取得许可的处理（改正、拆除、没收）
+        "curated": {40, 64},
+        "tags": {40: ["structure", "process"], 64: ["structure"]},
+        "why": "违建 —— 批评③的另一半（消防通道已由消防法覆盖）",
+    },
+    {
         "name": "中华人民共和国人民调解法",
         "sources": [
             ("tiaojie_sc",
@@ -168,7 +186,11 @@ def build_law(law: dict, *, reuse: bool) -> tuple[list[dict], dict]:
         if len(ranked[0]) == 1 and len(ranked) > 1:
             disputed.append(no)           # 一对一，谁也说服不了谁
             continue
-        body_src = ranked[0][0]
+        # 多个来源一致时，优先取**标点规范**的那个：法律法规正文用全角标点，
+        # 有的站点 CMS 会把它转成半角（实测城乡规划法第 64 条的 `；` 变 `;`）。
+        # 只影响格式，不影响字 —— 内容已经比过了。
+        body_src = min(ranked[0],
+                       key=lambda n: sum(texts[n].count(c) for c in ",;:()"))
         rows.append({
             "law": law["name"],
             "article_no": no,
