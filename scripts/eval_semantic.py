@@ -59,12 +59,12 @@ CASES: list[tuple[str, set[tuple[str, int]]]] = [
 ]
 
 
-def run(use_dense: bool) -> int:
+def run(use_dense: bool, use_rerank: bool = False) -> int:
     total = hit5 = hit10 = 0
     print(f"{'说法':<34}{'期望':<22}{'第几名':<10}")
     print("-" * 74)
     for query, want in CASES:
-        hits = (search_hybrid(query, top_k=10) if use_dense
+        hits = (search_hybrid(query, top_k=10, use_rerank=use_rerank) if use_dense
                 else default_index().search(query, top_k=10))
         keys = [(h.statute.law, h.statute.article_no) for h in hits]
         rank = next((i + 1 for i, k in enumerate(keys) if k in want), None)
@@ -82,6 +82,7 @@ def run(use_dense: bool) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dense", action="store_true")
+    ap.add_argument("--rerank", action="store_true", help="融合后再用 bge-reranker 精排")
     args = ap.parse_args()
     print("模式：" + ("BM25 + 向量融合" if args.dense else "纯 BM25") + "\n")
     return run(args.dense)

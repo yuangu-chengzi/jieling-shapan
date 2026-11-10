@@ -271,7 +271,7 @@ def dense_index() -> DenseIndex:
 
 
 def search_hybrid(query: str, *, top_k: int = 5, recall_k: int = 20,
-                  use_dense: bool = True) -> list[Hit]:
+                  use_dense: bool = True, use_rerank: bool = False) -> list[Hit]:
     """BM25（精选集）+ 向量（全库）融合。
 
     ⚠️ 两边**索引的不是同一批文档**：BM25 只跑精选的 60 条，
@@ -299,5 +299,22 @@ def search_hybrid(query: str, *, top_k: int = 5, recall_k: int = 20,
         key = (s.law, s.article_no)
         acc[key] = acc.get(key, 0.0) + 1.0 / (10 + rank)
         keep.setdefault(key, s)
-    ranked = sorted(acc.items(), key=lambda kv: kv[1], reverse=True)[:top_k]
-    return [Hit(keep[k], v) for k, v in ranked]
+    fused = sorted(acc.items(), key=lambda kv: kv[1], reverse=True)
+
+    if use_rerank:
+        # 重排只重排**已经召回的**那些，不负责召回。
+        # 拿 recall_k 条去重排，比直接 top_k 更合理：给交叉编码器留出纠错余地。
+        # 池子就是 recall_k。**别为了省 token 把它砍小** ——
+        # 砍到 10 条时，原本排 11~20 的正确答案直接被扔掉，召回跟着掉
+        # （实测命中@5 从 12 掉到 11）。限流靠节流解决，不是靠少给候选。
+        pool = fused[:recall_k]
+        # 只送条文正文：法名和「第X条」这种东西对交叉编码器是噪声
+        docs = [keep[k].text for k, _ in pool]
+        from .rerank import rerank
+
+        order = rerank(query, docs)
+        if order is not None:
+            return [Hit(keep[pool[i][0]], score) for i, score in order[:top_k]]
+        # 重排挂了 → 保持融合顺序，不让它的故障变成检索的故障
+
+    return [Hit(keep[k], v) for k, v in fused[:top_k]]
