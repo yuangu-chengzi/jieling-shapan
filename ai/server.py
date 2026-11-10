@@ -22,6 +22,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -85,11 +86,41 @@ def _seed() -> None:
 def _startup() -> None:
     store.init()
     _seed()
+    threading.Thread(target=_warm_up, daemon=True).start()
+
+
+def _warm_up() -> None:
+    """启动时先把连接热起来。
+
+    ⚠️ 不热的话，**第一个真实请求**要付一次冷启动：
+    实测编码一个问题 1.43 秒，热起来之后 0.2 秒 —— 差的是 TCP + TLS 握手。
+    放在后台线程里跑，不挡服务启动；失败了也不影响任何功能。
+
+    只发一个 1 token 的对话请求，成本可以忽略。
+    """
+    try:
+        from app.rag.embed import embed_one
+        embed_one("预热")
+    except Exception:      # noqa: BLE001
+        pass
+    try:
+        _client().chat("你是助手", "回一个字", max_tokens=1)
+    except Exception:      # noqa: BLE001
+        pass
 
 
 # ── 工具 ────────────────────────────────────────────────────────────
 
+@lru_cache(maxsize=1)
 def _client() -> MaaSClient:
+    """进程内单例。
+
+    ⚠️ 原来是每次请求都 `MaaSClient.from_env(...)`：
+    1. 每次都重读一遍 .env（磁盘 IO）；
+    2. **节流状态存在实例上**（`_last`），每次新建等于节流从没生效过 ——
+       MaaS 限流 1 请求/秒，撞上就 429 重试，白白多等 1.5 秒。
+    单例之后两个问题一起没了。
+    """
     return MaaSClient.from_env(ROOT.parent / ".env")
 
 

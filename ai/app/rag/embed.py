@@ -23,6 +23,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import sys
 import time
 from pathlib import Path
@@ -49,7 +51,33 @@ def _key() -> str:
     return load_env()["JIELING_LLM_API_KEY"]
 
 
-def embed(texts: list[str], *, retries: int = 4, timeout: int = 120) -> list[list[float]]:
+#: ⚠️ **复用连接，别每次新建**。实测：每次新建 Session 第一次 0.56s，
+#: 复用同一个 0.31s —— 差的是 TCP + TLS 握手。
+#: 这也解释了为什么编码一个问题会"时快时慢"（0.29~0.70s）。
+_SESSION = requests.Session()
+_SESSION.trust_env = False     # 绕开系统代理（实测走代理慢 8 倍且会断）
+
+
+def _session() -> requests.Session:
+    return _SESSION
+
+
+@lru_cache(maxsize=256)
+def _embed_cached(text: str) -> tuple[float, ...]:
+    """同一句话只编一次。
+
+    调解员会反复点同一个条款 chip、反复开面板 —— 同一个 query 重复编码
+    纯属浪费，而且每次要 0.3~0.7 秒。
+    """
+    return tuple(embed_one_uncached(text))
+
+
+def embed_one_uncached(text: str) -> list[float]:
+    return embed([text], use_cache=False)[0]
+
+
+def embed(texts: list[str], *, retries: int = 4, timeout: int = 120,
+          use_cache: bool = True) -> list[list[float]]:
     """编码一批文本，**按输入顺序**返回向量。
 
     ⚠️ 返回顺序靠响应里的 `index` 重排，不靠数组顺序 ——
@@ -58,11 +86,7 @@ def embed(texts: list[str], *, retries: int = 4, timeout: int = 120) -> list[lis
     if not texts:
         return []
     last = ""
-    # ⚠️ **绕开系统代理**。实测（2026-11-09）本机有个 127.0.0.1:33210 的代理，
-    # 走代理 8 条要 7.03 秒，直连只要 0.85 秒 —— 差 8 倍。
-    # 而且它还会随机把连接重置（GitHub 那边也是同一个原因）。
-    session = requests.Session()
-    session.trust_env = False
+    session = _session()
     for attempt in range(retries):
         try:
             r = session.post(
@@ -89,4 +113,5 @@ def embed(texts: list[str], *, retries: int = 4, timeout: int = 120) -> list[lis
 
 
 def embed_one(text: str) -> list[float]:
-    return embed([text])[0]
+    """单个查询的编码，**带缓存**。建索引时请用 `embed()`（批量，不该走缓存）。"""
+    return list(_embed_cached(text))

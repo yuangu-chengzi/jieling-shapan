@@ -55,6 +55,10 @@ _MIN_INTERVAL = 1.2
 _lock = threading.Lock()
 _last = 0.0
 
+#: 复用连接：每次新建 Session 要多一次 TCP + TLS 握手
+_SESSION = requests.Session()
+_SESSION.trust_env = False
+
 
 def _pace() -> None:
     global _last
@@ -73,8 +77,7 @@ def rerank(query: str, documents: list[str], *, retries: int = 3,
     """
     if not documents:
         return []
-    session = requests.Session()
-    session.trust_env = False          # 和 embed 一样，绕开系统代理
+    session = _SESSION      # 复用连接，别每次新建
 
     last = ""
     for attempt in range(retries):
