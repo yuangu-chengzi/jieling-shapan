@@ -37,6 +37,7 @@ from app import negotiate as ng
 from app import plan_check as pc
 from app import plan_gen as pg
 from app import assistant
+from app import persona_check as pcheck
 from app.rag import cases, cite, statutes
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
@@ -666,6 +667,20 @@ def internal_plan_options_stream(body: PlanOptionsIn):
             yield json.dumps(item, ensure_ascii=False) + NEWLINE
 
     return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+class PersonaCheckIn(BaseModel):
+    parties: dict[str, NegPersona] = Field(default_factory=dict)
+
+
+@app.post("/internal/persona-check")
+def internal_persona_check(body: PersonaCheckIn):
+    """人设检查：底线写得太模糊时提醒一句。**不调模型**，纯规则。
+
+    只在**开预演之前**调 —— 那时候提醒才有用。
+    """
+    hits = pcheck.check({k: v.model_dump() for k, v in body.parties.items()})
+    return {"hints": [h.as_dict() for h in hits]}
 
 
 class PlanCheckIn(BaseModel):

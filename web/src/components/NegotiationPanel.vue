@@ -149,7 +149,13 @@ async function start(clauses = props.clauses, planId = props.planId) {
   busy.value = true
   error.value = ''
   try {
-    neg.value = await api.createNegotiation(props.caseId, plan, roundLimit.value, planId)
+    const created = await api.createNegotiation(props.caseId, plan, roundLimit.value, planId)
+    neg.value = created
+    // 人设写得太模糊时提醒一句。**规则在后端**（ai/app/persona_check.py），
+    // 前端只负责显示 —— 别在这里加判断。
+    for (const h of created.persona_hints || []) {
+      ElMessage({ message: h.message, type: 'warning', duration: 9000, showClose: true })
+    }
     snapshotOpen.value = false
     historyView.value = false
     refreshHistory()

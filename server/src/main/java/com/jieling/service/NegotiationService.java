@@ -66,7 +66,21 @@ public class NegotiationService {
         NegotiationEntity e = new NegotiationEntity(id, caseId, maxRounds,
                 caseService.writeJson(plan), tag[0], tag[1], personas.toString());
         repo.save(e);
-        return view(e);
+
+        Map<String, Object> out = new LinkedHashMap<>(view(e));
+        // 人设写得模糊时提醒一句 —— **只在开跑这一刻提醒**，别的时候是噪音。
+        // 纯规则，不调模型；Python 那边挂了也不能挡住预演。
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("parties", personas);
+            com.fasterxml.jackson.databind.JsonNode hints = python.personaCheck(payload);
+            if (hints.has("hints") && hints.get("hints").isArray() && !hints.get("hints").isEmpty()) {
+                out.put("persona_hints", hints.get("hints"));
+            }
+        } catch (Exception ex) {
+            // 提醒是锦上添花，失败就静默跳过
+        }
+        return out;
     }
 
     /**
