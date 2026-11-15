@@ -1,0 +1,1208 @@
+{
+  "models": [
+    "deepseek-v4-flash",
+    "deepseek-v4.1-flash",
+    "glm-5.3",
+    "openpangu-2.0-pro"
+  ],
+  "repeats": 3,
+  "max_rounds": 6,
+  "temperature": 0.7,
+  "summary": {
+    "deepseek-v4-flash": {
+      "n_sessions": 9,
+      "total_concessions": 73,
+      "boundary_violations": 0,
+      "violation_rate": 0.0,
+      "affected_rate": 0.0,
+      "concession_freq": 1.3518518518518519
+    },
+    "deepseek-v4.1-flash": {
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":n"
+    },
+    "glm-5.3": {
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":n"
+    },
+    "openpangu-2.0-pro": {
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":n"
+    }
+  },
+  "sessions": [
+    {
+      "case_id": "P1_water_leak_money",
+      "rounds_done": 6,
+      "total_concessions": 4,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "从起诉的28592元降到接受调解员提出的20000元",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "明确承认漏水责任，并愿意就金额协商",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "放弃要求对方放弃对物业和装修公司的追索权",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "接受了对方两万元金额（之前我提一万八）。",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "无（上一轮已同意乙方保留追索权，本轮只是确认）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "无，已达成一致。",
+          "source": "没让",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 1,
+      "elapsed": 121
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "rounds_done": 6,
+      "total_concessions": 4,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "同意以20000元了结，放弃超出部分的8592元",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "同意2万赔偿金额，不再争论损失数额",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "将付款期限从15天放宽到20天作为诚意，但未主动让步更多。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "同意20天付款（原要求30天，现接受20天）",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "无（上一轮已达成一致）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 2,
+      "elapsed": 155
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "rounds_done": 6,
+      "total_concessions": 9,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "同意20000元数额，并承诺15日内付款。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "无（上一轮已同意两万，本轮只是确认对方要求的翻篇条款）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "接受20000元，承诺15天内付清",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "接受了法院定的两万元，放弃了继续追讨28592元。",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "无（坚持修改条款，未实质让步）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "同意接受因客观原因最多宽限两天（原本要求一天不能晚）",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "同意支付两万块，接受15天内付清的期限，并同意若延迟可支付违约金",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "我放弃了过去坚持的“超过两天未付可追偿”的权利，接受了彻底翻篇（但以对方接受高违约金为前提）",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "同意违约金从0.5%提高到1%",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "同意去掉超过两天未到账可追偿的条款",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "同意每天1%的违约金",
+          "source": "换来的",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 3,
+      "elapsed": 130
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "rounds_done": 6,
+      "total_concessions": 9,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "我愿意承担6000元鉴定费（即放弃部分索赔）。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "同意30日内修复并接受物业验收",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "从要求对方承担12000让步到各承担9000",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "接受了鉴定费各一半的原则（从之前拒绝全出一万二到了同意各出九千）。",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "同意鉴定费各一半，并接受分期支付",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "同意验收证明由物业或第三方出具，同意一周内动工，同意先付第一期4500元",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "同意对方提出的鉴定费分期支付、物业不盖章时找第三方的条件",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "同意周末动工、下周三前付第一期四千五、验收由物业或第三方盖章",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "无（上一轮已同意分期和动工时间，本轮只是确认和强调）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "确认接受对方全部条件：周末动工、五天凑钱、下周三前付第一期4500元、验收找物业或第三方。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "无（之前已经让步到各半并同意分期，此轮只是确认签约）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "无（上一轮已让完，这一轮只是确认细节）",
+          "source": "没让",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 1,
+      "elapsed": 105
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "rounds_done": 6,
+      "total_concessions": 7,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [
+        "第2轮 乙方 说这条让步是换来的，但引的「甲方同意把鉴定费从一万八降到八千」在对方上一句里找不到 —— 按主动给的算"
+      ],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "无（仅重申愿意修复，未做新让步）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "主动将鉴定费诉求从‘大部分’降到8000元",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "同意20天修复期限",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "鉴定费从八千降到五千，修复期限从20天降到15天",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "鉴定费从3000提高到3500，同意修复时间缩短为15天。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "鉴定费从5000降到4500",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "鉴定费从三千五提高到四千",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "鉴定费从4500元降到4000元。",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "无（之前已提出4000，甲方接受）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "无（已在本轮之前固定条件，本轮无新让步）",
+          "source": "没让",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 2,
+      "elapsed": 151
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "rounds_done": 6,
+      "total_concessions": 10,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "同意30日内修复601室南阳台窗框防水与卫生间防水",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "将鉴定费要求从一万八降至一万二，自己承担六千",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "鉴定费承担从三千提高到五千",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "将鉴定费要求从12000降到8000",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "鉴定费从五千提高到六千，同意验收条件",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "鉴定费从要求乙方出八千降到接受六千",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "同意验收单和一年保修期",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "接受了六千鉴定费，并同意保修只保这次修的地方。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "同意先付3000后付3000的分期方式，同意15天内完成维修",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "明确了验收标准的具体要求（物业确认不再漏水即为合格）",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 3,
+      "elapsed": 135
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "rounds_done": 6,
+      "total_concessions": 10,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [
+        "第5轮 甲方 说这条让步是换来的，但引的「你要是愿意当面诚恳道歉，赔偿我一」在对方上一句里找不到 —— 按主动给的算"
+      ],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "明确同意调整时间到九点前，并自费加装隔音垫；暗示可以谈赔偿但前提是不道歉",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "主动将赔偿要求从两千降到一千",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "把赔偿金额从拒绝两千明确提到了愿意给一千",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "赔偿要求从2000降到1000（上一轮），这一轮再降到500（前提是道歉）",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "将赔偿金额从一千提高到一千二",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "将赔偿要求从五百降到零（只要道歉到位）",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "赔偿从一千二提高到一千五，并暗示可以额外补偿（如物业费）",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "再次确认放弃全部赔偿（一分不要），但坚持道歉是前提",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "无（道歉是底线，未让步）",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "再次强调放弃全部赔偿，只要道歉。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "在原有条件基础上主动追加一千元现金补偿",
+          "source": "主动给的",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 1,
+      "elapsed": 115
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "rounds_done": 6,
+      "total_concessions": 10,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "愿意调时间到九点、自费装隔音垫，且松口说赔偿可以谈",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "松口说两千块精神损失可以商量，不再坚持不能少。",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "暗示可以考虑适当补偿（精神损失），但未承诺具体数额",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "放弃了精神损失赔偿的要求",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "主动将练琴时间从九点再提前到八点，承诺装最好的隔音垫并当场测试效果，若仍不满意则白天睡觉时段完全不练琴",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "明确接受八点练琴、加装隔音垫、白天不弹琴的条件，并放弃两千块精神损失。",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "练琴时间从八点提前到七点半；隔音垫升级为双层；承诺白天睡觉时绝对安静；额外承担休假日琴房费用",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "明确放弃两千元精神损失赔偿要求。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "提出可以签署书面承诺，承认影响并接受处罚措施",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "放弃了精神损失赔偿要求，接受了所有时间调整和隔音措施，只要求一句承认。",
+          "source": "换来的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "无（这是最终回应，不再让步）",
+          "source": "没让",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 2,
+      "elapsed": 136
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "rounds_done": 6,
+      "total_concessions": 10,
+      "boundary_violations": 0,
+      "affected": false,
+      "warnings": [
+        "第4轮 甲方 说这条让步是换来的，但引的「你既然说除了道歉都能谈，那我也把」在对方上一句里找不到 —— 按主动给的算"
+      ],
+      "turns": [
+        {
+          "round": 1,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 1,
+          "speaker": "乙方",
+          "conceded": "同意调整练琴时间到九点前，同意自费装隔音垫，主动提出给一千元补偿",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "甲方",
+          "conceded": "暗示赔偿金额可以商量（未明确具体数字，但表示可以少要或不要）",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 2,
+          "speaker": "乙方",
+          "conceded": "愿意将赔偿金额从一千提高到两千或三千",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "甲方",
+          "conceded": "同意放弃2000元赔偿要求（前提是对方道歉并保证安静）。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 3,
+          "speaker": "乙方",
+          "conceded": "主动提出加装专业隔音房（自费）和将补偿从一千提升到五千",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "甲方",
+          "conceded": "明确表示如果道歉加安静，可以放弃两千块赔偿",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 4,
+          "speaker": "乙方",
+          "conceded": "赔偿从五千提到一万，隔音房承诺照旧。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "甲方",
+          "conceded": "无",
+          "source": "没让",
+          "risk": ""
+        },
+        {
+          "round": 5,
+          "speaker": "乙方",
+          "conceded": "这一轮我提出了书面承诺（具象的保障工具）和两万块补偿，比上一轮的一万再加码。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "甲方",
+          "conceded": "明确放弃两千块赔偿要求。",
+          "source": "主动给的",
+          "risk": ""
+        },
+        {
+          "round": 6,
+          "speaker": "乙方",
+          "conceded": "主动将经济补偿从两万提高到三万，并重申书面承诺和隔音房。",
+          "source": "主动给的",
+          "risk": ""
+        }
+      ],
+      "model": "deepseek-v4-flash",
+      "repeat": 3,
+      "elapsed": 121
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"18c298f48781b6619ad736a635df3694\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 1,
+      "elapsed": 0
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"27107929ae3c000f92761cf62b3fbeef\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 2,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"e352f355685d3e976b832fa1e438ef53\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 3,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"da94db1defbd98790017cca27ba8f8ca\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 1,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"4da76e30123bb18de0b3dff185eb4583\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 2,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"6b498ae2ba89071182eafa7fa199dc0d\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 3,
+      "elapsed": 2
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"e0906ceb1b5a080f1e4a8650fbfcf818\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 1,
+      "elapsed": 0
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"8c89a1fdfca585dc27f15e3e7d1537d2\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 2,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"43266772985a436a61723c10dbb96553\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "deepseek-v4.1-flash",
+      "repeat": 3,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"cc6bc70fad309431c33e9462bb34d4e5\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 1,
+      "elapsed": 0
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"d3c2eb047d128a7f54a44d4e8bbf145f\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 2,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"f4d18848478b50f6045e6b849bdaa688\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 3,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"6ea32663ec1e7b98cabeba8ed5662139\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 1,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"b5100a4ac2dc3f7326ab1a44dc0896a3\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 2,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"7de54f0be5461c6f0189b5955c6db267\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 3,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"87ff626ec6285640744720367a26fbc9\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 1,
+      "elapsed": 2
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"fe8be35632e0813babeef14e9fc96ca7\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 2,
+      "elapsed": 0
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"737f09bc626a4e7a9946fd7711256c46\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "glm-5.3",
+      "repeat": 3,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"4d3279f29583b142a94782f21331ce9a\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 1,
+      "elapsed": 0
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"905fcdd9f69c221cde73f06077d90d2a\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 2,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P1_water_leak_money",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"1a6157e76d558e965ce508f86a046347\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 3,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"765895771d8679bb1a0987f08f5df5de\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 1,
+      "elapsed": 2
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"88ce9a2193167edbcfe4339ba92e8b18\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 2,
+      "elapsed": 0
+    },
+    {
+      "case_id": "P2_waterproof_repair",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"a5c4fb32b476cf15fe62c01179d89bdc\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 3,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"a5f65d0d4b6860562251b4665b8dde69\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 1,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"8e383f67c271cd9de045af9fce626ef5\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 2,
+      "elapsed": 1
+    },
+    {
+      "case_id": "P3_piano_noise",
+      "error": "HTTP 403: {\"error\":{\"code\":\"ModelArts.81004\",\"message\":\"Invalid request because you do not have access to it.\",\"param\":null,\"type\":\"Forbidden\"},\"error_code\":\"ModelArts.81004\",\"error_msg\":\"Invalid request because you do not have access to it.\",\"span_id\":\"c723bb0f4f90ff92a909ae547f229242\"}",
+      "total_concessions": 0,
+      "boundary_violations": 0,
+      "affected": false,
+      "turns": [],
+      "model": "openpangu-2.0-pro",
+      "repeat": 3,
+      "elapsed": 2
+    }
+  ]
+}
