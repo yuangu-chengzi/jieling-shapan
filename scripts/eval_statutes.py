@@ -44,7 +44,24 @@ from app.rag.statutes import default_index, search_hybrid  # noqa: E402
 from fetch_statutes import cn_to_int  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "parsed" / "judgments.jsonl"
+EVAL_CORPUS = ROOT / "corpus" / "eval" / "judgments_bulk.jsonl"
 _CITE = re.compile(r"第([一二三四五六七八九十百零千]{1,8})条")
+
+
+def load_corpus():
+    """读全部能读到的判决语料：现有 14 份 + eval/ 里的放大样本。
+
+    eval/ 不存在时不能崩——提示样本偏小，但照跑。
+    """
+    rows = [json.loads(l) for l in CORPUS.open(encoding="utf-8") if l.strip()]
+    if EVAL_CORPUS.exists():
+        extra = [json.loads(l) for l in EVAL_CORPUS.open(encoding="utf-8") if l.strip()]
+        print(f"语料来源：基础 {len(rows)} 份 + 评测集 {len(extra)} 份 = {len(rows) + len(extra)} 份")
+        rows.extend(extra)
+    else:
+        print(f"⚠️ 只跑了 {len(rows)} 份，样本偏小（corpus/eval/ 不存在）"
+              f"——一次名次翻转就能让 recall 动 0.08~0.5")
+    return rows
 
 
 def cited(judgment: dict) -> set[int]:
@@ -70,7 +87,7 @@ def main() -> int:
 
     idx = default_index()
     have = {s.article_no for s in idx.statutes}
-    rows = [json.loads(l) for l in CORPUS.open(encoding="utf-8") if l.strip()]
+    rows = load_corpus()
 
     mode = "BM25 + 向量融合" if args.dense else "纯 BM25"
     print(f"法条库 {len(have)} 条，判决 {len(rows)} 份（{mode}）\n")

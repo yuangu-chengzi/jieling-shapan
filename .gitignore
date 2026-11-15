@@ -29,6 +29,11 @@ logs/
 #      这样别人能按索引重新获取，而不用仓库携带全文。
 corpus/raw/
 
+# 评测用的大样本语料：不进库（判决书由本仓库再分发性质就变了）。
+# 清单 manifest.jsonl 进库，别人能照着清单自己重抓。
+corpus/eval/judgments_bulk.jsonl
+corpus/eval/raw/
+
 # 法条抓取的原始 HTML 快照（约 3 MB，随时能用脚本重抓）。
 # 进库的是**建好的法条库** corpus/statutes/statutes.jsonl 和它的构建报告
 # build_report.json（含每个来源的 URL 与 sha256，可据此复现抓取时的一致性）。

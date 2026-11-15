@@ -201,7 +201,9 @@ def build_law(law: dict, *, reuse: bool) -> tuple[list[dict], dict]:
             "text_source": body_src,
             "sources": sorted(texts),
             #: 进不进 BM25 检索集。其余只进全库、供按条号直查。
-            "retrieval": no in law["curated"],  # 进 BM25 检索集
+            # 不进 BM25：实测放回去对语义评测没帮助，判决回测还掉了
+            # （同样是那 2 个案子的噪声），收益为零就别多一条路径。
+            "retrieval": False,
         })
 
     return rows, {"sources": meta, "disputed": disputed}
