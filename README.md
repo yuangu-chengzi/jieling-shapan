@@ -39,6 +39,17 @@ python scripts/run_java.py dev
 
 配置放 `.env`（不进版本库，见 `docs/凭证与环境.md`）。前端改了要 `cd web && npm run build`。
 
+### 跑测试
+
+```bash
+cd server && mvn -B test                            # Java：7 条，约 15 秒
+for f in ai/tests/test_*.py; do python "$f"; done   # Python：104 条，不用联网
+python scripts/test_concession.py                   # 体检规则的回归 + 边界用例
+```
+
+Java 侧测的是「**Java 是唯一写者**」这条硬约束：接口主线、方案版本号自增、
+删案子时的连带清理。Python 侧测的是检索、助手的三条边界、人设检查、让步核对。
+
 ---
 
 ## 验证到哪一步了

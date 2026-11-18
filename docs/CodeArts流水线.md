@@ -40,7 +40,7 @@ private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecut
 ```
 代码源（CodeArts Repo, main 分支）
   ├─ 阶段 1：前端构建   npm ci && npm run build   → web/dist
-  └─ 阶段 2：后端构建   mvn package -DskipTests    → server/target/*.jar
+  └─ 阶段 2：后端构建   mvn package（连测试）       → server/target/*.jar
       ↓
    归档制品：jieling-server-0.1.0.jar + web/dist
 ```
@@ -49,8 +49,10 @@ private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecut
 `server/src/main/java/com/jieling/config/DistLocator.java` 找的是
 「jar 所在目录的同级 `web/dist`」。只归档 jar，拿出去跑起来是白屏。
 
-> `-DskipTests`：后端目前 `server/src/test/` 是空的，跳不跳都一样，
-> 但留着这个参数，以后加了测试也不会让流水线突然变慢。
+> **2026-11-18 起去掉 `-DskipTests`。** 后端起先 `server/src/test/` 是空的，
+> 跳不跳都一样；现在有 7 条（`CaseApiTest` 接口主线、`PlanVersionTest` 版本号与连带删除），
+> 本地 `mvn -B test` 全绿，跑一遍约 15 秒。**流水线是唯一能证明「这东西构建得起来」的
+> 那一屏**，测试挂在上面才有意义。
 
 ---
 
@@ -82,7 +84,7 @@ npm run build
 
 **阶段 2 · 后端**
 ```bash
-mvn -B -f server/pom.xml clean package -DskipTests \
+mvn -B -f server/pom.xml clean package \
   -Dmaven.repo.local=$HOME/.m2/repository
 ```
 
