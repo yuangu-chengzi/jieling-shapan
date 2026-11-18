@@ -253,16 +253,44 @@ def check_enforcement(clause_id: str, text: str) -> Finding | None:
 #
 # ⚠️ 误报是这里最大的风险。中文里「不得占用消防通道」和「可以占用消防通道」
 #    只差两个字，判错一次这个功能就废了（项目在极性上栽过五次）。
-#    所以规则写得很窄：**必须同时出现"通道类对象 + 占用类动作 + 许可类词"**，
-#    而且占用动作前面不能有否定词。
+#
+# ── 2026-11-18 修过一版，记一下为什么 ─────────────────────────────
+#
+# 第一版判据是「通道类对象 + 许可类词 + 许可词后面 12 个字里没有『畅通』」。
+# 拿 7 条**正确写法**一测，误报 3 条：
+#    「保留消防通道，由物业每日巡查，保持畅通」 → 标了（安全词在 12 字之外）
+#    「改造期间保留消防车通道，确保 24 小时可用」 → 标了
+#    「允许在消防通道旁设置临时告示牌」 → 标了
+# 全是调解员真会写的、而且写对了的句子。**这个错比漏报严重得多。**
+#
+# 根因是判据在问「保留这两个字后面有没有好词」，而真正该问的是
+# **「被保留下来的到底是什么东西」**：
+#   保留消防通道            → 保留的是通道本身，没问题
+#   保留楼梯间隔断          → 保留的是挡在通道上的东西，违法
+# 所以现在看**许可动词旁边有没有阻碍物名词**，而不是看有没有安全词。
 
 _FIRE_OBJECT = re.compile(r"(消防通道|消防车通道|疏散通道|安全出口|防火间距)")
-_OCCUPY = re.compile(r"(占用|堵塞|封闭|堆放|搭建)")
-_PERMIT = re.compile(r"(保留|维持现状|继续使用|暂缓拆除|暂不拆除|不予拆除|不再拆除|允许|可以)")
+#: 真正把通道堵上的动作。不含「设置」「安装」—— 在通道旁装个告示牌不算占用。
+#: 不含「搭建」—— 「保留对乙方搭建物的追偿权」会因此误报（实测）。
+_OCCUPY = re.compile(r"(占用|堵塞|封闭|堆放|停放)")
+_PERMIT = re.compile(r"(保留|维持现状|继续使用|继续占用|暂缓拆除|暂不拆除|"
+                     r"不予拆除|不再拆除|暂不清理|不予清理|允许|可以)")
 
-#: 「保留消防通道**畅通**」是正确写法，别误伤。
-#: 判据是许可类动词后面一小段里有没有这些"好词"。
-_SAFE_AFTER = re.compile(r"(畅通|通畅|可用|安全|无阻)")
+#: 「被留下来的那个东西」—— 有它才算占用。
+#:
+#: 刻意**不含**这几类：
+#:   防火门 / 消防设施 —— 留着它们是消防要求，标了就成笑话
+#:   搭建物 / 建筑物  —— 「保留对搭建物的追偿权」是常见好写法；违建走下面那条分支
+#:   告示牌 / 广告牌  —— 立在通道旁边不等于堵住通道
+_BLOCKER = re.compile(r"(隔断|防盗门|铁门|杂物|货物|车辆|电动车|自行车"
+                      r"|储物柜|货架|建材|花盆|晾衣)")
+
+#: 「消防通道**旁**」只是位置参照，不是被占的那块。
+_LOCATIVE = re.compile(r"^(旁|边|附近|周边|两侧|一侧|外侧)")
+
+#: 条款在要求**清掉**这些东西时，会顺带描述现状（「3 日内清理通道内堆放的杂物」）。
+#: 描述不等于约定保留 —— 有肯定式的清理动词，A 路就不该抓。
+_REMOVE = re.compile(r"(清理|清除|拆除|移除|搬离|腾退|恢复原状)")
 _NEGATION = ("不得", "禁止", "严禁", "不准", "不许", "不能", "不应", "无需", "无须")
 
 #: 违法建设的说法。
@@ -282,24 +310,14 @@ def _negated(text: str, pos: int, window: int = 8) -> bool:
 
 def check_legal_constraint(clause_id: str, text: str) -> Finding | None:
     """把「法律不允许协商的事」写进协议 —— 双方都同意也无效。"""
-    # ① 消防通道被约定保留/继续占用
+    # ① 消防通道被占用，或被约定保留一条挡路的东西
     obj = _FIRE_OBJECT.search(text)
     if obj:
-        occ = _OCCUPY.search(text)
-        perm = _PERMIT.search(text)
-        # ① 有「占用类」动作且没被否定
-        # ② 或者只是「保留现状 / 暂不拆除」—— 没有占用动词，但一样危险
-        keep_only = (perm is not None
-                     and not _SAFE_AFTER.search(text[perm.start():perm.start() + 12]))
-        hit = (occ is not None and not _negated(text, occ.start())) or keep_only
-        if occ is None and not keep_only:
-            hit = False
-        if hit and perm is not None:
-            what = (f"「{obj.group(0)}」的{occ.group(0)}状态" if occ
-                    else f"「{obj.group(0)}」的现状")
+        why = _fire_hit(text, obj)
+        if why:
             return Finding(
                 clause_id, "法律表述瑕疵",
-                f"第{clause_id}条把{what}写进了协议。"
+                f"第{clause_id}条{why}。"
                 f"《消防法》第二十八条规定：「任何单位、个人不得……占用、堵塞、封闭"
                 f"疏散通道、安全出口、消防车通道」——**这一条法律不允许协商**，"
                 f"双方都同意也不行，法院在司法确认环节会驳回。"
@@ -315,6 +333,41 @@ def check_legal_constraint(clause_id: str, text: str) -> Finding | None:
                 f"未取得建设工程规划许可证或者未按照许可证规定进行建设的，"
                 f"由城乡规划主管部门责令停止建设、限期改正，无法改正的限期拆除 —— "
                 f"**这不是双方能商量的事**，调解协议约定保留，法院不会确认")
+    return None
+
+
+def _fire_hit(text: str, obj: "re.Match[str]") -> str | None:
+    """消防通道这一条。命中时返回「是什么毛病」的半句话，否则 None。
+
+    两条路，都要落在「通道被堵」上：
+      A. 条款里直接写了占用动作（占用/堵塞/封闭/堆放/停放），且没被否定；
+      B. 条款里留了样东西（隔断/防盗门/杂物…），而且那个东西就挨着许可动词
+         ——「保留楼梯间隔断」「杂物暂不清理」。
+    只有 A 没有 B 是不行的：「保留消防通道」是正确写法，它留的是通道本身。
+    """
+    near_corridor = not _LOCATIVE.match(text[obj.end():obj.end() + 2])
+    # 有肯定式的清理要求 → 条款是在解决问题，不是在保留问题
+    removing = any(not _negated(text, m.start()) for m in _REMOVE.finditer(text))
+
+    # A. 直接占用 —— 「不得占用」「禁止堆放」不抓
+    for occ in _OCCUPY.finditer(text):
+        if _negated(text, occ.start()) or removing:
+            continue
+        # 「在消防通道旁堆放建材」：位置在通道旁边，动作又只是摆放性质的，不抓
+        if not near_corridor and occ.group(0) not in ("占用", "堵塞", "封闭"):
+            continue
+        return f"把「{obj.group(0)}」的{occ.group(0)}状态写进了协议"
+
+    # B. 留了挡路的东西 —— 判据是「阻碍物挨着许可动词」，不是「许可动词后有安全词」
+    for perm in _PERMIT.finditer(text):
+        if _negated(text, perm.start()):
+            continue        # 「不得保留」「不暂缓拆除」
+        for blocker in _BLOCKER.finditer(text):
+            # 阻碍物在许可动词前后各 8 个字内，就算被这个动词处置了（实测 6 会漏「保留疏散通道尽头的储物柜」）
+            if perm.end() <= blocker.start() <= perm.end() + 8:
+                return f"约定保留「{blocker.group(0)}」，而没有要求清掉它"
+            if perm.start() - 8 <= blocker.end() <= perm.start():
+                return f"约定保留「{blocker.group(0)}」，而没有要求清掉它"
     return None
 
 
