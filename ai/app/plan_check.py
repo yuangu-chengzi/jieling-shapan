@@ -33,6 +33,7 @@
 | 盲评 | 验收不合格就付全额 + 违约金 | `罚则过重` | 会被打回 |
 | 盲评 | （练琴）当面口头道歉 | 见 `concession.py` | 要先确认 |
 | **访谈** | **「人民调解协议不能直接申请强制执行，需先司法确认」** | `缺司法确认` | 写了也没用 |
+| **访谈** | **「消防通道、违建，法律不允许协商折中」** | `撞法律强制规定` | 法律表述瑕疵 |
 
 ## 一条铁律
 
@@ -240,7 +241,84 @@ def check_enforcement(clause_id: str, text: str) -> Finding | None:
                    f"改成「经司法确认后申请强制执行」")
 
 
-_RULES = (check_third_party_duty, check_old_agreement, check_private_space,
+# ── ⓪ 撞法律强制规定：消防通道 / 违法建设 ───────────────────────────
+#
+# 调解员 2026-11-09 的批评③：
+#   「有些事项表面看双方可以商量，但法律不允许协商折中（消防通道、违建），
+#     系统只看当事人话术，对法律红线的权重不足。」
+#
+# 这是四类里**唯一不由当事人决定的**：双方都同意也不行，法院在司法确认环节会驳。
+# 所以归到「法律表述瑕疵」（谁在拒绝 = 法院），但消息里要说清是**内容**违法，
+# 不是措辞问题 —— 否则调解员会以为改个说法就能过。
+#
+# ⚠️ 误报是这里最大的风险。中文里「不得占用消防通道」和「可以占用消防通道」
+#    只差两个字，判错一次这个功能就废了（项目在极性上栽过五次）。
+#    所以规则写得很窄：**必须同时出现"通道类对象 + 占用类动作 + 许可类词"**，
+#    而且占用动作前面不能有否定词。
+
+_FIRE_OBJECT = re.compile(r"(消防通道|消防车通道|疏散通道|安全出口|防火间距)")
+_OCCUPY = re.compile(r"(占用|堵塞|封闭|堆放|搭建)")
+_PERMIT = re.compile(r"(保留|维持现状|继续使用|暂缓拆除|暂不拆除|不予拆除|不再拆除|允许|可以)")
+
+#: 「保留消防通道**畅通**」是正确写法，别误伤。
+#: 判据是许可类动词后面一小段里有没有这些"好词"。
+_SAFE_AFTER = re.compile(r"(畅通|通畅|可用|安全|无阻)")
+_NEGATION = ("不得", "禁止", "严禁", "不准", "不许", "不能", "不应", "无需", "无须")
+
+#: 违法建设的说法。
+#:
+#: ⚠️ **只认条款里明说违法的写法。** 方案如果只写「天井内搭建物」，规则判不出来 ——
+#:    因为「搭建」本身不说明合法不合法（雨棚、防盗窗也是搭建，很多是允许的）。
+#:    要判那种得看案情上下文，而 check_plan 只拿得到条款和人设。
+#:    **宁可漏，也别把合法搭建一律当违建。**
+_ILLEGAL_BUILD = re.compile(r"(违法建筑|违章建筑|违建|未取得.{0,6}规划许可|未办理.{0,6}规划许可)")
+_KEEP_BUILD = re.compile(r"(保留|不予拆除|不再拆除|暂缓拆除|继续使用|可以保留)")
+
+
+def _negated(text: str, pos: int, window: int = 8) -> bool:
+    """pos 前面 window 个字里有否定词吗。"""
+    return any(n in text[max(0, pos - window):pos] for n in _NEGATION)
+
+
+def check_legal_constraint(clause_id: str, text: str) -> Finding | None:
+    """把「法律不允许协商的事」写进协议 —— 双方都同意也无效。"""
+    # ① 消防通道被约定保留/继续占用
+    obj = _FIRE_OBJECT.search(text)
+    if obj:
+        occ = _OCCUPY.search(text)
+        perm = _PERMIT.search(text)
+        # ① 有「占用类」动作且没被否定
+        # ② 或者只是「保留现状 / 暂不拆除」—— 没有占用动词，但一样危险
+        keep_only = (perm is not None
+                     and not _SAFE_AFTER.search(text[perm.start():perm.start() + 12]))
+        hit = (occ is not None and not _negated(text, occ.start())) or keep_only
+        if occ is None and not keep_only:
+            hit = False
+        if hit and perm is not None:
+            what = (f"「{obj.group(0)}」的{occ.group(0)}状态" if occ
+                    else f"「{obj.group(0)}」的现状")
+            return Finding(
+                clause_id, "法律表述瑕疵",
+                f"第{clause_id}条把{what}写进了协议。"
+                f"《消防法》第二十八条规定：「任何单位、个人不得……占用、堵塞、封闭"
+                f"疏散通道、安全出口、消防车通道」——**这一条法律不允许协商**，"
+                f"双方都同意也不行，法院在司法确认环节会驳回。"
+                f"要么改成明确排除妨碍，要么这一条不要写")
+    # ② 违法建设被约定保留
+    bad = _ILLEGAL_BUILD.search(text)
+    if bad:
+        keep = _KEEP_BUILD.search(text)
+        if keep and not _negated(text, keep.start()):
+            return Finding(
+                clause_id, "法律表述瑕疵",
+                f"第{clause_id}条约定保留「{bad.group(0)}」。《城乡规划法》第六十四条规定，"
+                f"未取得建设工程规划许可证或者未按照许可证规定进行建设的，"
+                f"由城乡规划主管部门责令停止建设、限期改正，无法改正的限期拆除 —— "
+                f"**这不是双方能商量的事**，调解协议约定保留，法院不会确认")
+    return None
+
+
+_RULES = (check_legal_constraint, check_third_party_duty, check_old_agreement, check_private_space,
           check_harsh_penalty, check_usury, check_enforcement)
 
 
