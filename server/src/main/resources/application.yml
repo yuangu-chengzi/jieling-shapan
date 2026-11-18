@@ -38,12 +38,23 @@ logging:
     com.jieling.config: DEBUG
 
 ---
+# dev：**文件版 H2**，不是内存库。
+#
+# ⚠️ 2026-11-18 从 `jdbc:h2:mem:jieling` 改过来的。内存库一重启数据全没 ——
+#    种子里的案子会自动播种回来，但**演示时新建的案子、跑过的预演会消失**，
+#    录视频录到一半重启就得重录。
+#
+# 文件落在**进程工作目录**下的 data/ 里。用 `scripts/run_java.py dev` 启动时
+# 工作目录是 server/，所以是 `server/data/jieling.mv.db`（已 gitignore）。
+#
+# 想从头来一遍（比如改了种子）：停服务 → 删掉 server/data/ → 再启动。
+# 播种器自己会判断「库不为空就不播」，所以重启**不会**灌重复数据。
 spring:
   config:
     activate:
       on-profile: dev
   datasource:
-    url: jdbc:h2:mem:jieling;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    url: ${JIELING_H2_URL:jdbc:h2:file:./data/jieling;MODE=MySQL;DATABASE_TO_LOWER=TRUE}
     driver-class-name: org.h2.Driver
     username: sa
     password:

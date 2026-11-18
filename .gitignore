@@ -14,6 +14,8 @@ node_modules/
 
 # 运行时
 ai/data/
+# dev profile 的 H2 文件库（2026-11-18 起不再用内存库）：本地数据，不进库
+server/data/
 logs/
 *.log
 .pytest_cache/

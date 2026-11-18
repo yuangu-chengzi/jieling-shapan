@@ -8,7 +8,10 @@
 
 用法：
     D:/python/python.exe scripts/run_java.py            # 用 mysql profile
-    D:/python/python.exe scripts/run_java.py dev        # 用内存 H2（默认配置）
+    D:/python/python.exe scripts/run_java.py dev        # 文件版 H2，落在 server/data/
+
+⚠️ dev 用的是**文件**库，不是内存库（2026-11-18 改）。重启数据还在，
+   要清空就停服务删掉 `server/data/`。
 """
 
 import os
