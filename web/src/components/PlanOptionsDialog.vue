@@ -148,7 +148,7 @@ function use() {
     </el-radio-group>
 
     <div v-if="loading" class="hint waiting-foot">
-      已等 {{ elapsed }} 秒。三份是一次写出来的，写完一份显示一份 —— 不用等全部完成。
+      已等 {{ elapsed }} 秒。三份分开写，写完一份显示一份 —— 不用等全部完成。
     </div>
 
     <el-alert v-for="(w, i) in warnings" :key="i" :title="w" type="warning"

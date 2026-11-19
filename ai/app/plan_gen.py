@@ -32,14 +32,12 @@ from __future__ import annotations
 
 import difflib
 import json
-import time
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
 from .llm import MaaSClient, parse_json
 from .negotiate import Clause, NegState, Persona
-from .streamjson import JsonArrayExtractor
 
 Lean = Literal["toward_a", "balanced", "toward_b"]
 
@@ -63,10 +61,6 @@ class PlanOption(BaseModel):
     clauses: list[Clause]
 
 
-class OptionsOut(BaseModel):
-    options: list[PlanOption]
-
-
 class Delta(BaseModel):
     """一条改动的方向声明。代码拿它核对方向有没有调反。"""
 
@@ -83,15 +77,28 @@ class Revision(BaseModel):
 
 
 # ── 提示词：候选方案 ────────────────────────────────────────────────
+#
+# ⚠️ 2026-11-19 从「一次调用写三份」改成「一次写一份，调三次」。
+#
+# 起因：MaaS 换模型（deepseek-v4-flash 下线，改用 deepseek-v4.1-flash-1017）。
+# 新模型想得久得多 —— 起草方案时 1800 个 token **全被思维链吃光**，正文为空。
+# 把 max_tokens 提到 6000 仍然解析失败，而关掉思考后单次只要 5 秒，
+# **但三份方案的相似度到了 0.95** —— 等于给了三个一样的选项。
+#
+# 实测三种写法：
+#   一次调用开思考  34s，还是解析失败
+#   一次调用关思考   5s，三份相似度 0.95（没法用）
+#   三次调用关思考  11s，三份相似度 0.24 / 0.36 / 0.45（见 docs/换模型-2026-11-19.md）
+#
+# 拆开之后还有个额外好处：**第一份 3 秒就出来**，不用等三份全写完。
+# 而且某一份失败不影响另外两份 —— 以前是一次失败全都没有。
 
-SYS_OPTIONS = """你是人民调解员的方案起草助手。桌上坐着两方当事人，你要起草 {count} 份**初始调解方案**，倾向不同，让调解员挑一份摆上桌。
+SYS_ONE = """你是人民调解员的方案起草助手。起草**一份**初始调解方案。
 
-**各份的倾向：**
-- 偏向{role_a}：条款在实体上更贴近{role_a}的核心诉求 —— 金额往{role_a}的方向靠、义务往{role_b}身上加、期限往{role_a}想要的方向改。
-- 折中：落在你判断的双方都可能接住的区间里。
-- 偏向{role_b}：反过来。
+**这份的倾向：**
+{lean}
 
-⚠️ **偏向一方，不等于把另一方逼到没有退路。** 每份都必须是「那一方真的会签」的：
+⚠️ **偏向一方，不等于把另一方逼到没有退路。** 这份必须是「那一方真的会签」的：
 - 不写对方根本拿不出来的数（对方是退休老人、继承人，你写一次性赔五万，签了也是废纸，回头还得去起诉）
 - 不撕破脸（公开张贴道歉信、当众检讨这类，当事人自己往往不愿意 —— 他们还住对门）
 - 给对方留台阶
@@ -100,30 +107,34 @@ SYS_OPTIONS = """你是人民调解员的方案起草助手。桌上坐着两方
 
 1. 每条条款必须是**可执行的具体动作**：谁、做什么、多少钱、多少天。
    不许写「双方各退一步」「妥善处理」「加强沟通」这种没法执行的空话。
-2. `why` 不能只说「对{role_a}有利」。**必须点名**：动了哪个数（如 600 → 900）、
+2. `why` 不能只说「对某一方有利」。**必须点名**：动了哪个数（如 600 → 900）、
    加了哪项义务、改了哪个期限。没有具体数字或义务的 `why` 一律不合格。
-3. {count} 份必须**真的不一样**。如果写出来读着差不多，不如只写两份。
-4. 写完自己检查：这份方案摆在桌上，那一方会签吗？不会就改。
+3. 写完自己检查：这份方案摆在桌上，那一方会签吗？不会就改。
 
 只输出 JSON。"""
 
-USER_OPTIONS = """案情：
+USER_ONE = """案情：
 {summary}
 
 当事人：
 {parties}
 
-请输出：
+请起草「{label}」这一份，严格按下面的结构输出（字段名一个字都不能改）：
+
 {{
-  "options": [
-    {{"key": "lean_a", "label": "偏向{role_a}", "why": "…",
-      "clauses": [{{"clause_id": "1", "text": "…"}}, {{"clause_id": "2", "text": "…"}}]}},
-    {{"key": "balanced", "label": "折中", "why": "…",
-      "clauses": [{{"clause_id": "1", "text": "…"}}]}},
-    {{"key": "lean_b", "label": "偏向{role_b}", "why": "…",
-      "clauses": [{{"clause_id": "1", "text": "…"}}]}}
+  "why": "…",
+  "clauses": [
+    {{"clause_id": "1", "text": "…"}},
+    {{"clause_id": "2", "text": "…"}}
   ]
 }}"""
+
+
+class PlanOne(BaseModel):
+    """一次调用产出的单份方案。key 和 label 由代码给，不由模型编。"""
+
+    why: str = Field(description="为什么这么写，**必须点名动了哪个数或哪项义务**")
+    clauses: list[Clause]
 
 
 # ── 提示词：基于预演结果调整 ────────────────────────────────────────
@@ -218,18 +229,20 @@ def _rec_text(state: NegState) -> str:
 
 
 def _call(client: MaaSClient, system: str, user: str, model_cls, *,
-          temperature: float, max_tokens: int, on_delta=None, on_reasoning=None):
+          temperature: float, max_tokens: int, on_delta=None, on_reasoning=None,
+          thinking: bool | None = None):
     """带一次格式重试的调用。失败返回 (None, 错误说明)。
 
     `on_delta` 不为空时走流式。**只在第一遍开**：格式不对重出时再流一遍，
-    用户会看到同样的三份方案重新长一次，像是系统出错了。
+    用户会看到同样的方案重新长一次，像是系统出错了。
     """
     prompt = user
     last = ""
     for attempt in range(2):
         raw = client.chat(system, prompt, temperature=temperature, max_tokens=max_tokens,
                           on_delta=on_delta if attempt == 0 else None,
-                          on_reasoning=on_reasoning if attempt == 0 else None)
+                          on_reasoning=on_reasoning if attempt == 0 else None,
+                          thinking=thinking)
         try:
             return model_cls.model_validate(parse_json(raw)), ""
         except json.JSONDecodeError as exc:
@@ -272,14 +285,35 @@ def diff_clauses(before: list[Clause], after: list[Clause]) -> list[dict]:
 
 # ── 生成候选方案 ────────────────────────────────────────────────────
 
+def _specs(role_a: str, role_b: str, count: int) -> list[tuple[str, str, str]]:
+    """(key, label, 倾向说明)。count 只影响挑哪几份。"""
+    all_three = [
+        ("lean_a", f"偏向{role_a}",
+         f"条款在实体上更贴近{role_a}的核心诉求：金额往{role_a}的方向靠、"
+         f"义务往{role_b}身上加、期限往{role_a}想要的方向改。"),
+        ("balanced", "折中",
+         "落在你判断的双方都可能接住的区间里。"),
+        ("lean_b", f"偏向{role_b}",
+         f"条款在实体上更贴近{role_b}的核心诉求：金额往{role_b}的方向靠、"
+         f"义务往{role_a}身上加、期限往{role_b}想要的方向改。"),
+    ]
+    if count <= 2:
+        # 只要两份时给**两头**，不是「偏向甲方 + 折中」——
+        # 少了对面那一头，调解员就没有比价的锚点
+        return [all_three[0], all_three[2]]
+    return all_three
+
+
 def generate_options(client: MaaSClient, case_id: str, summary: str,
                      personas: dict[str, Persona], count: int = 3,
                      *, temperature: float = 0.7, on_event=None
                      ) -> tuple[list[PlanOption], list[str]]:
-    """起草几份倾向不同的初始方案。
+    """起草几份倾向不同的初始方案。**一份一次调用，串行。**
 
-    返回 (方案列表, 警告)。警告非空说明有问题（三份太像 / 模型没产出），
+    返回 (方案列表, 警告)。警告非空说明有问题（两份太像 / 某一份没产出），
     **不要静默吞掉** —— 让调解员知道这次给的东西可能不可靠。
+
+    某一份失败**不拖累另外两份**：能出几份就出几份，失败原因进 warnings。
     """
     warnings: list[str] = []
     roles = list(personas.keys())
@@ -287,49 +321,35 @@ def generate_options(client: MaaSClient, case_id: str, summary: str,
         raise ValueError("至少要两方当事人才能起草方案")
     role_a, role_b = roles[0], roles[1]
 
-    system = SYS_OPTIONS.format(count=count, role_a=role_a, role_b=role_b)
-    user = USER_OPTIONS.format(summary=summary, parties=_parties_text(personas),
-                               role_a=role_a, role_b=role_b)
+    options: list[PlanOption] = []
+    for i, (key, label, lean) in enumerate(_specs(role_a, role_b, count)):
+        if on_event is not None:
+            # 不发「思考中」：起草时思考是关的（见上面的注释），
+            # 发了就是在演戏。这里只告诉界面「第 i 份开始写了」。
+            on_event({"type": "writing", "index": i})
 
-    # 三份方案是**一次调用写出来的**（不是三次），所以进度只能从流里数：
-    # 每写完一份就发一份。用户不用等三份全好才看见第一份。
-    # ⚠️ 只发写完的。半份方案拿去给人看，用户会以为那条款就是这么写的。
-    sink = None
-    think = None
-    if on_event is not None:
-        extractor = JsonArrayExtractor("options")
+        system = SYS_ONE.format(lean=lean)
+        user = USER_ONE.format(summary=summary, parties=_parties_text(personas),
+                               label=label)
+        # max_tokens 给 1600：900 时实测被截断（"Unterminated string"），
+        # 关掉思考后模型在条款上写得更啰嗦，不能按旧模型的预算给
+        out, err = _call(client, system, user, PlanOne,
+                         temperature=temperature, max_tokens=1600, thinking=False)
+        if out is None or not out.clauses:
+            warnings.append(f"「{label}」这一份没写出来：{err or '条款为空'}")
+            continue
 
-        def sink(chunk: str) -> None:  # noqa: F811
-            for ev in extractor.feed(chunk):
-                on_event(ev)
+        opt = PlanOption(key=key, label=label, why=out.why, clauses=out.clauses)
+        options.append(opt)
+        if on_event is not None:
+            on_event({"type": "item", "index": i, "value": opt.model_dump()})
 
-        # 实测：起草方案时模型**先想 17 秒**，正文才出来（见 llm.chat 的注释）。
-        # 这 17 秒里如果界面一动不动，流式等于白做。所以思维链也往外报，
-        # 但只报**字数**，不报内容 —— 思维链里会有反复推翻的草稿，
-        # 直接显示给调解员只会让他以为方案已经定了。
-        state = {"n": 0, "last": 0.0}
-
-        def think(chunk: str) -> None:  # noqa: F811
-            state["n"] += len(chunk)
-            now = time.monotonic()
-            if now - state["last"] >= 1.0:
-                state["last"] = now
-                on_event({"type": "thinking", "chars": state["n"]})
-
-    out, err = _call(client, system, user, OptionsOut,
-                     temperature=temperature, max_tokens=1800,
-                     on_delta=sink, on_reasoning=think)
-    if out is None:
-        warnings.append(f"方案起草失败：{err}")
-        return [], warnings
-
-    options = [o for o in out.options if o.clauses]
     if len(options) < 2:
         warnings.append(f"只产出 {len(options)} 份方案，不够比较")
         return options, warnings
 
-    # ⚠️ 「三份写得差不多」是这里最可能的失败。
-    # 模型很容易全写成折中，那样选项框就是假的。
+    # ⚠️ 「几份写得差不多」仍然要查 —— 三次调用不保证三份真的不同。
+    # 实测分离调用后相似度降到 0.24~0.45，但换个案子可能又贴回去。
     for i in range(len(options)):
         for j in range(i + 1, len(options)):
             ratio = _similarity(options[i].clauses, options[j].clauses)
@@ -383,8 +403,9 @@ def revise(client: MaaSClient, state: NegState, lean: Lean, note: str = "",
         transcript=state.transcript_text(), internal=state.internal_text(),
         recommendation=_rec_text(state), note=note or "（无）")
 
+    # 2600：关掉思考后输出更长，1800 会和 finalize 一样被截断
     rev, err = _call(client, system, user, Revision,
-                     temperature=temperature, max_tokens=1800)
+                     temperature=temperature, max_tokens=2600)
     if rev is None:
         warnings.append(f"方案调整失败：{err}")
         return None, [], warnings
@@ -400,7 +421,7 @@ def revise(client: MaaSClient, state: NegState, lean: Lean, note: str = "",
         retry_user = (user + f"\n\n⚠️ 上一次的改动方向有问题：{problem}\n"
                              "请重新调整，并让 favors 如实反映每条改动到底便宜了谁。")
         rev2, err2 = _call(client, system, retry_user, Revision,
-                           temperature=temperature, max_tokens=1800)
+                           temperature=temperature, max_tokens=2600)
         if rev2 is not None:
             changed2 = diff_clauses(state.plan, rev2.clauses)
             if changed2 and not _check_direction(lean, rev2.deltas):

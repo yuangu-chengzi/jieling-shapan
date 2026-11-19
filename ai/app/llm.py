@@ -53,12 +53,24 @@ def load_env(path: str | os.PathLike | None = None) -> dict[str, str]:
 
 class MaaSClient:
     def __init__(self, base_url: str, api_key: str, model: str,
-                 min_interval: float = DEFAULT_MIN_INTERVAL, timeout: int = 120):
+                 min_interval: float = DEFAULT_MIN_INTERVAL, timeout: int = 120,
+                 thinking: bool = False):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
         self.min_interval = min_interval
         self.timeout = timeout
+        #: 全局「先想再写」开关。**2026-11-19 起默认关。**
+        #:
+        #: 换到 deepseek-v4.1-flash-1017 之后，它的思考比旧模型长得多，
+        #: 而且是英文长推导。实测：
+        #:   · 起草方案 1800 个 token **全被思维链吃光**，正文为空
+        #:     （finish_reason=length）—— 表现是「方案起草失败：JSON 解析失败」
+        #:   · 预演一句 13.2 秒，一轮 26 秒，调解员体感就是「点一下等半天」
+        #: 关掉之后起草从 34 秒降到 19 秒，且三份方案不再雷同（相似度 0.20–0.36）。
+        #:
+        #: 想开回来：`.env` 里写 JIELING_THINKING=1，不用改代码。
+        self.thinking = thinking
         self._lock = threading.Lock()
         self._last = 0.0
         self.calls = 0
@@ -70,10 +82,12 @@ class MaaSClient:
         missing = [k for k in ("JIELING_LLM_BASE_URL", "JIELING_LLM_API_KEY") if not env.get(k)]
         if missing:
             raise LLMError(f".env 缺少配置：{', '.join(missing)}")
+        think = (env.get("JIELING_THINKING") or "0").strip().lower()
         return cls(
             base_url=env["JIELING_LLM_BASE_URL"],
             api_key=env["JIELING_LLM_API_KEY"],
-            model=env.get("JIELING_MODEL_PARTY") or "deepseek-v4-flash",
+            model=env.get("JIELING_MODEL_PARTY") or "deepseek-v4.1-flash-1017",
+            thinking=think in ("1", "true", "yes", "on"),
         )
 
     def _pace(self) -> None:
@@ -84,7 +98,8 @@ class MaaSClient:
             self._last = time.time()
 
     def chat(self, system: str, user: str, *, temperature: float = 0.3,
-             max_tokens: int = 1200, on_delta=None, on_reasoning=None) -> str:
+             max_tokens: int = 1200, on_delta=None, on_reasoning=None,
+             thinking: bool | None = None) -> str:
         """调一次模型。
 
         `on_delta` 不为空时走**流式**：每收到一小段文本就回调一次，最后返回全文。
@@ -96,6 +111,17 @@ class MaaSClient:
         ⚠️ **实测：起草方案时模型先想 17 秒，正文才出来。**
         只流 `content` 等于让用户盯着空屏 17 秒 —— 流式白做。
         所以思维链也要接出来，界面上至少能显示「正在思考」。
+
+        `thinking=False` 时关掉思维链。
+
+        ⚠️ **2026-11-19 换模型后必须知道的事**：`deepseek-v4.1-flash-1017`
+        比旧模型**想得久得多**。实测起草方案时 1800 个 token 的预算
+        **全被思维链吃光**（`reasoning_tokens: 1800`），`content` 是空的，
+        `finish_reason: "length"` —— 表现为「方案起草失败：JSON 解析失败」。
+        它思考时写的是英文长推导，正文一个字都没轮到。
+
+        两个办法：把 max_tokens 开大，或者 `thinking=False`。
+        能不能关，看 `docs/换模型-2026-11-19.md` 里量出来的结果。
 
         ⚠️ 流式只在「**首字之前**」重试。已经吐出字了再重试，用户会看到
         同一句话说两遍 —— 宁可这一轮失败，也别让它看起来像模型结巴。
@@ -109,6 +135,9 @@ class MaaSClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if not (self.thinking if thinking is None else thinking):
+            # 实测：加上这句 reasoning_tokens 归零（不加是 49，加了是 0）
+            body["thinking"] = {"type": "disabled"}
         stream = on_delta is not None or on_reasoning is not None
         if stream:
             body["stream"] = True

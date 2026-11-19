@@ -461,8 +461,10 @@ def finalize(client: MaaSClient, state: NegState, *,
     user = USER_ANALYST.format(
         summary=state.summary, plan=_fmt_plan(state.plan),
         transcript=state.transcript_text(), internal=state.internal_text())
+    # 2600：关掉思考后正文变长，1400 实测在 char 2447 处被截断
+    # （"Unterminated string"），表现为 finalize 一律 502
     rec, notes = _call(client, SYS_ANALYST, user, Recommendation,
-                       temperature=temperature, max_tokens=1400,
+                       temperature=temperature, max_tokens=2600,
                        fix=_fix_recommendation)
     if rec is None:
         state.warnings.append(f"分析师输出不合 schema：{'；'.join(notes)}")
