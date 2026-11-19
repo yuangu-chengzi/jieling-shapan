@@ -235,6 +235,32 @@ async function step() {
     streaming.value = null
     busy.value = false
   }
+  // 跑到轮数上限了就直接出推荐方案 —— 那本来就是下一步，没必要再点一下
+  await autoFinishIfExhausted()
+}
+
+/**
+ * 连跑 n 轮。
+ *
+ * ⚠️ 为什么要有这个：2026-11-19 用户的原话是「点一下等一会、再点一下再等一会，
+ * 卡点太多」。一次等 6–9 秒是模型决定的，改不了；
+ * **但每轮都要点一下是界面决定的，改得了。**
+ *
+ * 中途哪一轮没产出就停 —— 不能把一次失败刷成后面几轮的空转。
+ */
+async function stepMany(n) {
+  for (let i = 0; i < n; i++) {
+    if (!canStep.value) break
+    await step()
+    if (done.value) break
+  }
+}
+
+/** 轮数用完了就自动出推荐方案。失败不打扰（finish 自己会写 error）。 */
+async function autoFinishIfExhausted() {
+  if (!neg.value || done.value) return
+  if (roundsDone.value < neg.value.max_rounds) return
+  await finish()
 }
 
 async function finish() {
@@ -377,6 +403,9 @@ watch(() => streaming.value?.speech, async () => {
         </span>
         <el-button type="primary" :loading="busy" :disabled="!canStep" @click="step">
           下一轮（双方各一句）
+        </el-button>
+        <el-button :loading="busy" :disabled="!canStep" @click="stepMany(2)">
+          连跑两轮
         </el-button>
         <el-button :loading="busy" :disabled="!turns.length || done" @click="finish">
           出推荐方案

@@ -31,6 +31,8 @@ PASS_THROUGH = (
     "JIELING_DB_PASSWORD",
     "JIELING_PY_BASE_URL",
     "JIELING_PY_TIMEOUT",
+    # 界面右上角显示「模型：xxx」用，必须和 Python 实际用的一致
+    "JIELING_MODEL_PARTY",
 )
 
 

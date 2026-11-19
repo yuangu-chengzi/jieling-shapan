@@ -217,6 +217,19 @@ def flow_law(b: "Browser", query: str) -> None:
     b.wait("!!document.querySelector('.el-dialog .card')", what="检索结果")
 
 
+def pick_start_plan(b: "Browser") -> None:
+    """把起点方案选起来。
+
+    ⚠️ 2026-11-19：界面**故意不自动选中最新版本**（起点必须由调解员自己定），
+    所以脚本得自己拉开下拉框选一个 —— 不选的话「开始对抗预演」是禁用的，
+    这个脚本会卡在「等不到：方案快照条」，看起来像产品坏了。
+    """
+    b.ev("document.querySelector('.el-select')?.click()")
+    time.sleep(0.5)
+    b.ev("document.querySelector('.el-select-dropdown__item')?.click()")
+    time.sleep(0.5)
+
+
 def flow_live(b: "Browser", wait_s: float) -> None:
     """截「正在说」那一刻：点完下一轮就等一小会儿，不等它说完。
 
@@ -227,10 +240,7 @@ def flow_live(b: "Browser", wait_s: float) -> None:
     b.wait("!!document.querySelector('.case-card')", what="案子列表")
     b.ev("document.querySelector('.case-card').click()")
     b.wait("!!document.querySelector('.panel-hd')", what="工作台")
-    # 空库时没有已选方案，要先把某个版本点起来，否则没有方案可谈
-    if b.ev("!!document.querySelector('.ver')"):
-        b.ev("document.querySelector('.ver').click()")
-    time.sleep(0.8)
+    pick_start_plan(b)
     b.ev("""[...document.querySelectorAll('button')]
         .find(x => x.innerText.includes('开始对抗预演'))?.click()""")
     b.wait("!!document.querySelector('.chat')", what="对话区")
@@ -279,14 +289,16 @@ def main() -> None:
         # 进第一个案子
         b.ev("document.querySelector('.case-card').click()")
         b.wait("!!document.querySelector('.panel-hd')", what="工作台")
+        pick_start_plan(b)
         b.click("开始对抗预演")
         b.wait("!!document.querySelector('.snap')", what="方案快照条")
 
         for i in range(rounds):
             b.click("下一轮")
-            # 每轮一次模型调用，p50 约 7 秒 —— 但 MaaS 限 1 请求/秒，
-            # 撞上限流要退避重试，偶尔会超过两分钟
-            b.wait(f"document.querySelectorAll('.msg').length > {i}",
+            # ⚠️ 别盯气泡数：流式气泡也算一条，会在第一句还**没说完**时就满足条件，
+            # 于是下一次点击落在按钮禁用期间，被静默吞掉 —— 表现为卡在「第 3 轮」。
+            # 盯控制条上的轮次文字才可靠（它是本轮两句话都结束后才变的）。
+            b.wait(f"document.querySelector('.neg-bar').innerText.includes('第 {i + 1} /')",
                    timeout=180, what=f"第 {i + 1} 轮")
         b.shot(out, clip=clip, scale=scale)
 

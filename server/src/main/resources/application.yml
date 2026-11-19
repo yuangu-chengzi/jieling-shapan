@@ -30,6 +30,10 @@ jieling:
   python:
     base-url: ${JIELING_PY_BASE_URL:http://127.0.0.1:8100}
     timeout-seconds: ${JIELING_PY_TIMEOUT:180}
+  # 界面右上角显示用。**必须跟着 .env 的 JIELING_MODEL_PARTY 走** ——
+  # 写死过一次，换了模型界面还在显示旧名字（2026-11-19 修）
+  llm:
+    model: ${JIELING_MODEL_PARTY:deepseek-v4.1-flash-1017}
 
 logging:
   level:
