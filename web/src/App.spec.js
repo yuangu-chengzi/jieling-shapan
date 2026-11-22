@@ -274,8 +274,8 @@ describe('App 冒烟', () => {
     expect(t).toContain('对抗预演')
     // ⭐ 回归：一进来不能已经默认选了某一版
     expect(t).toContain('先定这次要谈的方案')
-    expect(t).toContain('AI 起草 3 份')
-    expect(t).toContain('自己写')
+    expect(t).toContain('自动生成')
+    expect(t).toContain('手动生成')
     expect(t).toContain('已经存过的版本')     // v1 摆在这里等人点
     expect(t).not.toContain('九点前结束练琴') // 还没选，条款不该出现
     const startBtn = w.findAll('.neg-bar button').find((b) => b.text().includes('开始对抗预演'))
@@ -293,45 +293,43 @@ describe('App 冒烟', () => {
     expect(w.text()).toContain('九点前结束练琴')   // 选完才看得到条款
 
     await w.findAll('button').find((b) => b.text().includes('开始对抗预演')).trigger('click')
-    await flushPromises()
+    for (let i = 0; i < 4; i++) await flushPromises()
 
-    // 创建后应该出现「下一轮」和两个人设卡
-    expect(w.text()).toContain('下一轮')
-    expect(w.text()).toContain('改人设')
-    // ⭐ 回归：必须说清楚本场预演基于哪一版方案
-    expect(w.text()).toContain('本次预演基于')
-    expect(w.text()).toContain('v1')
-
-    await w.findAll('button').find((b) => b.text().includes('下一轮')).trigger('click')
-    await flushPromises()
-
-    const t = w.text()
-    // ⭐ 一轮 = 双方各说一句：点一次「下一轮」应该出现两条发言
-    expect(w.findAll('.msg').length).toBe(2)
+    // ⭐ 2026-11-22：点开预演就直接跑第一轮，不用再点一次「下一轮」
+    let t = w.text()
+    expect(t).toContain('下一轮')          // 跑完第一轮后按钮还在
+    expect(t).toContain('改人设')
+    expect(t).toContain('本次预演基于')     // 必须说清谈的是哪一版
+    expect(t).toContain('v1')
+    expect(w.findAll('.msg').length).toBe(2)   // 第一轮已经跑完
     expect(t).toContain('第 1 轮')
     expect(t).toContain('道歉和调整时间这是必须的')   // 说出口的话
     expect(t).toContain('试探对方对赔偿的态度')       // 内部状态也显示了
     // ⭐ 让步与底线冲突时必须标出来 —— 调解员得知道这条不能当边界用
     expect(t).toContain('与底线冲突')
+
+    // 再点一次「下一轮」→ 两条，合计四条
+    await w.findAll('button').find((b) => b.text().includes('下一轮')).trigger('click')
+    for (let i = 0; i < 3; i++) await flushPromises()
+    expect(w.findAll('.msg').length).toBe(4)
   })
 
-  it('预演开着的时候改了条款，要明说谈的还是旧版', async () => {
+  it('预演开着的时候条款锁死，改不了（要改先重来）', async () => {
     const w = await mountApp()
     await openCase(w)
-    await startNeg(w)
 
-    // 还没改动，不该有警告
-    expect(w.text()).not.toContain('本场预演谈的仍是')
-
-    // ⚠️ 案子列表里也有一个「编辑」（和工作台同时挂着），要选方案面板那个
-    await w.findAll('.panel-hd button').find((b) => b.text().trim() === '编辑').trigger('click')
+    // 没开预演时能改
+    await w.find('.ver').trigger('click')
     await flushPromises()
-    await w.find('.clause textarea').setValue('九点前结束练琴，周末也一样。')
-    await flushPromises()
+    expect(w.find('.clause textarea').exists()).toBe(true)
 
-    const t = w.text()
-    expect(t).toContain('本场预演谈的仍是')
-    expect(t).toContain('v1')
+    await w.findAll('button').find((b) => b.text().includes('开始对抗预演')).trigger('click')
+    for (let i = 0; i < 4; i++) await flushPromises()
+
+    // ⭐ 2026-11-22：预演一开跑就锁住 —— 调解员的原话是
+    // 「你编辑了就得重新预演才生效，那我在这里改方案做什么」
+    expect(w.find('.clause textarea').exists()).toBe(false)
+    expect(w.text()).not.toContain('存为版本')
   })
 
   it('出推荐方案后显示逐条方案和接受区间', async () => {
@@ -398,7 +396,7 @@ describe('App 冒烟', () => {
     await flushPromises()
 
     expect(w.text()).toContain('偏甲的一条')          // 默认选中第一份
-    expect(w.text()).toContain('未保存')              // 填进去还只是草稿
+    // 「未保存」那行删掉了 —— 开预演时会自动存一版，草稿这个概念没有了
   })
 
   it('看完预演能往某一方调方案，改动逐条列出，并直接开下一场', async () => {
@@ -463,20 +461,4 @@ describe('App 冒烟', () => {
     expect(patchCalls[0].body.title).toBe('列表里改的')
   })
 
-  it('翻译面板能出结果，红队没找到时要明说而不是留白', async () => {
-    const w = await mountApp()
-    await openCase(w)
-
-    await w.findAll('button').find((b) => b.text().includes('翻译一句话')).trigger('click')
-    await flushPromises()
-
-    await w.find('.el-dialog textarea').setValue('这个必须做到')
-    await w.findAll('button').find((b) => b.text().includes('看这句话')).trigger('click')
-    await flushPromises()
-
-    const t = w.text()
-    expect(t).toContain('要求当面道歉')
-    expect(t).toContain('道歉/尊重')
-    expect(t).toContain('红队没找到真正相反的可能')
-  })
 })

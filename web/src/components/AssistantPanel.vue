@@ -86,7 +86,7 @@ async function send(text) {
 </script>
 
 <template>
-  <el-drawer v-model="open" title="问助手" size="440px" :close-on-click-modal="true">
+  <el-drawer v-model="open" title="解铃助手" size="440px" :close-on-click-modal="true">
     <div class="wrap">
       <div ref="scroller" class="msgs">
         <div v-if="!messages.length && !live" class="empty">

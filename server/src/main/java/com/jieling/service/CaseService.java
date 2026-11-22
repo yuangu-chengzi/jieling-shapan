@@ -145,6 +145,21 @@ public class CaseService {
         return p;
     }
 
+    /**
+     * 删掉一个方案版本。
+     *
+     * <p>预演记录里存了**当时那一版方案的内容快照**（`NegotiationEntity.planJson`），
+     * 所以删版本不会把历史预演弄空 —— 它们本来就不依赖这张表。
+     */
+    @Transactional
+    public boolean deletePlan(String planId) {
+        if (!plans.existsById(planId)) {
+            return false;
+        }
+        plans.deleteById(planId);
+        return true;
+    }
+
     public Optional<Map<String, Object>> plan(String planId) {
         return plans.findById(planId).map(p -> {
             Map<String, Object> m = planView(p);

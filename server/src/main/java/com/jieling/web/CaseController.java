@@ -78,6 +78,15 @@ public class CaseController {
         return service.plan(planId).orElseThrow(() -> new NotFound("没有这个方案版本"));
     }
 
+    /** 删掉一个历史版本。预演记录自带方案快照，删了不会影响已跑过的预演。 */
+    @DeleteMapping("/plans/{planId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deletePlan(@PathVariable String planId) {
+        if (!service.deletePlan(planId)) {
+            throw new NotFound("没有这个方案版本：" + planId);
+        }
+    }
+
     /**
      * AI 起草几份倾向不同的初始方案（预演**之前**用）。
      *

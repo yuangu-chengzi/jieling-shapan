@@ -92,6 +92,7 @@ export const api = {
   createPlan: (caseId, clauses, note = '') =>
     req(`/cases/${caseId}/plans`, json('POST', { clauses, note })),
   getPlan: (planId) => req(`/plans/${planId}`),
+  deletePlan: (planId) => req(`/plans/${planId}`, { method: 'DELETE' }),
 
   // AI 起草候选方案。⚠️ 约 30 秒，界面上必须给等待提示。
   // 结果不落库 —— 选中才填进方案桌，再走「存为版本」。

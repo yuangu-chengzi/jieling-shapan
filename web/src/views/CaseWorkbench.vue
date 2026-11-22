@@ -9,7 +9,6 @@ import PlanCheckDialog from '../components/PlanCheckDialog.vue'
 import LawSearchDialog from '../components/LawSearchDialog.vue'
 import AssistantPanel from '../components/AssistantPanel.vue'
 import PlanOptionsDialog from '../components/PlanOptionsDialog.vue'
-import TranslateDialog from '../components/TranslateDialog.vue'
 
 const props = defineProps({ caseId: { type: String, required: true } })
 const emit = defineEmits(['back'])
@@ -19,13 +18,21 @@ const clauses = ref([])
 const plans = ref([])
 const activePlan = ref(null)
 const planDirty = ref(false)
-const editing = ref(false)
-const saving = ref(false)
+/**
+ * 方案能不能改，**跟着预演走**（2026-11-22 改）。
+ *
+ * 之前是一个「编辑 / 完成」按钮，调解员的原话是：
+ * 「你编辑了就得重新预演才生效，那我在这里改方案做什么」。
+ * 对 —— 预演一开跑，这一版就锁住了，改条款没有任何意义。
+ *
+ * 所以：没开预演时一直可改，开跑之后锁死，点「重来」回到可改。
+ * 按钮本身不需要了，状态就够。
+ */
+const editing = ref(true)
 
 const editDialog = ref(false)
 const editForm = ref(null)
 const editSaving = ref(false)
-const translateOpen = ref(false)
 const optionsOpen = ref(false)
 const checkOpen = ref(false)
 const lawOpen = ref(false)
@@ -53,7 +60,6 @@ function selectPlan(p) {
 /** 起点选择里点了某个已存版本 */
 function onPickPlan(p) {
   selectPlan(p)
-  editing.value = false
 }
 
 /** 起点选择里点「自己写」：清空方案桌，进入编辑。 */
@@ -82,13 +88,52 @@ function removeClause(i) {
   planDirty.value = true
 }
 
-/** 选中一份 AI 起草的方案 → 填进方案桌。**不落库**，还是草稿。 */
+/** 选中一份 AI 起草的方案 → 填进方案桌。**不落库**，开预演时才自动存一版。 */
 function pickOption(o) {
   clauses.value = o.clauses.map((c) => ({ clause_id: String(c.clause_id), text: c.text }))
   activePlan.value = null      // 已经不是任何已存版本了
   planDirty.value = true
-  editing.value = true
-  ElMessage.success(`已填入「${o.label}」，记得点「存为版本」`)
+  ElMessage.success(`已填入「${o.label}」，可以直接改，点「开始对抗预演」时自动存一版`)
+}
+
+// ── 预演开的头/重来：方案的编辑态跟着它走 ──────────────────────────
+function onNegStarted() { editing.value = false }
+function onNegReset() { editing.value = true }
+
+/** 预演开始时服务端自动存的那一版，补进版本列表并选中它 */
+function onPlanSaved(p) {
+  const i = plans.value.findIndex((x) => x.plan_id === p.plan_id)
+  if (i >= 0) plans.value[i] = p
+  else plans.value.push(p)
+  activePlan.value = p
+  planDirty.value = false
+}
+
+/**
+ * 删掉一个历史版本。
+ *
+ * ⚠️ 两个约束：
+ * 1. **预演跑着的时候不能删** —— 这一场谈的就是它，删了左边和右边就对不上
+ * 2. 删的正好是当前选中的那版时，把方案桌一起清空 ——
+ *    否则左边还留着十几条条款、但已经不属于任何版本，看着像没删干净
+ */
+async function deletePlan(p) {
+  if (!editing.value) {
+    ElMessage.warning('预演跑着的时候不能删版本，先点「重来」')
+    return
+  }
+  try {
+    await api.deletePlan(p.plan_id)
+    plans.value = plans.value.filter((x) => x.plan_id !== p.plan_id)
+    if (activePlan.value?.plan_id === p.plan_id) {
+      activePlan.value = null
+      clauses.value = []
+      planDirty.value = false
+    }
+    ElMessage.success(`已删掉 v${p.version}`)
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
 }
 
 /**
@@ -101,21 +146,6 @@ function onRevised(plan) {
   else plans.value.push(plan)
   selectPlan(plan)
   ElMessage.success(`已存为 v${plan.version}，要用它再跑一场请点「重来」`)
-}
-
-async function saveVersion() {
-  saving.value = true
-  try {
-    const p = await api.createPlan(props.caseId, clauses.value, '')
-    plans.value.push(p)
-    activePlan.value = p
-    planDirty.value = false
-    ElMessage.success(`已存为 v${p.version}`)
-  } catch (e) {
-    ElMessage.error(e.message)
-  } finally {
-    saving.value = false
-  }
 }
 
 function openEdit() {
@@ -156,7 +186,6 @@ onMounted(load)
       <el-button link @click="emit('back')">← 案子列表</el-button>
       <span class="wb-title">{{ detail?.title }}</span>
       <div class="spacer" />
-      <el-button size="small" @click="translateOpen = true">翻译一句话</el-button>
       <el-button size="small" @click="openEdit">编辑案子</el-button>
     </div>
 
@@ -180,7 +209,7 @@ onMounted(load)
                   <el-tag v-for="t in p.life_situation" :key="t" size="small" effect="plain">{{ t }}</el-tag>
                 </div>
                 <div v-if="p.bottom_line" class="cond">
-                  <b>底线（仅你可见）：</b>{{ p.bottom_line }}
+                  <b>底线：</b>{{ p.bottom_line }}
                 </div>
               </div>
             </div>
@@ -193,25 +222,23 @@ onMounted(load)
             <el-select
               v-if="plans.length"
               :model-value="activePlan?.plan_id"
-              size="small" style="width: 130px"
-              placeholder="草稿"
+              size="small" style="width: 150px"
+              placeholder="没选版本"
               @update:model-value="(id) => selectPlan(plans.find((p) => p.plan_id === id))"
             >
               <el-option v-for="p in plans" :key="p.plan_id"
                          :label="`v${p.version}${p.note ? ' · ' + p.note : ''}`" :value="p.plan_id" />
             </el-select>
-            <span v-if="planDirty" class="hint" style="color: var(--warn)">· 未保存</span>
-            <!-- 放不下时整组一起换行，不然「存为版本」会孤零零掉到下一行左边 -->
+            <!-- 编辑态跟着预演走：没开预演就能改，开跑就锁死（见 script 里 editing 的注释） -->
             <div class="hd-actions">
               <el-button size="small" :disabled="!clauses.length" @click="checkOpen = true">
                 体检
               </el-button>
               <el-button size="small" @click="lawOpen = true">查法条</el-button>
               <el-button size="small" @click="optionsOpen = true">AI 出方案</el-button>
-              <el-button size="small" @click="editing = !editing">{{ editing ? '完成' : '编辑' }}</el-button>
               <el-button v-if="editing" size="small" @click="addClause">+</el-button>
-              <el-button v-if="editing && planDirty" size="small" type="success"
-                         :loading="saving" @click="saveVersion">存为版本</el-button>
+              <el-button v-if="activePlan" size="small" type="danger" plain
+                         @click="deletePlan(activePlan)">删掉这一版</el-button>
             </div>
           </div>
           <div class="panel-bd">
@@ -221,7 +248,7 @@ onMounted(load)
               @remove="removeClause(i)"
             />
             <div v-if="!clauses.length" class="hint">
-              还没定起点 —— 在右边「对抗预演」里选一份：AI 起草、自己写，或用已存版本
+              还没有方案 —— 在右边「对抗预演」里点「自动生成」或「手动生成」
             </div>
           </div>
         </div>
@@ -249,22 +276,20 @@ onMounted(load)
               @pick-plan="onPickPlan"
               @ask-options="optionsOpen = true"
               @write-own="onWriteOwn"
+              @started="onNegStarted"
+              @reset="onNegReset"
+              @plan-saved="onPlanSaved"
+              @ask-assistant="assistantOpen = true"
             />
           </div>
         </div>
       </section>
     </div>
 
-    <TranslateDialog v-model="translateOpen" :case-id="caseId" :parties="detail?.parties || []" />
     <PlanOptionsDialog v-model="optionsOpen" :case-id="caseId" @pick="pickOption" />
     <PlanCheckDialog v-model="checkOpen" :case-id="caseId" :clauses="clauses" />
     <LawSearchDialog v-model="lawOpen" :case-id="caseId" :clauses="clauses" />
     <AssistantPanel v-model="assistantOpen" :case-id="caseId" />
-
-    <!-- 悬浮问助手：不占版面，随叫随到 -->
-    <div class="assistant-fab" title="问助手：讲清提示、卡住了给个方向" @click="assistantOpen = true">
-      问助手
-    </div>
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />
@@ -299,13 +324,4 @@ onMounted(load)
   .col { overflow: visible; }
 }
 
-/* 悬浮「问助手」。放右下角，避开主舞台 —— 它是随叫随到的旁路，不是主流程 */
-.assistant-fab {
-  position: fixed; right: 22px; bottom: 22px; z-index: 20;
-  padding: 10px 16px; border-radius: 22px;
-  background: var(--accent); color: #fff; font-size: 13px; cursor: pointer;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
-  transition: transform .15s;
-}
-.assistant-fab:hover { transform: translateY(-2px); }
 </style>

@@ -70,9 +70,13 @@ public class DataSeeder implements ApplicationRunner {
                                         p.role(), p.name(), p.position(), p.bottomLine(),
                                         p.lifeSituation(), p.notes()))
                                 .toList())));
+                // 备注留空（2026-11-22）：原来写「预置方案」，界面上就出现
+                // 「v1 · 预置方案」，用户不知道这是什么。现在方案列表里只显示 v1。
+                // 种子方案**不会被自动选中** —— 进案子看到的是空的，
+                // 要用的话在「已经存过的版本」里点一下（演示视频要用这一份）。
                 String clausesJson = caseService.writeJson(c.plan());
                 plans.save(new PlanEntity("p_" + c.caseId(), c.caseId(), 1,
-                        clausesJson, "预置方案"));
+                        clausesJson, ""));
             }
             log.info("已播种 {} 个预置案子", file.cases().size());
         }

@@ -19,8 +19,6 @@ const error = ref('')
 const options = ref([])
 const warnings = ref([])
 const picked = ref('')
-const elapsed = ref(0)
-let timer = null
 
 /**
  * 三个位置先摆好，写一份填一份。
@@ -38,21 +36,7 @@ const resetSlots = () => {
 resetSlots()
 
 // 打开就自动起草 —— 让用户再点一次「生成」是多此一举。
-// 但这一下要调模型、约 30 秒，所以必须显示秒数，否则像卡死了。
-watch(open, (v) => {
-  if (v) generate()
-  else stopTimer()
-})
-
-function startTimer() {
-  elapsed.value = 0
-  stopTimer()
-  timer = setInterval(() => { elapsed.value += 1 }, 1000)
-}
-function stopTimer() {
-  if (timer) clearInterval(timer)
-  timer = null
-}
+watch(open, (v) => { if (v) generate() })
 
 async function generate() {
   loading.value = true
@@ -61,7 +45,6 @@ async function generate() {
   warnings.value = []
   picked.value = ''
   resetSlots()
-  startTimer()
   try {
     const res = await api.planOptionsStream(props.caseId, 3, (ev) => {
       if (ev.type === 'thinking') {
@@ -88,7 +71,6 @@ async function generate() {
     error.value = e.message
   } finally {
     loading.value = false
-    stopTimer()
   }
 }
 
@@ -146,10 +128,6 @@ function use() {
         </div>
       </template>
     </el-radio-group>
-
-    <div v-if="loading" class="hint waiting-foot">
-      已等 {{ elapsed }} 秒。三份分开写，写完一份显示一份 —— 不用等全部完成。
-    </div>
 
     <el-alert v-for="(w, i) in warnings" :key="i" :title="w" type="warning"
               :closable="false" show-icon style="margin-top: 8px" />

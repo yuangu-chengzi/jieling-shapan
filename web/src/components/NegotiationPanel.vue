@@ -18,7 +18,8 @@ const props = defineProps({
   parties: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['revised', 'pick-plan', 'ask-options', 'write-own'])
+const emit = defineEmits(['revised', 'pick-plan', 'ask-options', 'write-own',
+  'started', 'reset', 'plan-saved', 'ask-assistant'])
 
 const neg = ref(null)
 const busy = ref(false)
@@ -143,14 +144,24 @@ const hasInner = (t) => !!t.probing || hasConcession(t) ||
 async function start(clauses = props.clauses, planId = props.planId) {
   const plan = clauses.map((c) => ({ clause_id: c.clause_id, text: c.text }))
   if (!plan.length || !plan[0].text.trim()) {
-    error.value = '方案还是空的，先选一份或写几条'
+    error.value = '方案还是空的，先点「自动生成」或「手动生成」'
     return
   }
   busy.value = true
   error.value = ''
   try {
+    // ── 开跑之前先把这一版存下来 ──────────────────────────────────
+    // 调解员的原话：「你点了开始对抗预演这一版自动保存，不需要草稿这个东西了」。
+    // 所以「存为版本」按钮没了，改成在这里存 —— 只存真正被拿去谈的那一版，
+    // 免得版本列表里堆一堆没跑过的草稿。
+    if (props.planDirty || !planId) {
+      const saved = await api.createPlan(props.caseId, plan, '')
+      emit('plan-saved', saved)
+      planId = saved.plan_id
+    }
     const created = await api.createNegotiation(props.caseId, plan, roundLimit.value, planId)
     neg.value = created
+    emit('started')
     // 人设写得太模糊时提醒一句。**规则在后端**（ai/app/persona_check.py），
     // 前端只负责显示 —— 别在这里加判断。
     for (const h of created.persona_hints || []) {
@@ -159,6 +170,11 @@ async function start(clauses = props.clauses, planId = props.planId) {
     snapshotOpen.value = false
     historyView.value = false
     refreshHistory()
+    // ── 开跑就直接跑第一轮 ────────────────────────────────────────
+    // 原来点了「开始对抗预演」还要再点一次「下一轮」才能看到第一句话 ——
+    // 多这一下没有任何信息量（2026-11-22 用户指出）。
+    busy.value = false
+    await step()
   } catch (e) {
     error.value = e.message
   } finally {
@@ -347,13 +363,13 @@ const kindCls = (k) =>
     : k === '写了也没用' ? 'kind-useless'
       : k === '法律表述瑕疵' ? 'kind-flaw' : 'kind-confirm'
 
-/** 自己写：把现在的方案抄进方案桌，退回到起点选择。 */
+/** 自己改：把现在的方案抄进方案桌，退回到可编辑状态。 */
 function writeOwn() {
   emit('write-own', neg.value ? neg.value.plan : null)
   reset()
 }
 
-/** 起点选择里的「自己写」：从空白开始。 */
+/** 起点选择里的「手动生成」：清空方案桌，自己敲几条。 */
 function writeBlank() {
   emit('write-own', null)
 }
@@ -364,6 +380,8 @@ function reset() {
   snapshotOpen.value = false
   revision.value = null
   historyView.value = false
+  // 回到起点选择 = 方案重新可改（编辑态由工作台管）
+  emit('reset')
 }
 
 // 新的一轮说完，滚到最新那条
@@ -412,6 +430,9 @@ watch(() => streaming.value?.speech, async () => {
         </el-button>
         <!-- 对话一滚，人设卡就跑上去了；而这个按钮正是「每轮之间」最常用的 -->
         <el-button size="small" :disabled="busy" @click="openEdit(roleKeys[0])">改人设</el-button>
+        <!-- 助手原来挂在右下角的悬浮球上，用户说「不起眼」——
+             挪到主工具条里，跟「改人设」并排（2026-11-22） -->
+        <el-button size="small" @click="emit('ask-assistant')">解铃助手</el-button>
         <div class="spacer" />
         <el-button v-if="historyCount" size="small" :disabled="busy" @click="historyOpen = true">
           历次预演（{{ historyCount }}）
@@ -448,8 +469,8 @@ watch(() => streaming.value?.speech, async () => {
       </div>
 
       <div class="start-ways">
-        <el-button size="small" @click="emit('ask-options')">AI 起草 3 份</el-button>
-        <el-button size="small" @click="writeBlank">自己写</el-button>
+        <el-button size="small" @click="emit('ask-options')">自动生成</el-button>
+        <el-button size="small" @click="writeBlank">手动生成</el-button>
       </div>
 
       <template v-if="plans.length">
@@ -459,7 +480,7 @@ watch(() => streaming.value?.speech, async () => {
                :class="{ on: p.plan_id === planId }"
                @click="emit('pick-plan', p)">
             <span class="ver-no">v{{ p.version }}</span>
-            <span class="ver-note">{{ p.note || '（没写备注）' }}</span>
+            <span v-if="p.note" class="ver-note">{{ p.note }}</span>
             <span class="ver-n">{{ p.clauses.length }} 条</span>
           </div>
         </div>
@@ -504,7 +525,7 @@ watch(() => streaming.value?.speech, async () => {
         <!-- 已经有「正在说」的气泡时就别再说「还没开始」—— 两句话同时出现，
              用户会以为系统卡住了 -->
         <div v-if="!turns.length && !streaming" class="empty" style="padding: 44px 20px">
-          还没开始。点「下一轮」让{{ roleKeys[0] ? nameOf(roleKeys[0]) : '第一位当事人' }}先说。
+          还没开始。
         </div>
 
         <template v-for="(t, i) in turns" :key="i">
@@ -526,24 +547,24 @@ watch(() => streaming.value?.speech, async () => {
 
             <!-- 内部状态：给调解员看的，不是当事人说的话，视觉上必须分开 -->
             <div v-if="hasInner(t)" class="inner">
-              <span class="inner-tag">仅你可见</span>
+              <!-- 「仅你可见」和「主动给的」都删掉了（2026-11-22 用户要求）：
+                   虚线框本身已经说明它不是当事人说的话，再挂个标签反而像在解释自己。 -->
               <span v-if="hasConcession(t)" class="inner-i">
-                <b>让步</b>{{ t.conceded }}
-                <!-- 让步的可信度：与底线冲突的不能当对方真实边界用 -->
+                <b>本轮退让</b>{{ t.conceded }}
+                <!-- 让步的可信度：与底线冲突的不能当对方真实边界用。
+                     「换来的」保留 —— 它区分的是「真让了」和「假让了」，
+                     这是这一块唯一有判断价值的信息。 -->
                 <em v-if="t.concession_risk" class="src src-bad">
                   ⚠️ 与底线冲突（{{ t.concession_risk }}）
                 </em>
                 <em v-else-if="t.concession_source === '换来的'" class="src src-ok">
                   换来的
                 </em>
-                <em v-else-if="t.concession_source === '主动给的'" class="src src-meh">
-                  主动给的
-                </em>
               </span>
               <span v-if="t.acceptable_if && t.acceptable_if !== '还不能'" class="inner-i">
-                <b>可接受</b>{{ t.acceptable_if }}
+                <b>松口条件</b>{{ t.acceptable_if }}
               </span>
-              <span v-if="t.probing" class="inner-i"><b>试探</b>{{ t.probing }}</span>
+              <span v-if="t.probing" class="inner-i"><b>试探对方</b>{{ t.probing }}</span>
             </div>
           </div>
           </div>
@@ -629,7 +650,7 @@ watch(() => streaming.value?.speech, async () => {
             偏向{{ nameOf(roleKeys[1]) }}
           </el-button>
           <el-button size="small" :disabled="!!revising" @click="writeOwn">
-            自己写
+            自己改
           </el-button>
           <span v-if="revising" class="hint">· 读完整场对话，约 20 秒</span>
         </div>
