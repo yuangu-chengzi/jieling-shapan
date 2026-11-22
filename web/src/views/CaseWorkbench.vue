@@ -96,6 +96,57 @@ function pickOption(o) {
   ElMessage.success(`已填入「${o.label}」，可以直接改，点「开始对抗预演」时自动存一版`)
 }
 
+// ── 底线写模糊了：就在那一行下面提醒，并给个能改的数 ─────────────────
+//
+// 原来是一开预演就弹一串警告，用户的原话是「这种词就是写在底线」——
+// 提示离现场太远，看到的时候已经开跑了。现在落在当事人卡片里。
+
+/** 这一方有没有「底线没写数字」的提示（规则在 Python，Java 随案子一起带过来） */
+function bottomHint(role) {
+  return (detail.value?.persona_hints || []).find((h) => h.role === role) || null
+}
+
+const suggestBusy = ref('')
+/** role → {suggestion, why}，点过「让 AI 给个数」才有 */
+const suggestions = ref({})
+
+async function askNumber(role) {
+  suggestBusy.value = role
+  try {
+    const r = await api.suggestBottomLine(props.caseId, role)
+    suggestions.value = { ...suggestions.value, [role]: r }
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    suggestBusy.value = ''
+  }
+}
+
+/** 不要这个建议，把这一行收回去 */
+function dismiss(role) {
+  const rest = { ...suggestions.value }
+  delete rest[role]
+  suggestions.value = rest
+}
+
+/** 采用建议：直接写进这一方的底线，走的是和「编辑案子」同一个接口 */
+async function adoptNumber(role) {
+  const s = suggestions.value[role]
+  if (!s) return
+  const parties = (detail.value.parties || []).map((p) =>
+    p.role === role ? { ...p, bottom_line: s.suggestion } : p)
+  try {
+    await api.patchCase(props.caseId, { parties })
+    await load()
+    const rest = { ...suggestions.value }
+    delete rest[role]
+    suggestions.value = rest
+    ElMessage.success('已写进底线')
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
 // ── 预演开的头/重来：方案的编辑态跟着它走 ──────────────────────────
 function onNegStarted() { editing.value = false }
 function onNegReset() { editing.value = true }
@@ -210,6 +261,24 @@ onMounted(load)
                 </div>
                 <div v-if="p.bottom_line" class="cond">
                   <b>底线：</b>{{ p.bottom_line }}
+                </div>
+                <!-- ⚠️ 底线没写具体数字时**就地问一句**（2026-11-22 用户要求）：
+                     提示放在这一行下面，而不是开预演时弹窗 —— 那时候已经晚了。 -->
+                <div v-if="bottomHint(p.role)" class="cond-tip">
+                  <template v-if="suggestions[p.role]">
+                    <div class="cond-tip-hd">建议改成：</div>
+                    <div class="cond-tip-num">{{ suggestions[p.role].suggestion }}</div>
+                    <div class="cond-tip-why">{{ suggestions[p.role].why }}</div>
+                    <div class="cond-tip-act">
+                      <el-button size="small" type="primary" @click="adoptNumber(p.role)">采用</el-button>
+                      <el-button size="small" text @click="dismiss(p.role)">不要</el-button>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <span class="cond-tip-txt">没写具体数字，模型会自己编一个</span>
+                    <el-button size="small" text :loading="suggestBusy === p.role"
+                               @click="askNumber(p.role)">让 AI 给个数</el-button>
+                  </template>
                 </div>
               </div>
             </div>

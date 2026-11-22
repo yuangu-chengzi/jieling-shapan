@@ -390,7 +390,12 @@ describe('App 冒烟', () => {
     expect(t).toContain('偏向甲方')
     expect(t).toContain('偏向乙方')
     expect(t).toContain('鉴定费从 6000 提到 9000')   // why 要显示，光看条款没法选
-    expect(t).toContain('偏乙的一条')
+    // ⭐ 2026-11-22：条款默认收起，只露「标签 + 条数 + 理由」
+    expect(t).toContain('1 条')
+    expect(t).not.toContain('偏乙的一条')
+    await w.findAll('.opt-toggle')[2].trigger('click')   // 展开第三份
+    await flushPromises()
+    expect(w.text()).toContain('偏乙的一条')
 
     await w.findAll('button').find((b) => b.text().includes('填入方案桌')).trigger('click')
     await flushPromises()

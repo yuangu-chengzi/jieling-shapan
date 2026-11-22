@@ -27,10 +27,13 @@ const picked = ref('')
  * 用户以为它是第一份，等他点的时候位置又变了。
  */
 const slots = ref([])
+/** 每份条款展不展开。默认收起 —— 先看倾向和理由，想看细节再点 › */
+const expanded = ref([false, false, false])
 /** 模型「想」了多少字。实测起草方案前 17 秒都在思考，不显示这个就是干等。 */
 const thinkChars = ref(0)
 const resetSlots = () => {
   slots.value = Array.from({ length: 3 }, () => ({ option: null, writing: false }))
+  expanded.value = [false, false, false]
   thinkChars.value = 0
 }
 resetSlots()
@@ -88,7 +91,7 @@ function use() {
 
     <div class="lead hint">
       <template v-if="slots.some((s) => s.option)">
-        选中一份 → 填进方案桌。<b>填进去还只是草稿</b>，要再点「存为版本」才算数。
+        选中一份 → 填进方案桌，可以接着改。<b>点「开始对抗预演」时会自动存成一版</b>。
       </template>
       <!-- ⚠️ 必须把「模型在想」和「模型在写」分开说。
            只显示「正在起草」的话，前 17 秒看起来和卡死没区别 —— 而那是
@@ -110,11 +113,20 @@ function use() {
           class="opt" :class="{ on: picked === s.option.key }"
           @click="picked = s.option.key"
         >
-          <el-radio :value="s.option.key" class="opt-radio">
-            <span class="opt-label">{{ s.option.label }}</span>
-          </el-radio>
+          <!-- 默认只露一行：标签 + 条数 + 一句话理由。
+               三份条款全展开的话，第一眼要读十几条，光看就要一分钟
+               （2026-11-22 用户：「第一眼全看一遍有点费时间」）。 -->
+          <div class="opt-hd">
+            <el-radio :value="s.option.key" class="opt-radio">
+              <span class="opt-label">{{ s.option.label }}</span>
+              <span class="opt-n">{{ s.option.clauses.length }} 条</span>
+            </el-radio>
+            <button class="opt-toggle" :class="{ open: expanded[i] }"
+                    :title="expanded[i] ? '收起条款' : '展开条款'"
+                    @click.stop="expanded[i] = !expanded[i]">›</button>
+          </div>
           <div class="opt-why">{{ s.option.why }}</div>
-          <ol class="opt-clauses">
+          <ol v-if="expanded[i]" class="opt-clauses">
             <li v-for="c in s.option.clauses" :key="c.clause_id">{{ c.text }}</li>
           </ol>
         </div>
@@ -185,4 +197,16 @@ function use() {
   margin: 0 0 0 24px; padding-left: 18px;
   font-size: 13px; line-height: 1.85; color: var(--text);
 }
+.opt-hd { display: flex; align-items: center; gap: 6px; }
+.opt-n { margin-left: 8px; font-size: 12px; color: var(--text-2); font-weight: 400; }
+.opt-toggle {
+  margin-left: auto; flex: 0 0 auto;
+  width: 24px; height: 24px; line-height: 1;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: #fff; color: var(--text-2);
+  font-size: 17px; cursor: pointer;
+  transition: transform .15s, background .15s;
+}
+.opt-toggle:hover { background: var(--accent-soft); }
+.opt-toggle.open { transform: rotate(90deg); }
 </style>

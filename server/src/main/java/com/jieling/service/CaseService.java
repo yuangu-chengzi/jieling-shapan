@@ -269,6 +269,21 @@ public class CaseService {
         return personas;
     }
 
+    /**
+     * 给「补底线」用的输入：案情 + 两方人设 + 补谁。
+     *
+     * <p>和 {@link #simulationInput} 一样，Python 那边是无状态的，得把上下文整套传过去。
+     */
+    public Map<String, Object> bottomLineInput(String caseId, String role) {
+        CaseEntity c = cases.findById(caseId)
+                .orElseThrow(() -> new IllegalArgumentException("没有这个案子：" + caseId));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("summary", c.getSummary());
+        m.put("parties", personasOf(c));
+        m.put("role", role);
+        return m;
+    }
+
     /** 给预演服务用：把一个案子的实体整理成 Python 需要的输入。 */
     public Map<String, Object> simulationInput(CaseEntity c, List<Dtos.Clause> clauseList) {
         Map<String, Object> m = new LinkedHashMap<>();

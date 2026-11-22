@@ -94,6 +94,10 @@ export const api = {
   getPlan: (planId) => req(`/plans/${planId}`),
   deletePlan: (planId) => req(`/plans/${planId}`, { method: 'DELETE' }),
 
+  /** 底线写模糊了，让模型按案情补一个数字。**约 3 秒**，只在用户点了才调。 */
+  suggestBottomLine: (caseId, role) =>
+    req(`/cases/${caseId}/suggest-bottom-line`, json('POST', { role })),
+
   // AI 起草候选方案。⚠️ 约 30 秒，界面上必须给等待提示。
   // 结果不落库 —— 选中才填进方案桌，再走「存为版本」。
   planOptions: (caseId, count = 3) =>

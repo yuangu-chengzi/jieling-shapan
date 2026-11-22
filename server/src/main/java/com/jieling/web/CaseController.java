@@ -44,7 +44,19 @@ public class CaseController {
 
     @GetMapping("/cases/{caseId}")
     public Map<String, Object> get(@PathVariable String caseId) {
-        return service.detail(caseId).orElseThrow(() -> new NotFound("没有这个案子：" + caseId));
+        Map<String, Object> d = service.detail(caseId)
+                .orElseThrow(() -> new NotFound("没有这个案子：" + caseId));
+        // 底线写模糊的当事人，界面上要**就地在那一行下面**提醒（2026-11-22 用户要求）。
+        // 判定是 Python 的纯规则（不调模型，毫秒级）；Python 挂了就静默跳过 ——
+        // 提醒不到不等于案子打不开。
+        try {
+            d.put("persona_hints", python.personaCheck(
+                    Map.of("parties", service.personasOf(
+                            service.entity(caseId).orElseThrow()))).get("hints"));
+        } catch (Exception ignored) {
+            // 拿不到就不显示提示
+        }
+        return d;
     }
 
     @PatchMapping("/cases/{caseId}")
@@ -76,6 +88,18 @@ public class CaseController {
     @GetMapping("/plans/{planId}")
     public Map<String, Object> getPlan(@PathVariable String planId) {
         return service.plan(planId).orElseThrow(() -> new NotFound("没有这个方案版本"));
+    }
+
+    /**
+     * 底线写模糊了，让模型按案情补一个具体数字。
+     *
+     * <p>**要调模型**（约 3 秒），所以只在调解员点了「让 AI 给个数」时才走这里 ——
+     * 不能进案子就自动调。返回的只是建议，采用与否由前端 PATCH 案子决定。
+     */
+    @PostMapping("/cases/{caseId}/suggest-bottom-line")
+    public JsonNode suggestBottomLine(@PathVariable String caseId,
+                                      @Valid @RequestBody Dtos.BottomLineAsk req) throws Exception {
+        return python.suggestBottomLine(service.bottomLineInput(caseId, req.role()));
     }
 
     /** 删掉一个历史版本。预演记录自带方案快照，删了不会影响已跑过的预演。 */

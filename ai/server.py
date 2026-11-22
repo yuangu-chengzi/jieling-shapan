@@ -38,6 +38,7 @@ from app import plan_check as pc
 from app import plan_gen as pg
 from app import assistant
 from app import persona_check as pcheck
+from app import bottom_line as bl
 from app.rag import cases, cite, statutes
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
@@ -681,6 +682,25 @@ def internal_persona_check(body: PersonaCheckIn):
     """
     hits = pcheck.check({k: v.model_dump() for k, v in body.parties.items()})
     return {"hints": [h.as_dict() for h in hits]}
+
+
+class SuggestBottomIn(BaseModel):
+    summary: str = ""
+    parties: dict[str, NegPersona] = Field(default_factory=dict)
+    role: str
+
+
+@app.post("/internal/suggest-bottom-line")
+def internal_suggest_bottom_line(body: SuggestBottomIn):
+    """给一条写模糊的底线，让模型按案情补一个具体数字。
+
+    ⚠️ 这是**建议**，不是判断。调解员点「采用」之前，界面上要能看见它在建议什么。
+    """
+    personas = {k: ng.Persona(**v.model_dump()) for k, v in body.parties.items()}
+    out, err = bl.suggest(_client(), body.summary, personas, body.role)
+    if out is None:
+        _err(502, "suggest_failed", err)
+    return out
 
 
 class PlanCheckIn(BaseModel):

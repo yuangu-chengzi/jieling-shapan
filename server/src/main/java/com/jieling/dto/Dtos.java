@@ -34,6 +34,9 @@ public final class Dtos {
 
     public record CasePatch(String title, String summary, List<Party> parties) {}
 
+    /** 让模型给某一方的底线补一个具体数字。role 指明补谁。 */
+    public record BottomLineAsk(@NotBlank String role) {}
+
     public record Clause(@NotBlank String clauseId, @NotBlank String text) {}
 
     public record PlanCreate(

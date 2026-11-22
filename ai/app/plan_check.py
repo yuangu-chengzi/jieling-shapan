@@ -142,9 +142,9 @@ def check_third_party_duty(clause_id: str, text: str) -> Finding | None:
         inner = [o.start() for o in _ORG_RE.finditer(tail, 0, duty.start())]
         begin = m.end() + inner[-1] if inner else m.start()
         return Finding(clause_id, "写了也没用",
-                       f"第{clause_id}条里这句给案外人派了活：「{_sentence_from(text, begin)}」。"
-                       f"调解协议只能约束当事人，对物业/房管/居委会没有约束力 —— "
-                       f"这一句写上去也没有强制力，要么改成由当事人自己去做，要么另走正式渠道")
+                       f"「{_sentence_from(text, begin)}」这一句，是给协议外面的人派的活。"
+                       f"调解协议只管得住签字的两方，物业、居委会不吃这一套，"
+                       f"写上去也执行不了。换成当事人自己去做，或者把这一句拿掉。")
     return None
 
 
@@ -153,9 +153,8 @@ def check_old_agreement(clause_id: str, text: str) -> Finding | None:
     if not m:
         return None
     return Finding(clause_id, "会被打回",
-                   f"第{clause_id}条里这句让原有协议失效：「{m.group(0)}」。"
-                   f"万一新协议没履行完，当事人就两头落空 —— "
-                   f"谈的时候对方会因为怕失去原有保障而拒签")
+                   f"「{m.group(0)}」把原来那份协议作废了。新协议万一没履行完，"
+                   f"当事人两头落空；谈到这一句，对方多半不肯签。")
 
 
 def check_private_space(clause_id: str, text: str) -> Finding | None:
@@ -163,9 +162,9 @@ def check_private_space(clause_id: str, text: str) -> Finding | None:
     if not m:
         return None
     return Finding(clause_id, "会被打回",
-                   f"第{clause_id}条里这句要求一方让对方进自己家里：「{m.group(0)}」。"
-                   f"钱赔完之后再要求开放住所，当事人大概率抵触 —— "
-                   f"改成看照片、看验收单，或者由第三方去看")
+                   f"第{clause_id}条要求一方让人进自己家里：「{m.group(0)}」。"
+                   f"钱都赔完了还要开门，多数人到这里就翻脸。"
+                   f"改成看照片、看验收单，或者让第三方去看。")
 
 
 def check_harsh_penalty(clause_id: str, text: str) -> Finding | None:
@@ -175,10 +174,9 @@ def check_harsh_penalty(clause_id: str, text: str) -> Finding | None:
     if _CAP.search(text):
         return None
     return Finding(clause_id, "会被打回",
-                   f"第{clause_id}条里这句是「一次不合格就付全额，再加违约金」："
-                   f"「{_sentence_from(text, full.start())}」。"
-                   f"修复本身有技术不确定性，罚这么重当事人会强烈抵触 —— "
-                   f"建议给一次返工机会、分档设置后果")
+                   f"「{_sentence_from(text, full.start())}」——一次不合格就付全额，还加违约金。"
+                   f"修东西本来就会反复，罚这么重没人愿意签。"
+                   f"给一次返工机会，后果分档写。")
 
 
 # 单个中文数字。`validate.cn_to_number` 不认这类 —— 它是给「三万」「八千」
@@ -216,10 +214,9 @@ def check_usury(clause_id: str, text: str) -> Finding | None:
             continue
         yearly = rate * 365 * 100
         return Finding(clause_id, "会被打回",
-                       f"第{clause_id}条这里的日利率是「{m.group(0)}」，"
-                       f"折合年化约 {yearly:.0f}%。这个标准过高，"
-                       f"对方一定会拿「过分高于实际损失」来抗辩 —— "
-                       f"建议降到日万分之五以内，或者按实际损失约定")
+                       f"日利率「{m.group(0)}」，折合年化约 {yearly:.0f}%。"
+                       f"这个数对方一定拿「过分高于实际损失」来抗辩。"
+                       f"降到日万分之五以内，或者按实际损失约定。")
     return None
 
 
@@ -234,11 +231,12 @@ def check_enforcement(clause_id: str, text: str) -> Finding | None:
     if not _ENFORCE_BASIS.search(text):
         return None        # 没提到协议/不履行/违约，指向不明，不判
     return Finding(clause_id, "法律表述瑕疵",
-                   f"第{clause_id}条里这句直接拿调解协议去申请强制执行："
-                   f"「{_sentence_from(text, m.start())}」。"
-                   f"人民调解协议本身不能直接强制执行，必须先经司法确认 —— "
-                   f"不写这一步，法院在司法确认环节会驳回；"
-                   f"改成「经司法确认后申请强制执行」")
+                   # 引文往前多带 14 个字：「申请强制执行」这五个字看不出在说什么，
+                   # 带上「凭本协议直接向法院」才读得懂
+                   f"「{_sentence_from(text, max(0, m.start() - 14))}」。"
+                   f"人民调解协议不能直接拿去强制执行，得先经司法确认。"
+                   f"不写这一步，法院在司法确认环节会驳回。"
+                   f"改成「经司法确认后申请强制执行」。")
 
 
 # ── ⓪ 撞法律强制规定：消防通道 / 违法建设 ───────────────────────────
@@ -317,11 +315,10 @@ def check_legal_constraint(clause_id: str, text: str) -> Finding | None:
         if why:
             return Finding(
                 clause_id, "法律表述瑕疵",
-                f"第{clause_id}条{why}。"
-                f"《消防法》第二十八条规定：「任何单位、个人不得……占用、堵塞、封闭"
-                f"疏散通道、安全出口、消防车通道」——**这一条法律不允许协商**，"
-                f"双方都同意也不行，法院在司法确认环节会驳回。"
-                f"要么改成明确排除妨碍，要么这一条不要写")
+                f"第{clause_id}条{why}。《消防法》第二十八条写着「任何单位、个人不得……占用、堵塞、"
+                f"封闭疏散通道、安全出口、消防车通道」。这一条法律不允许协商，"
+                f"双方都同意也不行，司法确认时会被驳。"
+                f"要么明确排除妨碍，要么别写这一条。")
     # ② 违法建设被约定保留
     bad = _ILLEGAL_BUILD.search(text)
     if bad:
@@ -329,10 +326,9 @@ def check_legal_constraint(clause_id: str, text: str) -> Finding | None:
         if keep and not _negated(text, keep.start()):
             return Finding(
                 clause_id, "法律表述瑕疵",
-                f"第{clause_id}条约定保留「{bad.group(0)}」。《城乡规划法》第六十四条规定，"
-                f"未取得建设工程规划许可证或者未按照许可证规定进行建设的，"
-                f"由城乡规划主管部门责令停止建设、限期改正，无法改正的限期拆除 —— "
-                f"**这不是双方能商量的事**，调解协议约定保留，法院不会确认")
+                f"约定保留「{bad.group(0)}」。《城乡规划法》第六十四条规定，"
+                f"未取得规划许可就建设的，要限期改正，改不了就限期拆除。"
+                f"这不是双方能商量的事，协议里约定保留，法院不会确认。")
     return None
 
 
