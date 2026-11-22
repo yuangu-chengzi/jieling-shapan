@@ -54,6 +54,9 @@ SYS_ASSISTANT = """你是「解铃沙盘」里的助手，服务对象是**人�
     「这样写他多半会松口」「估计会反对」
   - ✅ 可以写：「预演里第 3 轮他说过……」（有出处）、
     「这一点预演里还没谈到」「这条没有碰他的底线诉求」
+  - ⚠️ 提到某一轮时**引用原话**，别只说「第 4 句」——
+    调解员不知道第 4 句是哪句（2026-11-22 用户原话）。
+    下面「最近几轮双方说了什么」里有原话，照抄那一句。
   - 区别就一条：**说的是已经发生的事，还是你猜的下一步**。
 - **不要判断谁对谁错。** 这个系统不做裁决，你也不做。
 - **不要自己编条号。** 只能用下面「参考条文」里给出的条号，而且条号要照抄。
@@ -69,7 +72,7 @@ SYS_ASSISTANT = """你是「解铃沙盘」里的助手，服务对象是**人�
 这个界面上不渲染，星号会原样显示出来，看起来像乱码。要分句就用中文标点。
 """
 
-USER_ASSISTANT = """{case_block}{stage_block}{plan_block}{find_block}
+USER_ASSISTANT = """{case_block}{stage_block}{plan_block}{find_block}{talk_block}
 参考条文（**只能引用这里的条号**）：
 {sources}
 
@@ -149,6 +152,7 @@ def build_user(
     case: dict | None = None,
     plan: list[dict] | None = None,
     findings: list[dict] | None = None,
+    turns: list[dict] | None = None,
     stage: str = "",
     sources: list,
 ) -> str:
@@ -170,6 +174,12 @@ def build_user(
         "方案体检已经标出来的问题",
         "；".join(f"【{f.get('kind','')}】{f.get('message','')}"
                  for f in (findings or []) if f.get("message")))
+    # ⚠️ 2026-11-22：原来只给「第 N 句」这个数字，助手只能答「卡在第四句」，
+    # 调解员不知道是哪句话。现在把原话给它，要求它引用内容。
+    talk_block = _block(
+        "最近几轮双方说了什么（原话）",
+        "\n".join(f"第{t.get('round','?')}轮 {t.get('speaker','')}：{t.get('speech','')}"
+                  for t in (turns or []) if t.get("speech")))
 
     # 法名不能写死 —— 库里还有消防法、人民调解法
     src = "\n".join(
@@ -178,28 +188,38 @@ def build_user(
 
     return USER_ASSISTANT.format(
         case_block=case_block, stage_block=stage_block, plan_block=plan_block,
-        find_block=find_block, sources=src, question=question)
+        find_block=find_block, talk_block=talk_block, sources=src, question=question)
 
 
-def check_citations(reply: str, allowed: list) -> list[str]:
-    """回答里提到的条号，必须都在本次检索结果里。
+def check_citations(reply: str, allowed: list, plan_max: int = 0) -> list[str]:
+    """回答里提到的**法条**条号，必须都在本次检索结果里。
 
     模型特别喜欢在解释时说「根据第 288 条」—— 而那条可能根本没被检索到，
     或者条号记串了（第 288 条是原则，第 291 条才是通行）。
     这种错**必须在返回前拦住**：界面上一条错法条比没有更糟。
+
+    ⚠️ 2026-11-22：**方案条款不是法条。** 助手引用「方案第 3 条」时，
+    原来会被当成编造的法条报出来（实测：「回答里提到了没核对上的条号：
+    第3条、第4条」）。现在：条号 ≤ 方案条数、且前面没有《》的，当条款引用放过去。
+    宁可漏报，也不要在界面上喊一次假的狼来了。
     """
     ok = {s.article_no for s in allowed}
     bad = []
     for m in _CITE.finditer(reply or ""):
         no = _cn_to_int(m.group(1))
-        if no and no not in ok:
-            bad.append(m.group(0))
+        if not no or no in ok:
+            continue
+        before = (reply or "")[max(0, m.start() - 1):m.start()]
+        if plan_max and no <= plan_max and before != "》":
+            continue          # 说的是方案条款，不是法条
+        bad.append(m.group(0))
     return bad
 
 
 def answer(client: MaaSClient, question: str, *, history: list[dict] | None = None,
            case: dict | None = None, plan: list[dict] | None = None,
-           findings: list[dict] | None = None, stage: str = "",
+           findings: list[dict] | None = None, turns: list[dict] | None = None,
+           stage: str = "",
            on_delta=None) -> Answer:
     """回答一个问题。
 
@@ -244,7 +264,7 @@ def answer(client: MaaSClient, question: str, *, history: list[dict] | None = No
 
     system = SYS_ASSISTANT
     user = build_user(question, case=case, plan=plan, findings=findings,
-                      stage=stage, sources=sources)
+                      turns=turns, stage=stage, sources=sources)
 
     # 历史单独拼在 system 之后、user 之前，不塞进 user 里 ——
     # 塞进去会让「参考条文只能引用这里的」这条规则离用户的话太远。
@@ -266,7 +286,9 @@ def answer(client: MaaSClient, question: str, *, history: list[dict] | None = No
         "chapter": s.chapter,
     } for s in sources]
 
-    bad = check_citations(out.reply, sources)
+    bad = check_citations(out.reply, sources,
+                          plan_max=max((int(c.get('clause_id', 0)) for c in (plan or [])),
+                                       default=0))
     if bad:
         # ⚠️ 不改写回答 —— 改了就变成我们替它编。
         # 但必须让调解员知道：这句话里的条号没核对上。

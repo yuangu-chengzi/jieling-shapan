@@ -64,6 +64,23 @@ def test_arabic_article_number_works():
     assert check_citations("第1254条讲高空抛物", [S288]) == ["第1254条"]
 
 
+def test_plan_clause_numbers_are_not_citations():
+    """⭐ 2026-11-22 实测误报：助手说「方案第 3 条」被当成编造的法条。
+
+    方案最多十几条，所以：条号 ≤ 方案条数、前面又不是《》的，当条款引用放过。
+    宁可漏报 —— 界面上喊一次假狼来了，调解员就不信这个警告了。
+    """
+    reply = "方案第3条和第4条还没落地，第2轮乙方原话是「道歉的事先放一边」"
+    assert check_citations(reply, [S288], plan_max=5) == []
+
+
+def test_real_citation_still_flagged_when_plan_is_short():
+    """放行条款引用，不能把真的法条一起放掉。"""
+    assert check_citations("按第288条，邻里应当互相体谅", [], plan_max=5) == ["第288条"]
+    # 《》后面跟的，一律当法条
+    assert check_citations("《民法典》第3条", [], plan_max=5) == ["第3条"]
+
+
 def test_direct_lookup_by_number():
     """点名问某一条时直接查表 —— BM25 对「第288条」这种输入几乎必然失手。"""
     s = law_rag.default_index().get(288)

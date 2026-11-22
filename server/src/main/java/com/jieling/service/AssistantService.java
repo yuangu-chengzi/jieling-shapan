@@ -77,6 +77,10 @@ public class AssistantService {
         payload.put("case", caseBlock(c));
         payload.put("plan", currentPlan(caseId));
         payload.put("findings", latestFindings(caseId));
+        // ⚠️ 2026-11-22：原来只给「第 N 句」这个数字，助手就只能答
+        // 「预演卡在第四句」—— 调解员根本不知道第四句是哪句。
+        // 现在把最近几轮的**原话**一起给它，让它引用内容而不是序号。
+        payload.put("turns", recentTurns(caseId));
         payload.put("stage", stage(caseId));
 
         JsonNode[] finalEvent = new JsonNode[1];
@@ -178,6 +182,38 @@ public class AssistantService {
             return out;
         }
         return List.of();
+    }
+
+    /**
+     * 最近一场预演里的原话（最多 8 句，每句截 120 字）。
+     *
+     * <p>只给说出口的 `speech`，**不给内部状态** —— 内部立场是模拟出来的，
+     * 助手拿它当事实说会误导人（和 `latestFindings` 只取 `caution` 是同一个理由）。
+     */
+    private List<Map<String, Object>> recentTurns(String caseId) {
+        List<NegotiationEntity> negs = negotiations.findByCaseIdOrderByCreatedAtDesc(caseId);
+        if (negs.isEmpty()) {
+            return List.of();
+        }
+        JsonNode arr = cases.parse(negs.get(0).getTurnsJson());
+        if (arr == null || !arr.isArray()) {
+            return List.of();
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        int from = Math.max(0, arr.size() - 8);
+        for (int i = from; i < arr.size(); i++) {
+            JsonNode t = arr.get(i);
+            String speech = t.path("speech").asText("");
+            if (speech.isBlank()) {
+                continue;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("round", t.path("round_no").asInt());
+            m.put("speaker", t.path("speaker").asText(""));
+            m.put("speech", speech.length() > 120 ? speech.substring(0, 120) + "…" : speech);
+            out.add(m);
+        }
+        return out;
     }
 
     private String stage(String caseId) {

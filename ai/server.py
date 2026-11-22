@@ -775,6 +775,9 @@ class AssistantIn(BaseModel):
     case: dict = Field(default_factory=dict)
     plan: list[ClauseIn] = Field(default_factory=list)
     findings: list[dict] = Field(default_factory=list)
+    #: 最近几轮的原话。给了它，助手才能说「他第四句说的『你这不叫宽限』」，
+    #: 而不是「预演卡在第四句」
+    turns: list[dict] = Field(default_factory=list)
     stage: str = ""
 
 
@@ -805,6 +808,7 @@ def internal_assistant_chat(body: AssistantIn):
                 case=body.case,
                 plan=[c.model_dump() for c in body.plan],
                 findings=body.findings,
+                turns=body.turns,
                 stage=body.stage,
                 on_delta=lambda t: q.put({"type": "delta", "text": t}))
             q.put({"type": "done", "reply": ans.reply,
