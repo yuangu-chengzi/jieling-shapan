@@ -237,6 +237,11 @@ onMounted(load)
       <el-button link @click="emit('back')">← 案子列表</el-button>
       <span class="wb-title">{{ detail?.title }}</span>
       <div class="spacer" />
+      <!-- 体检和查法条挪进助手之后，**得有个没开预演也能点开的入口** ——
+           助手原来只挂在预演工具条里，而体检的价值恰恰是「不用跑预演就能查」 -->
+      <el-button size="small" type="primary" plain @click="assistantOpen = true">
+        解铃助手
+      </el-button>
       <el-button size="small" @click="openEdit">编辑案子</el-button>
     </div>
 
@@ -300,10 +305,7 @@ onMounted(load)
             </el-select>
             <!-- 编辑态跟着预演走：没开预演就能改，开跑就锁死（见 script 里 editing 的注释） -->
             <div class="hd-actions">
-              <el-button size="small" :disabled="!clauses.length" @click="checkOpen = true">
-                体检
-              </el-button>
-              <el-button size="small" @click="lawOpen = true">查法条</el-button>
+              <!-- 「体检」「查法条」挪进解铃助手了（2026-11-22：用户说太不显眼） -->
               <el-button size="small" @click="optionsOpen = true">AI 出方案</el-button>
               <el-button v-if="editing" size="small" @click="addClause">+</el-button>
               <el-button v-if="activePlan" size="small" type="danger" plain
@@ -358,7 +360,8 @@ onMounted(load)
     <PlanOptionsDialog v-model="optionsOpen" :case-id="caseId" @pick="pickOption" />
     <PlanCheckDialog v-model="checkOpen" :case-id="caseId" :clauses="clauses" />
     <LawSearchDialog v-model="lawOpen" :case-id="caseId" :clauses="clauses" />
-    <AssistantPanel v-model="assistantOpen" :case-id="caseId" />
+    <AssistantPanel v-model="assistantOpen" :case-id="caseId"
+                    @open-check="checkOpen = true" @open-law="lawOpen = true" />
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />

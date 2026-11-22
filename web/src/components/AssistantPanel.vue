@@ -17,6 +17,9 @@ const props = defineProps({
   caseId: { type: String, required: true },
 })
 const open = defineModel({ type: Boolean, default: false })
+// 助手抽屉里也放两个入口（2026-11-22）：原来它们挤在方案面板的标题行里，
+// 用户的原话是「太不显眼」。放这儿，和「讲清提示」是同一件事。
+const emit = defineEmits(['open-check', 'open-law'])
 
 const messages = ref([])
 const draft = ref('')
@@ -26,10 +29,12 @@ const error = ref('')
 const live = ref('')
 const scroller = ref(null)
 
+/** 开场示例。**短一点、具体一点** —— 用户说原来那版「有点丑」，
+ *  三条都长得像考试题。改成一句一个人会真的问出口的话。 */
 const SUGGESTIONS = [
-  '这四类问题（会被打回 / 写了也没用 / 要先确认 / 法律表述瑕疵）有什么区别？',
-  '现在谈不下去了，下一步该做什么？',
-  '第 288 条是什么意思？',
+  { q: '体检标的四类问题有什么区别？', t: '四类问题' },
+  { q: '现在谈不下去了，下一步该做什么？', t: '卡住了怎么办' },
+  { q: '方案里这条为什么会被打回？', t: '解释某个提示' },
 ]
 
 watch(open, async (v) => {
@@ -87,6 +92,11 @@ async function send(text) {
 
 <template>
   <el-drawer v-model="open" title="解铃助手" size="440px" :close-on-click-modal="true">
+    <div class="tools">
+      <el-button size="small" @click="emit('open-check')">方案体检</el-button>
+      <el-button size="small" @click="emit('open-law')">查法条 / 类案</el-button>
+      <span class="tools-hint">这两个不调模型，几十毫秒</span>
+    </div>
     <div class="wrap">
       <div ref="scroller" class="msgs">
         <div v-if="!messages.length && !live" class="empty">
@@ -95,7 +105,10 @@ async function send(text) {
             讲清某个提示是什么意思、卡住了给个方向、某个法条怎么说的。
           </div>
           <div class="sugs">
-            <div v-for="s in SUGGESTIONS" :key="s" class="sug" @click="send(s)">{{ s }}</div>
+            <div v-for="s in SUGGESTIONS" :key="s.q" class="sug" @click="send(s.q)">
+              <span class="sug-t">{{ s.t }}</span>
+              <span class="sug-q">{{ s.q }}</span>
+            </div>
           </div>
           <div class="empty-foot">
             它不写方案、不猜当事人会怎么反应、也不判断谁对谁错 —— 那些是预演和你的工作。
@@ -152,6 +165,11 @@ async function send(text) {
 </template>
 
 <style scoped>
+.tools {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 16px 10px;
+}
+.tools-hint { font-size: 12px; color: var(--muted, #888); margin-left: auto; }
 .wrap { display: flex; flex-direction: column; height: 100%; }
 .msgs { flex: 1; overflow-y: auto; padding-right: 4px; }
 
@@ -160,10 +178,14 @@ async function send(text) {
 .empty-sub { font-size: 13px; color: var(--text-2); line-height: 1.7; }
 .sugs { margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
 .sug {
-  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
-  font-size: 13px; cursor: pointer; background: #fafbfc;
+  display: flex; align-items: baseline; gap: 8px;
+  border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
+  font-size: 13px; cursor: pointer; background: #fff;
+  transition: border-color .15s, box-shadow .15s;
 }
-.sug:hover { border-color: var(--accent); }
+.sug:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, .06); }
+.sug-t { flex: 0 0 auto; font-weight: 600; color: var(--accent); }
+.sug-q { color: var(--text-2); font-size: 12px; }
 .empty-foot {
   margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--border);
   font-size: 12px; color: var(--text-2); line-height: 1.7;

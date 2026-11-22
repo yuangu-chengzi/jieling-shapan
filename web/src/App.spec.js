@@ -359,15 +359,16 @@ describe('App 冒烟', () => {
     const w = await mountApp()
     await openCase(w)
 
-    // 还没选起点时条款是空的，按钮该是灰的
-    const btn = () => w.findAll('.panel-hd button').find((b) => b.text().trim() === '体检')
-    expect(btn().attributes('disabled')).toBeDefined()
+    // ⭐ 2026-11-22：体检入口挪进了解铃助手（顶栏那个按钮）。
+    // 之前它挤在方案面板标题行里，用户说太不显眼。
+    expect(w.findAll('.panel-hd button').some((b) => b.text().trim() === '体检')).toBe(false)
 
     await w.find('.ver').trigger('click')      // 选 v1，条款才出现
     await flushPromises()
-    expect(btn().attributes('disabled')).toBeUndefined()
 
-    await btn().trigger('click')
+    await w.findAll('button').find((b) => b.text().includes('解铃助手')).trigger('click')
+    await flushPromises()
+    await w.findAll('.tools button').find((b) => b.text().includes('方案体检')).trigger('click')
     await flushPromises()
 
     const t = w.text()
