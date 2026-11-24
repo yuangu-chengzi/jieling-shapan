@@ -18,6 +18,8 @@ const editSaving = ref(false)
  * 用户有时候只是想问个通用问题，不该逼他先开一个案子。
  */
 const assistantOpen = ref(false)
+/** 主页助手的会话：这一页里常驻，页面刷新才换 */
+const assistantSession = ref('')
 
 const blank = () => ({
   title: '',
@@ -164,7 +166,7 @@ onMounted(load)
     </div>
 
     <!-- 没有案子的助手：只回答通用问题，会话列表里按时间标 -->
-    <AssistantPanel v-model="assistantOpen" />
+    <AssistantPanel v-model="assistantOpen" v-model:session-id="assistantSession" />
 
     <el-dialog v-model="dialog" title="新建案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-model="form" allow-remove-party />

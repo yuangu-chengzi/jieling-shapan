@@ -72,9 +72,16 @@ public class AssistantService {
         return sessionView(sessionRepo.save(s));
     }
 
-    /** 历史会话：最近的在前。带案子标题快照 —— 案子删了也看得出是哪个案子。 */
+    /**
+     * 历史会话：最近的在前。带案子标题快照 —— 案子删了也看得出是哪个案子。
+     *
+     * <p>⚠️ **一句话没说过的会话不列出来**（2026-11-24 用户反馈：
+     * 「点了一下解铃助手什么都不输入就算一个历史会话」）。
+     * 前端已经改成「发第一句才建会话」，这里再兜一道 —— 库里已有的空会话也不再露出。
+     */
     public List<Map<String, Object>> sessions() {
         return sessionRepo.findAllByOrderByLastAtDesc(Pageable.ofSize(50)).stream()
+                .filter(s -> repo.countBySessionId(s.getSessionId()) > 0)
                 .map(this::sessionView).toList();
     }
 

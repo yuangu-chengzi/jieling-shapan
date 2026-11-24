@@ -134,12 +134,20 @@ function mockFetch() {
       })
     }
     if (u.includes('/plan-check')) {
+      // 2026-11-24：体检改成「逐条打勾」，界面读的是 checklist
       return ok({
         findings: [
           { clause_id: '2', kind: '写了也没用',
             message: '第 2 条里这句给案外人派了活：「物业公司须在7日内修复」' },
-          { clause_id: '3', kind: '要先确认',
-            message: '第 3 条里出现了「道歉」，而人设底线写着绝不让' },
+        ],
+        checklist: [
+          { name: '会给案外人派活', hint: '物业、居委会、房管所不受调解协议约束', ok: false,
+            items: [{ clause_id: '2',
+                      message: '「物业公司须在7日内修复」这一句，是给协议外面的人派的活。' }] },
+          { name: '撞法律强制规定', hint: '消防通道、违建这类法律不允许协商折中', ok: true,
+            items: [] },
+          { name: '撞当事人底线', hint: '条款碰到了人设里写死不退的那条', ok: false,
+            items: [{ clause_id: '3', message: '第3条出现了「道歉」，而底线写着绝不让。' }] },
         ],
       })
     }
@@ -380,17 +388,18 @@ describe('App 冒烟', () => {
 
     const t = w.text()
     expect(t).toContain('方案体检')
-    expect(t).toContain('给案外人派了活')
-    expect(t).toContain('物业公司须在7日内修复')   // 要引原文，不能只说第几条
-    expect(t).toContain('写了也没用')              // 分类标签
-    expect(t).toContain('要先确认')
+    expect(t).toContain('会给案外人派活')          // 标准名
+    expect(t).toContain('撞法律强制规定')
+    expect(t).toContain('物业公司须在7日内修复')   // 不合格要说理由，且引原文
+    expect(t).toContain('2 条不合格')              // 顶上一句话小结
   })
 
   it('AI 出方案：三份不同倾向的候选，选一份填进方案桌', async () => {
     const w = await mountApp()
     await openCase(w)
 
-    await w.findAll('.panel-hd button').find((b) => b.text().includes('AI 出方案')).trigger('click')
+    // 方案面板里的「AI 出方案」删掉了（2026-11-24），入口只剩起点区的「自动生成」
+    await w.findAll('.start-ways button').find((b) => b.text().includes('自动生成')).trigger('click')
     await flushPromises()
 
     const t = w.text()

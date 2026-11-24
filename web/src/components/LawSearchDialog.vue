@@ -21,6 +21,8 @@ const props = defineProps({
   clauses: { type: Array, default: () => [] },
   /** 从「查法条」还是「查类案」进来的。界面分成两个入口，弹窗共用（2026-11-22） */
   initialTab: { type: String, default: 'statutes' },
+  /** 案子摘要。查类案是按**整段案情**查的（2026-11-24 用户要求） */
+  summary: { type: String, default: '' },
 })
 const open = defineModel({ type: Boolean, default: false })
 
@@ -57,23 +59,37 @@ const tagText = (s) => (s.issue_tags || []).map((t) => TAG_TEXT[t]).filter(Boole
 const chapterTail = (c) => (c || '').split('/').pop().trim()
 
 /** 开场默认拿方案第一条当查询 —— 空白框对着人，没人知道该查什么 */
+/**
+ * 打开时：
+ * - **查法条**：输入框**空着**，用户自己打，或者从下拉框挑一条方案条款（2026-11-24）
+ * - **查类案**：直接拿整段案情去查 —— 类案是按案情相似度找的，不是按某一条条款
+ */
 watch(open, (v) => {
   if (!v) return
   error.value = ''
   tab.value = props.initialTab === 'cases' ? 'cases' : 'statutes'
-  if (!query.value) query.value = (props.clauses[0]?.text || '').slice(0, 60)
-  if (query.value.trim()) run()
+  if (tab.value === 'cases') {
+    query.value = (props.summary || '').slice(0, 400)
+    if (query.value.trim()) run()
+    return
+  }
+  query.value = ''
+  searched.value = false
+  statutes.value = []
+  cases.value = []
 })
 
-/** 方案里的条款，点一下就拿来查 */
-const clauseChips = computed(() =>
+/** 方案里的条款：放下拉框里，想用哪条就选哪条（原来是一排 chip） */
+const clauseOptions = computed(() =>
   props.clauses
-    .map((c, i) => ({ id: c.clause_id ?? i, text: (c.text || '').trim() }))
+    .map((c, i) => ({ id: String(c.clause_id ?? i), text: (c.text || '').trim() }))
     .filter((c) => c.text))
 
-function useClause(text) {
+function useClause(id) {
+  const c = clauseOptions.value.find((x) => x.id === id)
+  if (!c) return
   // 条款常常很长，取前 60 字当查询 —— 太长反而把 BM25 稀释掉
-  query.value = text.slice(0, 60)
+  query.value = c.text.slice(0, 60)
   run()
 }
 
@@ -110,14 +126,13 @@ async function toggleOutcome() {
       <el-button type="primary" :loading="loading" @click="run">查</el-button>
     </div>
 
-    <div v-if="clauseChips.length" class="chips">
-      <span class="chips-hd">拿方案里的条款去查：</span>
-      <!-- ⚠️ 只写「第 3 条」的话，调解员对不上是哪一条（2026-11-22 反馈：
-           「这一条方案根本没显示全」）。带上开头几个字，长的一律省略号 + 悬停看全文。 -->
-      <el-tag v-for="c in clauseChips" :key="c.id" class="chip"
-              :title="c.text" @click="useClause(c.text)">
-        第 {{ c.id }} 条 · {{ c.text.length > 10 ? c.text.slice(0, 10) + '…' : c.text }}
-      </el-tag>
+    <!-- 查法条：输入框空着，可以手打，也可以从这里挑一条方案条款塞进去 -->
+    <div v-if="tab === 'statutes' && clauseOptions.length" class="chips">
+      <el-select placeholder="从方案条款里挑一条…" size="small" style="width: 320px"
+                 clearable @change="useClause">
+        <el-option v-for="c in clauseOptions" :key="c.id" :value="c.id"
+                   :label="`第 ${c.id} 条 · ${c.text.slice(0, 18)}${c.text.length > 18 ? '…' : ''}`" />
+      </el-select>
     </div>
 
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
@@ -149,7 +164,7 @@ async function toggleOutcome() {
       </el-tab-pane>
       <el-tab-pane :label="`类案（${cases.length}）`" name="cases">
       <div class="sec-hd">
-        从真实判决里找的
+        按整段案情找的相近判决
         <el-button size="small" text @click="toggleOutcome">
           {{ showOutcome ? '隐藏判决结果' : '显示判决结果' }}
         </el-button>
@@ -169,10 +184,6 @@ async function toggleOutcome() {
 
       </el-tab-pane>
       </el-tabs>
-      <div class="foot">
-        问得具体才准。「整段案情」直接丢进来召回并不好 —— 这是实测出来的，
-        不是谦虚。所以上面给了「拿方案里的条款去查」这一排。
-      </div>
     </template>
   </el-dialog>
 </template>

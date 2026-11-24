@@ -68,7 +68,10 @@ async function generate() {
     warnings.value = res.warnings || []
     // 最终结果为准：流里那份和这里的是同一个对象，但顺序、过滤以 done 为准
     slots.value = options.value.map((o) => ({ option: o, writing: false }))
-    if (options.value.length) picked.value = options.value[0].key
+    // ⚠️ 2026-11-24：这里原来无条件 `picked = 第一份`。
+    // 实测：用户看到折中先出来、选了折中，等偏向乙方也写完（done 事件）时，
+    // **选择会自己跳回偏向甲方**。只在还没选的时候才默认选第一份。
+    if (options.value.length && !picked.value) picked.value = options.value[0].key
     if (!options.value.length) error.value = '这次没起草出方案，再试一次'
   } catch (e) {
     error.value = e.message

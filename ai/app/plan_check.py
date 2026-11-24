@@ -371,6 +371,60 @@ _RULES = (check_legal_constraint, check_third_party_duty, check_old_agreement, c
           check_harsh_penalty, check_usury, check_enforcement)
 
 
+#: 体检表：一条规则一行，给界面做「逐项打勾」用（2026-11-24 用户要求：
+#: 「直接把标准竖着列几个框，合格打勾，不合格说理由」）。
+#: 顺序 = 界面上从上到下的顺序，**按「最容易被忽略」排**，不是按代码顺序。
+_CHECKLIST = (
+    ("会给案外人派活", "物业、居委会、房管所不受调解协议约束",
+     lambda cid, text: check_third_party_duty(cid, text)),
+    ("撞法律强制规定", "消防通道、违建这类法律不允许协商折中",
+     lambda cid, text: check_legal_constraint(cid, text)),
+    ("没写司法确认就要强制执行", "人民调解协议得先经司法确认才能强制执行",
+     lambda cid, text: check_enforcement(cid, text)),
+    ("罚则过重", "一次不合格就付全额、再加违约金",
+     lambda cid, text: check_harsh_penalty(cid, text)),
+    ("违约金日利率过高", "超过日万分之五，对方会拿「过分高于实际损失」抗辩",
+     lambda cid, text: check_usury(cid, text)),
+    ("要求一方开放住所", "钱赔完了还让人进自己家",
+     lambda cid, text: check_private_space(cid, text)),
+    ("让原有协议失效", "新协议没履行完，当事人两头落空",
+     lambda cid, text: check_old_agreement(cid, text)),
+)
+
+
+def checklist(clauses, personas) -> list[dict]:
+    """逐条给出「过没过」，而不是只列问题。
+
+    每条：{name, hint, ok, items:[{clause_id, message}]}
+    """
+    out: list[dict] = []
+    for name, hint, rule in _CHECKLIST:
+        items = []
+        for c in clauses:
+            text = getattr(c, "text", str(c))
+            cid = str(getattr(c, "clause_id", "?"))
+            found = rule(cid, text)
+            if found:
+                items.append({"clause_id": cid, "message": found.message})
+        out.append({"name": name, "hint": hint, "ok": not items, "items": items})
+
+    # 最后一条是「撞当事人底线」—— 它要人设，和上面七条来源不同
+    items = []
+    for c in clauses:
+        text = getattr(c, "text", str(c))
+        cid = str(getattr(c, "clause_id", "?"))
+        for role, p in (personas or {}).items():
+            topic = conflicts_bottom_line(text, getattr(p, "bottom_line", "") or "")
+            if topic:
+                items.append({
+                    "clause_id": cid,
+                    "message": f"第{cid}条出现了「{topic}」，而{p.name}的底线写着绝不让。"
+                               f"这是推演出来的折中，当事人还没答应过。"})
+    out.append({"name": "撞当事人底线", "hint": "条款碰到了人设里写死不退的那条",
+                "ok": not items, "items": items})
+    return out
+
+
 def check_plan(clauses, personas) -> list[Finding]:
     """扫一份方案。返回查到的问题，空列表表示这几条规则都没扫出来。
 

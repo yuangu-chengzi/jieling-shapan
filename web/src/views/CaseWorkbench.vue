@@ -39,6 +39,15 @@ const lawOpen = ref(false)
 /** 打开查法条弹窗时要落在哪一栏：statutes / cases */
 const lawTab = ref('statutes')
 const assistantOpen = ref(false)
+/**
+ * 助手会话。在同一个案子里反复开关助手 = 同一场会话；
+ * 退出案子（点「← 案子列表」）就清掉，再进来是新的一场（2026-11-24 用户要求）。
+ */
+const assistantSession = ref('')
+function backToList() {
+  assistantSession.value = ''
+  emit('back')
+}
 
 async function load() {
   const c = await api.getCase(props.caseId)
@@ -229,14 +238,14 @@ async function saveEdit() {
   }
 }
 
-watch(() => props.caseId, load)
+watch(() => props.caseId, () => { assistantSession.value = ''; load() })
 onMounted(load)
 </script>
 
 <template>
   <div class="wb">
     <div class="wb-hd">
-      <el-button link @click="emit('back')">← 案子列表</el-button>
+      <el-button link @click="backToList">← 案子列表</el-button>
       <span class="wb-title">{{ detail?.title }}</span>
       <div class="spacer" />
       <!-- 体检和查法条挪进助手之后，**得有个没开预演也能点开的入口** ——
@@ -307,8 +316,8 @@ onMounted(load)
             </el-select>
             <!-- 编辑态跟着预演走：没开预演就能改，开跑就锁死（见 script 里 editing 的注释） -->
             <div class="hd-actions">
-              <!-- 「体检」「查法条」挪进解铃助手了（2026-11-22：用户说太不显眼） -->
-              <el-button size="small" @click="optionsOpen = true">AI 出方案</el-button>
+              <!-- 「AI 出方案」删掉了（2026-11-24）：起点区已经有「自动生成」，
+                   同一个功能两个入口，方案区这个还容易让人以为要重来一次 -->
               <el-button v-if="editing" size="small" @click="addClause">+</el-button>
               <el-button v-if="activePlan" size="small" type="danger" plain
                          @click="deletePlan(activePlan)">删掉这一版</el-button>
@@ -361,8 +370,9 @@ onMounted(load)
     <PlanOptionsDialog v-model="optionsOpen" :case-id="caseId" @pick="pickOption" />
     <PlanCheckDialog v-model="checkOpen" :case-id="caseId" :clauses="clauses" />
     <LawSearchDialog v-model="lawOpen" :case-id="caseId" :clauses="clauses"
-                     :initial-tab="lawTab" />
+                     :summary="detail?.summary || ''" :initial-tab="lawTab" />
     <AssistantPanel v-model="assistantOpen" :case-id="caseId"
+                    v-model:session-id="assistantSession"
                     @open-check="checkOpen = true"
                     @open-law="lawTab = 'statutes'; lawOpen = true"
                     @open-cases="lawTab = 'cases'; lawOpen = true" />

@@ -717,7 +717,11 @@ def internal_plan_check(body: PlanCheckIn):
     """
     personas = {k: ng.Persona(**v.model_dump()) for k, v in body.parties.items()}
     clauses = [ng.Clause(**c.model_dump()) for c in body.clauses]
-    return {"findings": [f.as_dict() for f in pc.check_plan(clauses, personas)]}
+    return {
+        "findings": [f.as_dict() for f in pc.check_plan(clauses, personas)],
+        # 逐条「合格 / 不合格」—— 界面上是一列框，不是一个问题列表
+        "checklist": pc.checklist(clauses, personas),
+    }
 
 
 class LawSearchIn(BaseModel):

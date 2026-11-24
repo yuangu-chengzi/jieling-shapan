@@ -3,17 +3,51 @@
  * 「看完预演，把方案往某个方向调一次」的结果。
  *
  * ⚠️ 新版本**已经在服务端存好了**（不存的话血缘就断了，见 docs/方案迭代设计.md §五·3）。
- *    所以这里只有「知道了」，没有「保存」。
+ *
+ * ⚠️ 2026-11-24 改过：原来只有「知道了」，而且**弹窗还没关，下一场预演已经开跑了**
+ *    （用户：「我还没点知道了第二轮对话已经开始跑了，还是连跑两轮」）。
+ *    现在：新方案在这里**可以直接改**，点「用这版开始预演」才真的开下一场 ——
+ *    改过的条款会作为新版本存下来（planId 传 null，让服务端自动编号）。
  *
  * ⚠️ 逐条改动是 Python 那边用代码 diff 出来的，不是模型自述的 ——
  *    模型说「我把金额提高了」不算数，正文对不上就是没改。
  */
+import { computed, ref, watch } from 'vue'
+
 const props = defineProps({
   revision: { type: Object, default: null },
 })
 const open = defineModel({ type: Boolean, default: false })
+const emit = defineEmits(['confirm'])
 
 const KIND_CLS = { 改: 'k-mod', 新增: 'k-add', 删除: 'k-del' }
+
+/** 可编辑的新方案副本 */
+const draft = ref([])
+watch(() => props.revision, (r) => {
+  draft.value = (r?.plan?.clauses || []).map((c) => ({ ...c }))
+}, { immediate: true })
+
+/** 有没有动过 —— 动过就不能沿用原来那版的 plan_id（不然改动不会存下来） */
+const dirty = computed(() => {
+  const a = (props.revision?.plan?.clauses || []).map((c) => (c.text || '').trim())
+  const b = draft.value.map((c) => (c.text || '').trim())
+  return a.length !== b.length || a.some((t, i) => t !== b[i])
+})
+
+function addClause() {
+  const used = draft.value.map((c) => Number(c.clause_id)).filter((n) => !isNaN(n))
+  draft.value.push({ clause_id: String((used.length ? Math.max(...used) : 0) + 1), text: '' })
+}
+function removeClause(i) { draft.value.splice(i, 1) }
+
+function confirm() {
+  emit('confirm', {
+    clauses: draft.value.map((c) => ({ clause_id: String(c.clause_id), text: c.text })),
+    planId: dirty.value ? null : (props.revision?.plan?.plan_id || null),
+  })
+  open.value = false
+}
 </script>
 
 <template>
@@ -49,14 +83,24 @@ const KIND_CLS = { 改: 'k-mod', 新增: 'k-add', 删除: 'k-del' }
       <el-alert v-for="(w, i) in revision.warnings || []" :key="i" :title="w"
                 type="warning" :closable="false" show-icon style="margin-top: 10px" />
 
+      <!-- ⭐ 新方案在这里就能改（2026-11-24 用户要求：
+           「不是只有知道了这个选项，而是能直接在给的方案原本上修改」） -->
+      <div class="sub">新方案（可以直接改）</div>
+      <div v-for="(c, i) in draft" :key="i" class="edit-row">
+        <span class="cid">{{ c.clause_id }}</span>
+        <el-input v-model="c.text" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }" />
+        <el-button text size="small" @click="removeClause(i)">删</el-button>
+      </div>
+      <el-button size="small" @click="addClause">+ 加一条</el-button>
+
       <div class="tip">
-        左边已经切到 v{{ revision.plan?.version }}。要用这版<b>再跑一场</b>预演，
-        到上面点「重来」。
+        改过的话会存成一个<b>新版本</b>；点下面的按钮直接开下一场预演（第一轮会自动跑）。
       </div>
     </template>
 
     <template #footer>
-      <el-button type="primary" @click="open = false">知道了</el-button>
+      <el-button @click="open = false">先不开</el-button>
+      <el-button type="primary" @click="confirm">用这版开始预演</el-button>
     </template>
   </el-dialog>
 </template>
@@ -98,6 +142,10 @@ const KIND_CLS = { 改: 'k-mod', 新增: 'k-add', 删除: 'k-del' }
 .f-a { background: var(--accent-soft); color: var(--accent); }
 .f-b { background: var(--ok-soft); color: var(--ok); }
 .f-n { background: var(--bg); color: var(--text-3); }
+
+.edit-row { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 6px; }
+.edit-row .cid { flex: 0 0 auto; width: 18px; color: var(--text-3); font-size: 12px; padding-top: 8px; }
+.edit-row :deep(.el-textarea) { flex: 1; }
 
 .tip {
   margin-top: 16px; padding: 10px 12px; border-radius: 8px;

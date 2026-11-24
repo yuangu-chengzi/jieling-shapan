@@ -16,11 +16,13 @@ import { lawShort } from '../constants'
 const props = defineProps({
   /** 可空 —— 主页那个助手没有案子，只答通用问题（2026-11-22） */
   caseId: { type: String, default: null },
+  /** 当前会话。**由外面管**，这样同一个案子里关掉再打开还是同一场（2026-11-24） */
+  sessionId: { type: String, default: '' },
 })
 const open = defineModel({ type: Boolean, default: false })
 // 助手抽屉里也放两个入口（2026-11-22）：原来它们挤在方案面板的标题行里，
 // 用户的原话是「太不显眼」。放这儿，和「讲清提示」是同一件事。
-const emit = defineEmits(['open-check', 'open-law', 'open-cases'])
+const emit = defineEmits(['open-check', 'open-law', 'open-cases', 'update:sessionId'])
 
 const messages = ref([])
 const draft = ref('')
@@ -39,13 +41,13 @@ const SUGGESTIONS = [
 ]
 
 /**
- * 打开抽屉 = **开一个新会话**（2026-11-22 用户确认：自动开）。
+ * 会话交给外面管（2026-11-24 用户反馈两次）：
+ *   · 在同一个案子里反复开关助手 = **同一场会话**，不该每次重开
+ *   · 退出案子回到列表再进来 = 新会话（工作台那边会清掉 id）
+ *   · **只点开不说话不算会话** —— 所以会话是「发第一句时才建」，不是打开就建
  *
- * 原来是把整个案子的历史一口气铺出来，用户的感受是
- * 「我刚打开就已经有内容了，像上次没说完的话被硬接上」。
- * 旧会话不删，点「历史」能看到。
+ * 原来一打开就建会话，结果什么都没问也在历史里留了一条空记录。
  */
-const sessionId = ref('')
 const sessionsOpen = ref(false)
 const sessionList = ref([])
 /** 正在看的是不是历史会话 —— 只影响提示文案，不影响能不能接着问 */
@@ -54,19 +56,26 @@ const viewingOld = ref(false)
 watch(open, async (v) => {
   if (!v) return
   error.value = ''
-  await newSession()
+  // 有会话就把那场的消息读出来；没有就先空着，等用户真的问了再建
+  if (props.sessionId) {
+    try {
+      const res = await api.assistantMessages(props.sessionId)
+      messages.value = res.messages || []
+    } catch (e) {
+      error.value = e.message
+    }
+  } else {
+    messages.value = []
+  }
+  viewingOld.value = false
+  await scrollDown()
 })
 
-async function newSession() {
-  try {
-    const s = await api.startAssistantSession(props.caseId || null)
-    sessionId.value = s.session_id
-    messages.value = []
-    viewingOld.value = false
-    await scrollDown()
-  } catch (e) {
-    error.value = e.message
-  }
+/** 新开一场：把外面的会话 id 清空，下一条消息会建一个新的 */
+function newSession() {
+  emit('update:sessionId', '')
+  messages.value = []
+  viewingOld.value = false
 }
 
 async function openSessions() {
@@ -82,7 +91,7 @@ async function openSessions() {
 async function useSession(s) {
   try {
     const res = await api.assistantMessages(s.session_id)
-    sessionId.value = s.session_id
+    emit('update:sessionId', s.session_id)
     messages.value = res.messages || []
     viewingOld.value = true
     sessionsOpen.value = false
@@ -115,7 +124,16 @@ async function send(text) {
   messages.value.push({ role: 'user', content: q, sources: [], warnings: [] })
   await scrollDown()
   try {
-    const final = await api.askAssistant(sessionId.value, q, (t) => {
+    // 第一次提问才建会话 —— 打开不建，空会话不进历史。
+    // ⚠️ 用局部变量而不是等 props 更新：emit 之后父组件要下一次渲染才传回来，
+    //    这中间直接读 props.sessionId 还是空的（上一版就是这么踩的）
+    let sid = props.sessionId
+    if (!sid) {
+      const s = await api.startAssistantSession(props.caseId || null)
+      sid = s.session_id
+      emit('update:sessionId', sid)
+    }
+    const final = await api.askAssistant(sid, q, (t) => {
       live.value += t
       scrollDown()
     })

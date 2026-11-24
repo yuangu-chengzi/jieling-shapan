@@ -344,11 +344,12 @@ async function revise(lean) {
     revisionOpen.value = true
     if (!res.plan) return
 
+    // 左边先切到新版本（血缘要对上）
     emit('revised', res.plan)
-    // ⭐ 调完直接拿新版开下一场，并跑掉第一轮 ——
-    // 让调解员点完按钮就看见对话在动，而不是停在那里等他再点「重来」
-    await start(res.plan.clauses, res.plan.plan_id)
-    if (neg.value) await step()
+    // ⚠️ 2026-11-24：**不在这里开下一场**。
+    // 原来这里 start() + step()，而 start() 自己也会跑第一轮 ——
+    // 用户看到的是「弹窗还没关，下一场已经连跑两轮了」。
+    // 等他在弹窗里点「用这版开始预演」，再开始（start 自动跑一轮）。
   } catch (e) {
     error.value = e.message
   } finally {
@@ -357,6 +358,11 @@ async function revise(lean) {
 }
 
 /** 三类问题用三种颜色：会被打回 / 写了也没用 / 要先确认 */
+/** 弹窗里确认了（可能改过条款）：这时才开下一场，start 会自动跑第一轮 */
+async function onRevisionConfirm({ clauses, planId }) {
+  await start(clauses, planId)
+}
+
 /** 四类问题四种颜色 —— 维度是「谁在拒绝」 */
 const kindCls = (k) =>
   k === '会被打回' ? 'kind-reject'
@@ -654,7 +660,8 @@ watch(() => streaming.value?.speech, async () => {
       </div>
     </div>
 
-    <RevisionDialog v-model="revisionOpen" :revision="revision" />
+    <RevisionDialog v-model="revisionOpen" :revision="revision"
+                    @confirm="onRevisionConfirm" />
     <NegotiationHistoryDialog v-model="historyOpen" :case-id="caseId" @open="openHistory" />
 
     <!-- 改人设弹窗 -->
