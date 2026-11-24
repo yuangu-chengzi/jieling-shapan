@@ -42,6 +42,13 @@ const SUGGESTIONS = [
   { q: '现在谈不下去了，下一步该做什么？', t: '卡住了怎么办' },
   { q: '方案里这条为什么会被打回？', t: '解释某个提示' },
 ]
+/** 没有案子时用这组 —— 主页那个助手答的是通用问题（2026-11-24） */
+const SUGGESTIONS_GENERIC = [
+  { q: '这个软件是干什么的？', t: '它是什么' },
+  { q: '调解协议自己能申请强制执行吗？', t: '能不能执行' },
+  { q: '我手上有个纠纷，能直接建案子吗？', t: '建案子' },
+]
+const sugs = computed(() => (props.caseId ? SUGGESTIONS : SUGGESTIONS_GENERIC))
 
 /**
  * 会话交给外面管（2026-11-24 用户反馈两次）：
@@ -238,7 +245,7 @@ async function send(text) {
             讲清某个提示是什么意思、卡住了给个方向、某个法条怎么说的。
           </div>
           <div class="sugs">
-            <div v-for="s in SUGGESTIONS" :key="s.q" class="sug" @click="send(s.q)">
+            <div v-for="s in sugs" :key="s.q" class="sug" @click="send(s.q)">
               <span class="sug-t">{{ s.t }}</span>
               <span class="sug-q">{{ s.q }}</span>
             </div>
