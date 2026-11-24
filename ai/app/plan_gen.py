@@ -388,8 +388,14 @@ def _check_direction(lean: Lean, deltas: list[Delta]) -> str | None:
 
 
 def revise(client: MaaSClient, state: NegState, lean: Lean, note: str = "",
-           *, temperature: float = 0.4) -> tuple[Revision | None, list[dict], list[str]]:
+           *, base: str = "plan",
+           temperature: float = 0.4) -> tuple[Revision | None, list[dict], list[str]]:
     """看完预演，把方案往某个方向调一次。
+
+    `base`：
+      - `plan`（默认）—— 以**本场谈的那一版**为起点
+      - `recommendation` —— 以**分析师刚给的那份推荐方案**为起点
+        （2026-11-24 用户反馈：出了推荐方案还去调原来那版，推荐方案就白出了）
 
     返回 (修订结果, 代码算出来的逐条 diff, 警告)。
     """
@@ -397,9 +403,16 @@ def revise(client: MaaSClient, state: NegState, lean: Lean, note: str = "",
     if not state.turns:
         raise ValueError("还没有任何对话，先跑几轮再调方案")
 
+    src = state.plan
+    if base == "recommendation":
+        rec = state.recommendation
+        if rec is None or not rec.plan:
+            raise ValueError("还没有推荐方案，不能以它为基准调整")
+        src = rec.plan
+
     system = SYS_REVISE.format(lean_rule=_LEAN_RULE[lean])
     user = USER_REVISE.format(
-        summary=state.summary, plan=_fmt_plan(state.plan),
+        summary=state.summary, plan=_fmt_plan(src),
         transcript=state.transcript_text(), internal=state.internal_text(),
         recommendation=_rec_text(state), note=note or "（无）")
 
@@ -410,7 +423,7 @@ def revise(client: MaaSClient, state: NegState, lean: Lean, note: str = "",
         warnings.append(f"方案调整失败：{err}")
         return None, [], warnings
 
-    changed = diff_clauses(state.plan, rev.clauses)
+    changed = diff_clauses(src, rev.clauses)
     if not changed:
         warnings.append("改完和原来一模一样 —— 这次调整没有产生任何变化")
         return rev, changed, warnings
@@ -423,7 +436,7 @@ def revise(client: MaaSClient, state: NegState, lean: Lean, note: str = "",
         rev2, err2 = _call(client, system, retry_user, Revision,
                            temperature=temperature, max_tokens=2600)
         if rev2 is not None:
-            changed2 = diff_clauses(state.plan, rev2.clauses)
+            changed2 = diff_clauses(src, rev2.clauses)
             if changed2 and not _check_direction(lean, rev2.deltas):
                 return rev2, changed2, warnings
             # 没修好，用最新这份交出去，但下面要明说

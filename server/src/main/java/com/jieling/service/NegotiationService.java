@@ -335,7 +335,8 @@ public class NegotiationService {
      *
      * <p>不自动开新预演：调解员可能连调三次比一比，替他开三场是浪费。
      */
-    public Map<String, Object> revise(String negId, String lean, String note) throws Exception {
+    public Map<String, Object> revise(String negId, String lean, String note,
+                                      String base) throws Exception {
         NegotiationEntity e = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
         if (caseService.parse(e.getTurnsJson()).isEmpty()) {
@@ -345,6 +346,7 @@ public class NegotiationService {
         Map<String, Object> payload = statePayload(e);
         payload.put("lean", lean);
         payload.put("note", note == null ? "" : note);
+        payload.put("base", base == null || base.isBlank() ? "plan" : base);
         if (e.getRecommendationJson() != null) {
             payload.put("recommendation", caseService.parse(e.getRecommendationJson()));
         }

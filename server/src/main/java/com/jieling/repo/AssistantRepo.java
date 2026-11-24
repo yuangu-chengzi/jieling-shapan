@@ -10,4 +10,5 @@ public interface AssistantRepo extends JpaRepository<AssistantMessageEntity, Str
     List<AssistantMessageEntity> findBySessionIdOrderByCreatedAtAsc(String sessionId);
     long countBySessionId(String sessionId);
     void deleteByCaseId(String caseId);
+    void deleteBySessionId(String sessionId);
 }

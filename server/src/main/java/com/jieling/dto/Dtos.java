@@ -94,6 +94,11 @@ public final class Dtos {
                             Integer topK,
                             Boolean includeOutcome) {}
 
-    /** 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b */
-    public record Revise(@NotBlank String lean, String note) {}
+    /**
+     * 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b
+     *
+     * <p>`base`：以谁为起点 —— `plan`（本场谈的那一版）或
+     * `recommendation`（分析师刚给的推荐方案）。
+     */
+    public record Revise(@NotBlank String lean, String note, String base) {}
 }

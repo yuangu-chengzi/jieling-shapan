@@ -334,12 +334,19 @@ async function saveEdit() {
  * ⚠️ 服务端会**直接存成一个新版本** —— 这里不设「保存」按钮。
  *    存完通知外面刷新方案列表并切到新版，全靠它自己。
  */
-async function revise(lean) {
+/**
+ * 看完预演调方案。
+ *
+ * ⚠️ 2026-11-24 用户反馈：「出完推荐方案后跑下一轮是三个选项，可好像和推荐方案无关了」。
+ * 对 —— 原来三个方向都是拿**本场那版**做基准，推荐方案白出了。
+ * 现在默认以**推荐方案**为基准：`base = 'recommendation'`。
+ */
+async function revise(lean, base = 'recommendation') {
   if (!neg.value || revising.value) return
   revising.value = lean
   error.value = ''
   try {
-    const res = await api.revisePlan(neg.value.neg_id, lean)
+    const res = await api.revisePlan(neg.value.neg_id, lean, '', base)
     revision.value = res
     revisionOpen.value = true
     if (!res.plan) return
@@ -358,6 +365,12 @@ async function revise(lean) {
 }
 
 /** 三类问题用三种颜色：会被打回 / 写了也没用 / 要先确认 */
+/** 推荐方案原样拿来开下一场 —— 不调模型，直接 start */
+async function useRecommendation() {
+  if (!rec.value?.plan?.length) return
+  await start(rec.value.plan.map((c) => ({ clause_id: c.clause_id, text: c.text })), null)
+}
+
 /** 弹窗里确认了（可能改过条款）：这时才开下一场，start 会自动跑第一轮 */
 async function onRevisionConfirm({ clauses, planId }) {
   await start(clauses, planId)
@@ -639,18 +652,18 @@ watch(() => streaming.value?.speech, async () => {
 
         <!-- ⭐ 汇报完了，接下来是「拿这版再推一步」-->
         <div class="rec-adj">
-          <span class="hint">按这场预演往下推一版（会存成新版本，并直接用新版开下一场）：</span>
+          <span class="hint">拿这份<b>推荐方案</b>往下走一版（会存成新版本并开下一场）：</span>
+          <el-button size="small" type="primary" plain :disabled="!!revising"
+                     @click="useRecommendation()">
+            直接按推荐方案再跑一场
+          </el-button>
           <el-button size="small" :loading="revising === 'toward_a'"
                      :disabled="!!revising" @click="revise('toward_a')">
-            偏向{{ nameOf(roleKeys[0]) }}
-          </el-button>
-          <el-button size="small" :loading="revising === 'balanced'"
-                     :disabled="!!revising" @click="revise('balanced')">
-            折中
+            推荐方案偏向{{ nameOf(roleKeys[0]) }}
           </el-button>
           <el-button size="small" :loading="revising === 'toward_b'"
                      :disabled="!!revising" @click="revise('toward_b')">
-            偏向{{ nameOf(roleKeys[1]) }}
+            推荐方案偏向{{ nameOf(roleKeys[1]) }}
           </el-button>
           <el-button size="small" :disabled="!!revising" @click="writeOwn">
             自己改

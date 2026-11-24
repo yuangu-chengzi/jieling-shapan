@@ -107,7 +107,7 @@ public class NegotiationController {
     @PostMapping("/negotiations/{negId}/revise")
     public Map<String, Object> revise(@PathVariable String negId,
                                       @Valid @RequestBody Dtos.Revise req) throws Exception {
-        return service.revise(negId, req.lean(), req.note());
+        return service.revise(negId, req.lean(), req.note(), req.base());
     }
 
     @GetMapping("/cases/{caseId}/negotiations")

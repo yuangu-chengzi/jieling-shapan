@@ -39,20 +39,36 @@ class Judgment:
     outcome: str
 
     def as_dict(self, *, include_outcome: bool = False, max_chars: int = 220) -> dict:
-        d = {
+        """列表里给**简版**，另附 `full` 供界面展开看全文。
+
+        ⚠️ 2026-11-24 用户反馈：「查类案根本没法打开看全文，希望先展示简写案件
+        加判决，用户可以选择点开看整个案例」。所以简版里**带上判决主文**
+        （`outcome`）—— 这是给调解员看的，不是喂给模拟当事人的，
+        那条禁令（docs/项目定义 §5.3）约束的是后者。
+        """
+        return {
             "case_no": self.case_no,
             "court": self.court,
             "claim": _clip(self.claim, max_chars),
             "defense": _clip(self.defense, max_chars),
+            "outcome": _clip(self.outcome, max_chars),
+            # 展开才用的全文。-1 表示不截断
+            # ⚠️ 没有 found（查明事实）—— Judgment 这个数据类就没读那一列，
+            #    写了会在运行时 AttributeError，整个接口 500（实测踩过）
+            "full": {
+                "claim": _clip(self.claim, -1),
+                "defense": _clip(self.defense, -1),
+                "reasoning": _clip(self.reasoning, -1),
+                "judgment": _clip(self.outcome, -1),
+            },
         }
-        if include_outcome:
-            d["reasoning"] = _clip(self.reasoning, max_chars)
-            d["outcome"] = _clip(self.outcome, max_chars)
-        return d
 
 
 def _clip(s: str, n: int) -> str:
+    """n < 0 表示不截断（展开全文用）"""
     s = (s or "").strip()
+    if n < 0:
+        return s
     return s if len(s) <= n else s[:n] + "…"
 
 

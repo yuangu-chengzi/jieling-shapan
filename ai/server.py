@@ -837,6 +837,8 @@ def internal_assistant_chat(body: AssistantIn):
 class ReviseIn(NegStateIn):
     lean: str = "balanced"
     note: str = ""
+    #: 以谁为起点调：plan（本场那一版）/ recommendation（推荐方案）
+    base: str = "plan"
     # 分析师上一轮的推荐方案。有就一起给它看，没有也能调。
     recommendation: dict | None = None
 

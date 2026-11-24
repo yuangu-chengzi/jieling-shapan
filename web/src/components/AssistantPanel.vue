@@ -101,6 +101,17 @@ async function useSession(s) {
   }
 }
 
+/** 删掉一场历史会话。删的正好是当前这场，就顺手清空 */
+async function removeSession(s) {
+  try {
+    await api.deleteAssistantSession(s.session_id)
+    sessionList.value = sessionList.value.filter((x) => x.session_id !== s.session_id)
+    if (props.sessionId === s.session_id) newSession()
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
 /** 会话列表上的时间 + 案子标签 */
 function when(s) {
   const d = new Date(s.last_at || s.started_at)
@@ -161,10 +172,11 @@ async function send(text) {
 <template>
   <el-drawer v-model="open" title="解铃助手" size="440px" :close-on-click-modal="true">
     <div class="wrap">
+      <!-- 两个按钮就够（2026-11-24 用户要求）：日历看历史、加号开新会话 -->
       <div class="sess-bar">
-        <span class="sess-t">{{ viewingOld ? '正在看历史会话' : '新会话' }}</span>
-        <el-button size="small" text @click="openSessions">历史</el-button>
-        <el-button size="small" text @click="newSession">新开一个</el-button>
+        <span class="sess-t">{{ viewingOld ? '历史会话' : '' }}</span>
+        <el-button size="small" text title="历史会话" @click="openSessions">历史</el-button>
+        <el-button size="small" text title="新开一场" @click="newSession">＋</el-button>
       </div>
       <div ref="scroller" class="msgs">
         <div v-if="!messages.length && !live" class="empty">
@@ -240,9 +252,12 @@ async function send(text) {
     <el-dialog v-model="sessionsOpen" title="历史会话" width="460px" append-to-body>
       <div v-if="!sessionList.length" class="hint">还没有历史会话。</div>
       <div v-for="s in sessionList" :key="s.session_id" class="sess-item"
-           :class="{ on: s.session_id === sessionId }" @click="useSession(s)">
-        <div class="sess-when">{{ when(s) }}</div>
-        <div class="sess-case">{{ s.case_title || '（没有案子）' }}</div>
+           :class="{ on: s.session_id === props.sessionId }" @click="useSession(s)">
+        <div class="sess-main">
+          <div class="sess-when">{{ when(s) }}</div>
+          <div class="sess-case">{{ s.case_title || '（没有案子）' }}</div>
+        </div>
+        <el-button text size="small" class="sess-del" @click.stop="removeSession(s)">删除</el-button>
       </div>
     </el-dialog>
   </el-drawer>
@@ -255,9 +270,12 @@ async function send(text) {
 }
 .sess-t { font-size: 12px; color: var(--text-2); margin-right: auto; }
 .sess-item {
+  display: flex; align-items: center; gap: 8px;
   border: 1px solid var(--border); border-radius: 8px;
   padding: 8px 10px; margin-bottom: 6px; cursor: pointer;
 }
+.sess-main { flex: 1; }
+.sess-del { flex: 0 0 auto; }
 .sess-item:hover, .sess-item.on { border-color: var(--accent); }
 .sess-when { font-size: 13px; }
 .sess-case { font-size: 12px; color: var(--text-2); margin-top: 2px; }

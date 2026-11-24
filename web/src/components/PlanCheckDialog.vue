@@ -26,6 +26,8 @@ const error = ref('')
 const findings = ref([])
 /** 逐条判定：{name, hint, ok, items}。界面上是一列框，不是一个问题列表 */
 const checks = ref([])
+/** 打开时方案桌是空的 —— 不做请求，直接说「先选方案」 */
+const empty = ref(false)
 const checked = ref(false)
 const failed = computed(() => checks.value.filter((c) => !c.ok).length)
 
@@ -38,6 +40,15 @@ const kindCls = (k) =>
 watch(open, (v) => { if (v) run() })
 
 async function run() {
+  // ⚠️ 2026-11-24：没选方案时原来直接发请求，后端 @Size(min=1) 返回 400，
+  // 界面上就是一句报错。这里先拦一道，说人话。
+  if (!props.clauses.length) {
+    error.value = ''
+    checked.value = false
+    empty.value = true
+    return
+  }
+  empty.value = false
   loading.value = true
   error.value = ''
   findings.value = []
@@ -59,6 +70,9 @@ async function run() {
 
 <template>
   <el-dialog v-model="open" title="方案体检" width="720px">
+    <div v-if="empty && !loading" class="hint" style="padding: 18px 0">
+      请先选好方案再体检 —— 现在方案桌是空的。
+    </div>
     <div v-if="loading" class="hint">正在扫…</div>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
 

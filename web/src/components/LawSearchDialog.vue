@@ -36,6 +36,9 @@ const searched = ref(false)
 const showOutcome = ref(false)
 /** 哪些法条的正文展开了。默认全收着 —— 先给「这条为什么跟你有关」。 */
 const opened = ref({})
+/** 类案展开：case_no -> true */
+const openedCase = ref({})
+const toggleCase = (k) => { openedCase.value = { ...openedCase.value, [k]: !openedCase.value[k] } }
 /** 法条 / 类案 分成两栏（2026-11-22）：混在一页里，往下滚是两类东西，读着乱 */
 const tab = ref('statutes')
 const toggleText = (k) => { opened.value = { ...opened.value, [k]: !opened.value[k] } }
@@ -55,6 +58,30 @@ const TAG_TEXT = {
   other: '相邻关系的一般规则',
 }
 const tagText = (s) => (s.issue_tags || []).map((t) => TAG_TEXT[t]).filter(Boolean).join('、')
+
+/**
+ * 这条法条**命中了你问的哪几个词**。
+ *
+ * ⚠️ 2026-11-24 用户反馈：「法条简介太简陋，查出来的几乎一样」。
+ * 原来用的是 issue_tags（全库只有六个标签），同一类条文简介自然一模一样。
+ * 改成拿查询原文去比条文正文 —— 命中词每条都不同，而且能解释「为什么是这条」。
+ */
+function matchedTerms(s) {
+  const q = (query.value || '').trim()
+  const text = s.text || ''
+  if (!q || !text) return []
+  const out = new Set()
+  // 先看 3 字窗口，够了就停；否则退到 2 字
+  for (const n of [3, 2]) {
+    for (let i = 0; i + n <= q.length; i++) {
+      const t = q.slice(i, i + n)
+      if (/[\s，。、；：？！,.;:?!（）()「」]/.test(t)) continue
+      if (text.includes(t)) out.add(t)
+    }
+    if (out.size >= 3) break
+  }
+  return [...out].slice(0, 3)
+}
 /** 「第一编 总则 / 第八章 民事责任」→ 只要最后一节 */
 const chapterTail = (c) => (c || '').split('/').pop().trim()
 
@@ -156,29 +183,38 @@ async function toggleOutcome() {
         </div>
         <!-- ⭐ 先说「为什么给你看这条」，再给正文（2026-11-22 用户要求：
              一打开就是一屏法条，不知道它为什么出现）。 -->
-        <div v-if="tagText(s)" class="why">这一条管的是<b>{{ tagText(s) }}</b></div>
+        <div class="why">
+          <template v-if="matchedTerms(s).length">
+            你问的<b>「{{ matchedTerms(s).join('、') }}」</b>正好出现在这一条里
+          </template>
+          <template v-else-if="tagText(s)">这一条管的是<b>{{ tagText(s) }}</b></template>
+        </div>
         <div v-if="opened[s.article_no]" class="text">{{ s.text }}</div>
         <div v-if="!s.verified" class="warn">⚠️ 这条引文没通过逐字校验，已隐去</div>
       </div>
 
       </el-tab-pane>
       <el-tab-pane :label="`类案（${cases.length}）`" name="cases">
-      <div class="sec-hd">
-        按整段案情找的相近判决
-        <el-button size="small" text @click="toggleOutcome">
-          {{ showOutcome ? '隐藏判决结果' : '显示判决结果' }}
-        </el-button>
-      </div>
+      <div class="sec-hd">按整段案情找的相近判决</div>
       <div v-if="!cases.length" class="hint">没有相近的案子。</div>
       <div v-for="c in cases" :key="c.case_no" class="card">
         <div class="card-hd">
           <b>{{ c.case_no }}</b>
           <span class="sub">{{ c.court }}</span>
+          <button class="more" @click="toggleCase(c.case_no)">
+            {{ openedCase[c.case_no] ? '收起全文' : '看整个案子' }}
+          </button>
         </div>
+        <!-- 简版：他主张什么 + 法院最后判了什么（2026-11-24 用户要求） -->
         <div class="row"><span class="lab">诉</span>{{ c.claim }}</div>
-        <div class="row"><span class="lab">辩</span>{{ c.defense }}</div>
-        <template v-if="showOutcome && c.outcome">
-          <div class="row out"><span class="lab">判</span>{{ c.outcome }}</div>
+        <div v-if="c.outcome" class="row out"><span class="lab">判</span>{{ c.outcome }}</div>
+        <template v-if="openedCase[c.case_no] && c.full">
+          <div class="sec-line">被告答辩</div>
+          <div class="row">{{ c.full.defense }}</div>
+          <div class="sec-line">法院说理</div>
+          <div class="row">{{ c.full.reasoning }}</div>
+          <div class="sec-line">判决全文</div>
+          <div class="row out">{{ c.full.judgment }}</div>
         </template>
       </div>
 
@@ -208,6 +244,7 @@ async function toggleOutcome() {
 }
 .more:hover { background: var(--accent-soft, #eef); }
 .row { font-size: 13px; line-height: 1.7; margin-top: 4px; overflow-wrap: anywhere; }
+.sec-line { font-size: 12px; color: var(--text-3); margin-top: 10px; }
 .lab { display: inline-block; width: 18px; color: var(--muted, #888); }
 .out { color: var(--accent, #2c6); }
 .warn { font-size: 12px; color: var(--warn, #c80); margin-top: 6px; }

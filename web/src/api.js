@@ -146,6 +146,9 @@ export const api = {
   /** 历史会话（最近的在前，带时间和案子标题快照） */
   assistantSessions: () => req('/assistant/sessions'),
 
+  deleteAssistantSession: (sessionId) =>
+    req(`/assistant/sessions/${sessionId}`, { method: 'DELETE' }),
+
   /** 某个会话的消息 */
   assistantMessages: (sessionId) => req(`/assistant/sessions/${sessionId}`),
 
@@ -208,6 +211,6 @@ export const api = {
 
   // 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b
   // ⚠️ 服务端会**直接存成一个新版本**，返回里带新版本 + 逐条改动（代码 diff 的）
-  revisePlan: (negId, lean, note = '') =>
-    req(`/negotiations/${negId}/revise`, json('POST', { lean, note })),
+  revisePlan: (negId, lean, note = '', base = 'plan') =>
+    req(`/negotiations/${negId}/revise`, json('POST', { lean, note, base })),
 }

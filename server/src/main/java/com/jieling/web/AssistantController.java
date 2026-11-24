@@ -43,6 +43,14 @@ public class AssistantController {
         return Map.of("sessions", service.sessions());
     }
 
+    @DeleteMapping("/assistant/sessions/{sessionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteSession(@PathVariable String sessionId) {
+        if (!service.deleteSession(sessionId)) {
+            throw new NotFound("没有这个会话：" + sessionId);
+        }
+    }
+
     @GetMapping("/assistant/sessions/{sessionId}")
     public Map<String, Object> messages(@PathVariable String sessionId) {
         return Map.of("messages", service.messages(sessionId));

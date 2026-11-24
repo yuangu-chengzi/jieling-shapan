@@ -431,7 +431,8 @@ describe('App 冒烟', () => {
     await w.findAll('button').find((b) => b.text().includes('出推荐方案')).trigger('click')
     await flushPromises()
 
-    const adj = w.findAll('button').find((b) => b.text().trim() === '偏向孙某')
+    // 2026-11-24：按钮文案改成「推荐方案偏向X」
+    const adj = w.findAll('button').find((b) => b.text().includes('偏向孙某'))
     expect(adj).toBeTruthy()
     await adj.trigger('click')
     await flushPromises()

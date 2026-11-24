@@ -85,6 +85,17 @@ public class AssistantService {
                 .map(this::sessionView).toList();
     }
 
+    /** 删掉一场会话（连它的消息一起）。用户要求历史列表里能删（2026-11-24）。 */
+    @org.springframework.transaction.annotation.Transactional
+    public boolean deleteSession(String sessionId) {
+        if (!sessionRepo.existsById(sessionId)) {
+            return false;
+        }
+        repo.deleteBySessionId(sessionId);
+        sessionRepo.deleteById(sessionId);
+        return true;
+    }
+
     public List<Map<String, Object>> messages(String sessionId) {
         return repo.findBySessionIdOrderByCreatedAtAsc(sessionId).stream()
                 .map(this::view).toList();
