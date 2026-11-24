@@ -95,6 +95,11 @@ public class PythonClient {
         return postJson("/internal/persona-check", body);
     }
 
+    /** 从一段描述里整理出案子（结构化抽取）。**调模型**。 */
+    public JsonNode caseDraft(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/case-draft", body);
+    }
+
     /** 给写模糊的底线补一个具体数字。**调模型**，约 3 秒，只在用户点了才调。 */
     public JsonNode suggestBottomLine(Object body) throws IOException, InterruptedException {
         return postJson("/internal/suggest-bottom-line", body);

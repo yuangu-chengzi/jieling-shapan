@@ -149,6 +149,10 @@ export const api = {
   deleteAssistantSession: (sessionId) =>
     req(`/assistant/sessions/${sessionId}`, { method: 'DELETE' }),
 
+  /** 让助手从一段描述里整理出案子（**只整理，不建**） */
+  caseDraft: (sessionId, text) =>
+    req(`/assistant/sessions/${sessionId}/case-draft`, json('POST', { text })),
+
   /** 某个会话的消息 */
   assistantMessages: (sessionId) => req(`/assistant/sessions/${sessionId}`),
 

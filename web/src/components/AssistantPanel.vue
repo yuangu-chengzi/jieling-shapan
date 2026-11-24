@@ -9,9 +9,11 @@
  * ⚠️ `sources` 是**代码查出来的法条原文**，不是模型复述的。
  * 界面上凡是显示条文的，一律从这儿取 —— 模型自己说的条号不可信。
  */
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { lawShort } from '../constants'
+import CaseForm from './CaseForm.vue'
 
 const props = defineProps({
   /** 可空 —— 主页那个助手没有案子，只答通用问题（2026-11-22） */
@@ -22,7 +24,8 @@ const props = defineProps({
 const open = defineModel({ type: Boolean, default: false })
 // 助手抽屉里也放两个入口（2026-11-22）：原来它们挤在方案面板的标题行里，
 // 用户的原话是「太不显眼」。放这儿，和「讲清提示」是同一件事。
-const emit = defineEmits(['open-check', 'open-law', 'open-cases', 'update:sessionId'])
+const emit = defineEmits(['open-check', 'open-law', 'open-cases', 'update:sessionId',
+  'case-created'])
 
 const messages = ref([])
 const draft = ref('')
@@ -49,6 +52,38 @@ const SUGGESTIONS = [
  * 原来一打开就建会话，结果什么都没问也在历史里留了一条空记录。
  */
 const sessionsOpen = ref(false)
+// ── 从对话建案子（2026-11-24）─────────────────────────────────────
+const draftMode = ref(false)
+const draftOpen = ref(false)
+const draftForm = ref(null)
+const draftSaving = ref(false)
+
+function startDraft() {
+  draftMode.value = true
+  draft.value = ''
+}
+
+/** 确认建案：走的是普通的新建案子接口，Java 是唯一写者 */
+async function createFromDraft() {
+  if (!draftForm.value) return
+  if (!draftForm.value.title?.trim()) return ElMessage.warning('案子得有个名字')
+  draftSaving.value = true
+  try {
+    const res = await api.createCase({
+      title: draftForm.value.title.trim(),
+      summary: (draftForm.value.summary || '').trim(),
+      parties: draftForm.value.parties,
+    })
+    draftOpen.value = false
+    draftMode.value = false
+    ElMessage.success('案子建好了')
+    emit('case-created', res.case_id)
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    draftSaving.value = false
+  }
+}
 const sessionList = ref([])
 /** 正在看的是不是历史会话 —— 只影响提示文案，不影响能不能接着问 */
 const viewingOld = ref(false)
@@ -144,6 +179,24 @@ async function send(text) {
       sid = s.session_id
       emit('update:sessionId', sid)
     }
+    if (draftMode.value) {
+      const res = await api.caseDraft(sid, q)
+      for (const m of res.messages || []) messages.value.push(m)
+      if (res.ready) {
+        draftForm.value = {
+          title: res.draft?.title || '',
+          summary: res.draft?.summary || '',
+          parties: (res.draft?.parties || []).map((p) => ({
+            role: p.role, name: p.name, position: p.position || '',
+            bottom_line: '', life_situation: [], notes: '',
+          })),
+        }
+        draftOpen.value = true
+      }
+      live.value = ''
+      await scrollDown()
+      return
+    }
     const final = await api.askAssistant(sid, q, (t) => {
       live.value += t
       scrollDown()
@@ -236,6 +289,12 @@ async function send(text) {
         <el-button size="small" @click="emit('open-check')">方案体检</el-button>
         <el-button size="small" @click="emit('open-law')">查法条</el-button>
         <el-button size="small" @click="emit('open-cases')">查类案</el-button>
+        <el-button size="small" type="primary" plain @click="startDraft">从对话建案子</el-button>
+      </div>
+
+      <div v-if="draftMode" class="draft-bar">
+        <span>用大白话说说是什么事、双方分别是谁、现在卡在哪。信息不够我会问。</span>
+        <el-button text size="small" @click="draftMode = false">取消</el-button>
       </div>
 
       <div class="input">
@@ -249,6 +308,18 @@ async function send(text) {
         </el-button>
       </div>
     </div>
+    <el-dialog v-model="draftOpen" title="确认一下，没问题就建案" width="660px"
+               append-to-body :close-on-click-modal="false">
+      <CaseForm v-if="draftForm" v-model="draftForm" />
+      <div class="hint" style="margin-top: 8px">
+        底线故意留空 —— 那是你自己对当事人的判断，助手不替你想。
+      </div>
+      <template #footer>
+        <el-button @click="draftOpen = false">再改改</el-button>
+        <el-button type="primary" :loading="draftSaving" @click="createFromDraft">建这个案子</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="sessionsOpen" title="历史会话" width="460px" append-to-body>
       <div v-if="!sessionList.length" class="hint">还没有历史会话。</div>
       <div v-for="s in sessionList" :key="s.session_id" class="sess-item"
@@ -279,6 +350,14 @@ async function send(text) {
 .sess-item:hover, .sess-item.on { border-color: var(--accent); }
 .sess-when { font-size: 13px; }
 .sess-case { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+
+.draft-bar {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--accent-soft); border-radius: 8px;
+  padding: 8px 10px; margin-bottom: 8px;
+  font-size: 12px; line-height: 1.6; color: var(--text);
+}
+.draft-bar span { flex: 1; }
 
 .tools {
   display: flex; align-items: center; gap: 8px;

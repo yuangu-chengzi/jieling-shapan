@@ -176,6 +176,51 @@ public class AssistantService {
         sink.accept(out);
     }
 
+    /**
+     * 从一段大白话里整理出案子（2026-11-24 加的）。
+     *
+     * <p>流程：用户那句话先落库 → 整个会话的对话发给 Python 抽取 →
+     * 助手那句回话也落库（提问，或者「整理好了」）→ 返回结构化草稿。
+     *
+     * <p>⚠️ 草稿**不落案子表**。要用户确认之后，前端再走 POST /api/cases 建案 ——
+     * 助手只负责整理，建不建是他决定的。
+     */
+    public Map<String, Object> draftCase(String sessionId, String text) throws Exception {
+        AssistantSessionEntity sess = sessionRepo.findById(sessionId)
+                .orElseThrow(() -> new NotFound("没有这个会话：" + sessionId));
+        String caseId = sess.getCaseId();
+
+        AssistantMessageEntity userMsg = save(caseId, sessionId, "user", text, null, null);
+        List<AssistantMessageEntity> history = repo.findBySessionIdOrderByCreatedAtAsc(sessionId);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("messages", history.stream()
+                .map(m -> Map.of("role", m.getRole(), "content", m.getContent()))
+                .toList());
+        JsonNode draft = python.caseDraft(payload);
+
+        boolean ready = draft.path("ready").asBoolean(false);
+        List<String> questions = new ArrayList<>();
+        for (JsonNode q : draft.path("questions")) {
+            if (!q.asText("").isBlank()) {
+                questions.add(q.asText());
+            }
+        }
+        String reply = ready
+                ? "整理好了，你确认一下就能建案子。"
+                : String.join("\n", questions);
+        AssistantMessageEntity botMsg = save(caseId, sessionId, "assistant", reply, null, null);
+        sess.touch();
+        sessionRepo.save(sess);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ready", ready);
+        out.put("questions", questions);
+        out.put("draft", mapper.convertValue(draft, Map.class));
+        out.put("messages", List.of(view(userMsg), view(botMsg)));
+        return out;
+    }
+
     // ── 上下文 ──────────────────────────────────────────────────────
 
     private Map<String, Object> caseBlock(CaseEntity c) {

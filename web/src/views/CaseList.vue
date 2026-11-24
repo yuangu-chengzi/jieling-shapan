@@ -43,6 +43,13 @@ async function load() {
   }
 }
 
+/** 助手建好案子：刷新列表并直接进去 */
+async function onCaseCreated(id) {
+  assistantOpen.value = false
+  await load()
+  emit('open', id)
+}
+
 function openCreate() {
   Object.assign(form, blank())
   dialog.value = true
@@ -166,7 +173,8 @@ onMounted(load)
     </div>
 
     <!-- 没有案子的助手：只回答通用问题，会话列表里按时间标 -->
-    <AssistantPanel v-model="assistantOpen" v-model:session-id="assistantSession" />
+    <AssistantPanel v-model="assistantOpen" v-model:session-id="assistantSession"
+                    @case-created="onCaseCreated" />
 
     <el-dialog v-model="dialog" title="新建案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-model="form" allow-remove-party />

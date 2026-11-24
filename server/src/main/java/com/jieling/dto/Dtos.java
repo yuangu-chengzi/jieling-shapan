@@ -80,6 +80,9 @@ public final class Dtos {
     /** 开一个助手会话。caseId 可空 —— 主页那个助手没有案子。 */
     public record SessionStart(String caseId) {}
 
+    /** 让助手从一段描述里整理出案子。 */
+    public record CaseDraftAsk(@NotBlank @Size(max = 2000) String text) {}
+
     /** 问助手一句话。上下文由 Java 从库里拼，前端**不用也不能**塞自己的判断进去。 */
     public record AssistantAsk(@NotBlank @Size(max = 500) String question) {}
 

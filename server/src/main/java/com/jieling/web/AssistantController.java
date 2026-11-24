@@ -3,6 +3,7 @@ package com.jieling.web;
 import com.jieling.dto.Dtos;
 import com.jieling.service.AssistantService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -41,6 +42,13 @@ public class AssistantController {
     @GetMapping("/assistant/sessions")
     public Map<String, Object> sessions() {
         return Map.of("sessions", service.sessions());
+    }
+
+    /** 从一段描述整理出案子。**只整理，不建** —— 用户确认后前端再建。 */
+    @PostMapping("/assistant/sessions/{sessionId}/case-draft")
+    public Map<String, Object> caseDraft(@PathVariable String sessionId,
+                                         @Valid @RequestBody Dtos.CaseDraftAsk req) throws Exception {
+        return service.draftCase(sessionId, req.text());
     }
 
     @DeleteMapping("/assistant/sessions/{sessionId}")

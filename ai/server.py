@@ -39,6 +39,7 @@ from app import plan_gen as pg
 from app import assistant
 from app import persona_check as pcheck
 from app import bottom_line as bl
+from app import case_draft as cd
 from app.rag import cases, cite, statutes
 from app.simulate import SimulationCase, simulate
 from app.translate import analyse
@@ -771,6 +772,21 @@ def internal_law_search(body: LawSearchIn):
         "cases": [ch.judgment.as_dict(include_outcome=body.include_outcome)
                   for ch in case_hits],
     }
+
+
+class CaseDraftIn(BaseModel):
+    messages: list[dict] = Field(default_factory=list)
+
+
+@app.post("/internal/case-draft")
+def internal_case_draft(body: CaseDraftIn):
+    """从一段大白话里整理出案子。**只整理，不补编**；底线一律留空。"""
+    if not body.messages:
+        _err(400, "no_messages", "还没有描述，先让用户说说是什么事")
+    try:
+        return cd.draft(_client(), body.messages)
+    except Exception as exc:  # noqa: BLE001
+        _err(502, "draft_failed", f"{type(exc).__name__}: {exc}")
 
 
 class AssistantIn(BaseModel):
