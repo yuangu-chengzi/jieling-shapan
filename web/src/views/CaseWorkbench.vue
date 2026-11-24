@@ -36,6 +36,8 @@ const editSaving = ref(false)
 const optionsOpen = ref(false)
 const checkOpen = ref(false)
 const lawOpen = ref(false)
+/** 打开查法条弹窗时要落在哪一栏：statutes / cases */
+const lawTab = ref('statutes')
 const assistantOpen = ref(false)
 
 async function load() {
@@ -350,7 +352,6 @@ onMounted(load)
               @started="onNegStarted"
               @reset="onNegReset"
               @plan-saved="onPlanSaved"
-              @ask-assistant="assistantOpen = true"
             />
           </div>
         </div>
@@ -359,9 +360,12 @@ onMounted(load)
 
     <PlanOptionsDialog v-model="optionsOpen" :case-id="caseId" @pick="pickOption" />
     <PlanCheckDialog v-model="checkOpen" :case-id="caseId" :clauses="clauses" />
-    <LawSearchDialog v-model="lawOpen" :case-id="caseId" :clauses="clauses" />
+    <LawSearchDialog v-model="lawOpen" :case-id="caseId" :clauses="clauses"
+                     :initial-tab="lawTab" />
     <AssistantPanel v-model="assistantOpen" :case-id="caseId"
-                    @open-check="checkOpen = true" @open-law="lawOpen = true" />
+                    @open-check="checkOpen = true"
+                    @open-law="lawTab = 'statutes'; lawOpen = true"
+                    @open-cases="lawTab = 'cases'; lawOpen = true" />
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />

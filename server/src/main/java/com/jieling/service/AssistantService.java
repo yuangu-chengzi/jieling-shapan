@@ -5,11 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.jieling.client.PythonClient;
 import com.jieling.domain.AssistantMessageEntity;
+import com.jieling.domain.AssistantSessionEntity;
 import com.jieling.domain.CaseEntity;
 import com.jieling.domain.NegotiationEntity;
 import com.jieling.repo.AssistantRepo;
+import com.jieling.repo.AssistantSessionRepo;
 import com.jieling.repo.NegotiationRepo;
 import com.jieling.web.NotFound;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -33,23 +36,61 @@ import java.util.function.Consumer;
 public class AssistantService {
 
     private final AssistantRepo repo;
+    private final AssistantSessionRepo sessionRepo;
     private final NegotiationRepo negotiations;
     private final CaseService cases;
     private final PythonClient python;
     private final ObjectMapper mapper;
 
-    public AssistantService(AssistantRepo repo, NegotiationRepo negotiations,
+    public AssistantService(AssistantRepo repo, AssistantSessionRepo sessionRepo,
+                            NegotiationRepo negotiations,
                             CaseService cases, PythonClient python, ObjectMapper mapper) {
         this.repo = repo;
+        this.sessionRepo = sessionRepo;
         this.negotiations = negotiations;
         this.cases = cases;
         this.python = python;
         this.mapper = mapper;
     }
 
-    public List<Map<String, Object>> messages(String caseId) {
-        return repo.findByCaseIdOrderByCreatedAtAsc(caseId).stream()
+    /**
+     * 开一个新会话。
+     *
+     * <p>进案子、点主页助手，都是**新开**（2026-11-22 用户确认：自动开）。
+     * 旧会话不删，在「历史会话」里按时间找。
+     *
+     * @param caseId 可空 —— 主页那个助手没有案子
+     */
+    public Map<String, Object> startSession(String caseId) {
+        String title = null;
+        if (caseId != null) {
+            title = cases.entity(caseId).map(CaseEntity::getTitle).orElse(null);
+        }
+        AssistantSessionEntity s = new AssistantSessionEntity(
+                "as_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                caseId, title);
+        return sessionView(sessionRepo.save(s));
+    }
+
+    /** 历史会话：最近的在前。带案子标题快照 —— 案子删了也看得出是哪个案子。 */
+    public List<Map<String, Object>> sessions() {
+        return sessionRepo.findAllByOrderByLastAtDesc(Pageable.ofSize(50)).stream()
+                .map(this::sessionView).toList();
+    }
+
+    public List<Map<String, Object>> messages(String sessionId) {
+        return repo.findBySessionIdOrderByCreatedAtAsc(sessionId).stream()
                 .map(this::view).toList();
+    }
+
+    private Map<String, Object> sessionView(AssistantSessionEntity s) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("session_id", s.getSessionId());
+        m.put("case_id", s.getCaseId());
+        m.put("case_title", s.getCaseTitle());
+        m.put("started_at", s.getStartedAt());
+        m.put("last_at", s.getLastAt());
+        return m;
     }
 
     /**
@@ -61,27 +102,32 @@ public class AssistantService {
      * 否则同一句话会被反复重问。助手那句只在成功后才落库 ——
      * 没答完的半句话存下来，下次读出来会是个残句。
      */
-    public void chatStream(String caseId, String question, Consumer<Map<String, Object>> sink)
-            throws Exception {
-        CaseEntity c = cases.entity(caseId)
-                .orElseThrow(() -> new NotFound("没有这个案子：" + caseId));
+    public void chatStream(String sessionId, String question,
+                           Consumer<Map<String, Object>> sink) throws Exception {
+        AssistantSessionEntity sess = sessionRepo.findById(sessionId)
+                .orElseThrow(() -> new NotFound("没有这个会话：" + sessionId));
+        String caseId = sess.getCaseId();
+        // 没案子的会话（主页助手）也能问 —— 只是上下文里没有案情/方案
+        CaseEntity c = caseId == null ? null : cases.entity(caseId).orElse(null);
 
-        List<AssistantMessageEntity> history = repo.findByCaseIdOrderByCreatedAtAsc(caseId);
-        AssistantMessageEntity userMsg = save(caseId, "user", question, null, null);
+        List<AssistantMessageEntity> history = repo.findBySessionIdOrderByCreatedAtAsc(sessionId);
+        AssistantMessageEntity userMsg = save(caseId, sessionId, "user", question, null, null);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("question", question);
         payload.put("history", history.stream()
                 .map(m -> Map.of("role", m.getRole(), "content", m.getContent()))
                 .toList());
-        payload.put("case", caseBlock(c));
-        payload.put("plan", currentPlan(caseId));
-        payload.put("findings", latestFindings(caseId));
-        // ⚠️ 2026-11-22：原来只给「第 N 句」这个数字，助手就只能答
-        // 「预演卡在第四句」—— 调解员根本不知道第四句是哪句。
-        // 现在把最近几轮的**原话**一起给它，让它引用内容而不是序号。
-        payload.put("turns", recentTurns(caseId));
-        payload.put("stage", stage(caseId));
+        if (c != null) {
+            payload.put("case", caseBlock(c));
+            payload.put("plan", currentPlan(caseId));
+            payload.put("findings", latestFindings(caseId));
+            // ⚠️ 2026-11-22：原来只给「第 N 句」这个数字，助手就只能答
+            // 「预演卡在第四句」—— 调解员根本不知道第四句是哪句。
+            // 现在把最近几轮的**原话**一起给它，让它引用内容而不是序号。
+            payload.put("turns", recentTurns(caseId));
+            payload.put("stage", stage(caseId));
+        }
 
         JsonNode[] finalEvent = new JsonNode[1];
         python.streamAssistant(payload, ev -> {
@@ -100,7 +146,10 @@ public class AssistantService {
         JsonNode sources = ev == null ? null : ev.path("sources");
         JsonNode warnings = ev == null ? null : ev.path("warnings");
 
-        AssistantMessageEntity saved = save(caseId, "assistant", reply, sources, warnings);
+        AssistantMessageEntity saved = save(caseId, sessionId, "assistant", reply,
+                sources, warnings);
+        sess.touch();
+        sessionRepo.save(sess);
 
         Map<String, Object> out = view(saved);
         out.put("type", "done");
@@ -236,11 +285,13 @@ public class AssistantService {
 
     // ── 存 ──────────────────────────────────────────────────────────
 
-    private AssistantMessageEntity save(String caseId, String role, String content,
-                                        JsonNode sources, JsonNode warnings) {
+    private AssistantMessageEntity save(String caseId, String sessionId, String role,
+                                        String content, JsonNode sources, JsonNode warnings) {
         AssistantMessageEntity m = new AssistantMessageEntity();
         m.setMsgId("am_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
-        m.setCaseId(caseId);
+        // caseId 可空（主页助手），但列是非空的 —— 用空串占位，读的时候按会话读，不看它
+        m.setCaseId(caseId == null ? "" : caseId);
+        m.setSessionId(sessionId);
         m.setRole(role);
         m.setContent(content == null ? "" : content);
         m.setSourcesJson(sources == null || sources.isNull() || !sources.isArray()

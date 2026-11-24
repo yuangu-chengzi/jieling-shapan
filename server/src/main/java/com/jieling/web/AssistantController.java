@@ -27,9 +27,25 @@ public class AssistantController {
     }
 
     /** 这个案子的对话记录。重开面板时用。 */
-    @GetMapping("/cases/{caseId}/assistant")
-    public Map<String, Object> messages(@PathVariable String caseId) {
-        return Map.of("messages", service.messages(caseId));
+    /**
+     * 开一个会话。进案子、点主页助手都是新开（2026-11-22 用户确认：自动开）。
+     * `case_id` 可以不传 —— 那就没有案子上下文。
+     */
+    @PostMapping("/assistant/sessions")
+    public Map<String, Object> startSession(
+            @RequestBody(required = false) Dtos.SessionStart req) {
+        return service.startSession(req == null ? null : req.caseId());
+    }
+
+    /** 历史会话（带时间和案子标题快照） */
+    @GetMapping("/assistant/sessions")
+    public Map<String, Object> sessions() {
+        return Map.of("sessions", service.sessions());
+    }
+
+    @GetMapping("/assistant/sessions/{sessionId}")
+    public Map<String, Object> messages(@PathVariable String sessionId) {
+        return Map.of("messages", service.messages(sessionId));
     }
 
     /**
@@ -40,14 +56,14 @@ public class AssistantController {
      * <p>⚠️ `done` 里的 `sources` 是**代码查出来的法条原文**，不是模型复述的。
      * 界面上凡是显示条文的，都从这儿取。
      */
-    @PostMapping(value = "/cases/{caseId}/assistant",
+    @PostMapping(value = "/assistant/sessions/{sessionId}/ask",
                  produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter ask(@PathVariable String caseId,
+    public SseEmitter ask(@PathVariable String sessionId,
                           @Valid @RequestBody Dtos.AssistantAsk req) {
         SseEmitter emitter = new SseEmitter(120_000L);
         Thread t = new Thread(() -> {
             try {
-                service.chatStream(caseId, req.question(), ev -> {
+                service.chatStream(sessionId, req.question(), ev -> {
                     try {
                         emitter.send(SseEmitter.event().data(ev, MediaType.APPLICATION_JSON));
                     } catch (Exception ex) {
@@ -65,7 +81,7 @@ public class AssistantController {
                 }
                 emitter.completeWithError(ex);
             }
-        }, "sse-assistant-" + caseId);
+        }, "sse-assistant-" + sessionId);
         t.setDaemon(true);
         t.start();
         return emitter;

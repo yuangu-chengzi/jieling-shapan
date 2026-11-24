@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import CaseForm from '../components/CaseForm.vue'
+import AssistantPanel from '../components/AssistantPanel.vue'
 
 const emit = defineEmits(['open'])
 const cases = ref([])
@@ -12,6 +13,11 @@ const saving = ref(false)
 const editDialog = ref(false)
 const editForm = ref(null)
 const editSaving = ref(false)
+/**
+ * 主页的助手：**没有案子**（2026-11-22 用户要求）。
+ * 用户有时候只是想问个通用问题，不该逼他先开一个案子。
+ */
+const assistantOpen = ref(false)
 
 const blank = () => ({
   title: '',
@@ -124,7 +130,10 @@ onMounted(load)
         <div class="list-title">案子</div>
         <div class="hint">每个案子可以存多个方案版本，每次预演都会记下来</div>
       </div>
-      <el-button type="primary" @click="openCreate">新建案子</el-button>
+      <div class="hd-btns">
+        <el-button @click="assistantOpen = true">解铃助手</el-button>
+        <el-button type="primary" @click="openCreate">新建案子</el-button>
+      </div>
     </div>
 
     <div v-if="loading" class="empty" style="padding: 60px">加载中…</div>
@@ -154,6 +163,9 @@ onMounted(load)
       </div>
     </div>
 
+    <!-- 没有案子的助手：只回答通用问题，会话列表里按时间标 -->
+    <AssistantPanel v-model="assistantOpen" />
+
     <el-dialog v-model="dialog" title="新建案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-model="form" allow-remove-party />
       <template #footer>
@@ -173,6 +185,7 @@ onMounted(load)
 </template>
 
 <style scoped>
+.hd-btns { display: flex; gap: 8px; }
 .list-page {
   height: 100%;
   overflow-y: auto;

@@ -19,6 +19,8 @@ import { lawShort } from '../constants'
 const props = defineProps({
   caseId: { type: String, required: true },
   clauses: { type: Array, default: () => [] },
+  /** 从「查法条」还是「查类案」进来的。界面分成两个入口，弹窗共用（2026-11-22） */
+  initialTab: { type: String, default: 'statutes' },
 })
 const open = defineModel({ type: Boolean, default: false })
 
@@ -58,6 +60,7 @@ const chapterTail = (c) => (c || '').split('/').pop().trim()
 watch(open, (v) => {
   if (!v) return
   error.value = ''
+  tab.value = props.initialTab === 'cases' ? 'cases' : 'statutes'
   if (!query.value) query.value = (props.clauses[0]?.text || '').slice(0, 60)
   if (query.value.trim()) run()
 })

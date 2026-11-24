@@ -25,6 +25,13 @@ public class AssistantMessageEntity {
     @Column(nullable = false, length = 40)
     private String caseId;
 
+    /**
+     * 属于哪个会话。老数据（加这个字段之前）是 null —— 那些不在任何会话里，
+     * 也不该出现在「历史会话」里：它们正是用户抱怨的「一打开就有的内容」。
+     */
+    @Column(length = 40)
+    private String sessionId;
+
     /** user = 调解员问的；assistant = 助手答的 */
     @Column(nullable = false, length = 16)
     private String role;
@@ -52,6 +59,9 @@ public class AssistantMessageEntity {
 
     public String getCaseId() { return caseId; }
     public void setCaseId(String v) { this.caseId = v; }
+
+    public String getSessionId() { return sessionId; }
+    public void setSessionId(String v) { this.sessionId = v; }
 
     public String getRole() { return role; }
     public void setRole(String v) { this.role = v; }

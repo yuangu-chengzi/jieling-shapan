@@ -77,6 +77,9 @@ public final class Dtos {
     /** 给一份方案做体检。**不调模型**，纯规则，几十毫秒。 */
     public record PlanCheck(@NotNull @Size(min = 1, max = 12) List<Clause> clauses) {}
 
+    /** 开一个助手会话。caseId 可空 —— 主页那个助手没有案子。 */
+    public record SessionStart(String caseId) {}
+
     /** 问助手一句话。上下文由 Java 从库里拼，前端**不用也不能**塞自己的判断进去。 */
     public record AssistantAsk(@NotBlank @Size(max = 500) String question) {}
 

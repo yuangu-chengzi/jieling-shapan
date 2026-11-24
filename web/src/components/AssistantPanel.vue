@@ -14,12 +14,13 @@ import { api } from '../api'
 import { lawShort } from '../constants'
 
 const props = defineProps({
-  caseId: { type: String, required: true },
+  /** 可空 —— 主页那个助手没有案子，只答通用问题（2026-11-22） */
+  caseId: { type: String, default: null },
 })
 const open = defineModel({ type: Boolean, default: false })
 // 助手抽屉里也放两个入口（2026-11-22）：原来它们挤在方案面板的标题行里，
 // 用户的原话是「太不显眼」。放这儿，和「讲清提示」是同一件事。
-const emit = defineEmits(['open-check', 'open-law'])
+const emit = defineEmits(['open-check', 'open-law', 'open-cases'])
 
 const messages = ref([])
 const draft = ref('')
@@ -37,17 +38,66 @@ const SUGGESTIONS = [
   { q: '方案里这条为什么会被打回？', t: '解释某个提示' },
 ]
 
+/**
+ * 打开抽屉 = **开一个新会话**（2026-11-22 用户确认：自动开）。
+ *
+ * 原来是把整个案子的历史一口气铺出来，用户的感受是
+ * 「我刚打开就已经有内容了，像上次没说完的话被硬接上」。
+ * 旧会话不删，点「历史」能看到。
+ */
+const sessionId = ref('')
+const sessionsOpen = ref(false)
+const sessionList = ref([])
+/** 正在看的是不是历史会话 —— 只影响提示文案，不影响能不能接着问 */
+const viewingOld = ref(false)
+
 watch(open, async (v) => {
   if (!v) return
   error.value = ''
+  await newSession()
+})
+
+async function newSession() {
   try {
-    const res = await api.assistantMessages(props.caseId)
-    messages.value = res.messages || []
+    const s = await api.startAssistantSession(props.caseId || null)
+    sessionId.value = s.session_id
+    messages.value = []
+    viewingOld.value = false
     await scrollDown()
   } catch (e) {
     error.value = e.message
   }
-})
+}
+
+async function openSessions() {
+  try {
+    const res = await api.assistantSessions()
+    sessionList.value = res.sessions || []
+    sessionsOpen.value = true
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
+async function useSession(s) {
+  try {
+    const res = await api.assistantMessages(s.session_id)
+    sessionId.value = s.session_id
+    messages.value = res.messages || []
+    viewingOld.value = true
+    sessionsOpen.value = false
+    await scrollDown()
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
+/** 会话列表上的时间 + 案子标签 */
+function when(s) {
+  const d = new Date(s.last_at || s.started_at)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 
 async function scrollDown() {
   await nextTick()
@@ -65,7 +115,7 @@ async function send(text) {
   messages.value.push({ role: 'user', content: q, sources: [], warnings: [] })
   await scrollDown()
   try {
-    const final = await api.askAssistant(props.caseId, q, (t) => {
+    const final = await api.askAssistant(sessionId.value, q, (t) => {
       live.value += t
       scrollDown()
     })
@@ -92,12 +142,12 @@ async function send(text) {
 
 <template>
   <el-drawer v-model="open" title="解铃助手" size="440px" :close-on-click-modal="true">
-    <div class="tools">
-      <el-button size="small" @click="emit('open-check')">方案体检</el-button>
-      <el-button size="small" @click="emit('open-law')">查法条 / 类案</el-button>
-      <span class="tools-hint">这两个不调模型，几十毫秒</span>
-    </div>
     <div class="wrap">
+      <div class="sess-bar">
+        <span class="sess-t">{{ viewingOld ? '正在看历史会话' : '新会话' }}</span>
+        <el-button size="small" text @click="openSessions">历史</el-button>
+        <el-button size="small" text @click="newSession">新开一个</el-button>
+      </div>
       <div ref="scroller" class="msgs">
         <div v-if="!messages.length && !live" class="empty">
           <div class="empty-hd">可以问它</div>
@@ -150,6 +200,14 @@ async function send(text) {
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon
                 style="margin: 8px 0" />
 
+      <!-- 体检 / 查法条 / 查类案 放在输入框上面（2026-11-22 用户要求）：
+           原来挂在抽屉顶上，跟输入区隔着一整屏对话，用的时候要往上找 -->
+      <div class="tools">
+        <el-button size="small" @click="emit('open-check')">方案体检</el-button>
+        <el-button size="small" @click="emit('open-law')">查法条</el-button>
+        <el-button size="small" @click="emit('open-cases')">查类案</el-button>
+      </div>
+
       <div class="input">
         <el-input
           v-model="draft" type="textarea" :rows="2" resize="none"
@@ -161,15 +219,35 @@ async function send(text) {
         </el-button>
       </div>
     </div>
+    <el-dialog v-model="sessionsOpen" title="历史会话" width="460px" append-to-body>
+      <div v-if="!sessionList.length" class="hint">还没有历史会话。</div>
+      <div v-for="s in sessionList" :key="s.session_id" class="sess-item"
+           :class="{ on: s.session_id === sessionId }" @click="useSession(s)">
+        <div class="sess-when">{{ when(s) }}</div>
+        <div class="sess-case">{{ s.case_title || '（没有案子）' }}</div>
+      </div>
+    </el-dialog>
   </el-drawer>
 </template>
 
 <style scoped>
+.sess-bar {
+  display: flex; align-items: center; gap: 4px;
+  padding-bottom: 8px; border-bottom: 1px dashed var(--border); margin-bottom: 8px;
+}
+.sess-t { font-size: 12px; color: var(--text-2); margin-right: auto; }
+.sess-item {
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; margin-bottom: 6px; cursor: pointer;
+}
+.sess-item:hover, .sess-item.on { border-color: var(--accent); }
+.sess-when { font-size: 13px; }
+.sess-case { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+
 .tools {
   display: flex; align-items: center; gap: 8px;
-  padding: 0 16px 10px;
+  padding: 8px 0 10px; border-top: 1px dashed var(--border);
 }
-.tools-hint { font-size: 12px; color: var(--muted, #888); margin-left: auto; }
 .wrap { display: flex; flex-direction: column; height: 100%; }
 .msgs { flex: 1; overflow-y: auto; padding-right: 4px; }
 

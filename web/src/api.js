@@ -133,16 +133,29 @@ export const api = {
     req(`/cases/${caseId}/law-search`,
         json('POST', { query, top_k: topK, include_outcome: includeOutcome })),
 
-  // 助手：这个案子的对话记录
-  assistantMessages: (caseId) => req(`/cases/${caseId}/assistant`),
+  // ── 解铃助手：按**会话**走（2026-11-22 起）──────────────────────
+  //
+  // 原来历史是「整个案子的全部消息」，一进案子全长出来。
+  // 现在每次打开都是新会话，旧的用 startSession 之外的两个接口去翻。
+  // `caseId` 可空 —— 主页那个助手没有案子，只回答通用问题。
+
+  /** 开一个新会话 */
+  startAssistantSession: (caseId = null) =>
+    req('/assistant/sessions', json('POST', { case_id: caseId })),
+
+  /** 历史会话（最近的在前，带时间和案子标题快照） */
+  assistantSessions: () => req('/assistant/sessions'),
+
+  /** 某个会话的消息 */
+  assistantMessages: (sessionId) => req(`/assistant/sessions/${sessionId}`),
 
   /**
    * 问助手。流式，`onDelta(text)` 收到的是**增量片段**（不是整句）。
    * 返回最终那条（含 `sources` = 代码查出来的法条原文，和 `warnings`）。
    */
-  askAssistant: (caseId, question, onDelta) => {
+  askAssistant: (sessionId, question, onDelta) => {
     let final = null
-    return readStream(`/cases/${caseId}/assistant`, (ev) => {
+    return readStream(`/assistant/sessions/${sessionId}/ask`, (ev) => {
       if (ev.type === 'delta') onDelta(ev.text)
       else if (ev.type === 'done') final = ev
       else if (ev.type === 'error') throw new Error(ev.message || '助手没有回答')

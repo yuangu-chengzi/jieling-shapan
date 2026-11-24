@@ -7,5 +7,6 @@ import java.util.List;
 
 public interface AssistantRepo extends JpaRepository<AssistantMessageEntity, String> {
     List<AssistantMessageEntity> findByCaseIdOrderByCreatedAtAsc(String caseId);
+    List<AssistantMessageEntity> findBySessionIdOrderByCreatedAtAsc(String sessionId);
     void deleteByCaseId(String caseId);
 }

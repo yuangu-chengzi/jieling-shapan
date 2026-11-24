@@ -19,7 +19,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['revised', 'pick-plan', 'ask-options', 'write-own',
-  'started', 'reset', 'plan-saved', 'ask-assistant'])
+  'started', 'reset', 'plan-saved'])
 
 const neg = ref(null)
 const busy = ref(false)
@@ -430,9 +430,6 @@ watch(() => streaming.value?.speech, async () => {
         </el-button>
         <!-- 对话一滚，人设卡就跑上去了；而这个按钮正是「每轮之间」最常用的 -->
         <el-button size="small" :disabled="busy" @click="openEdit(roleKeys[0])">改人设</el-button>
-        <!-- 助手原来挂在右下角的悬浮球上，用户说「不起眼」——
-             挪到主工具条里，跟「改人设」并排（2026-11-22） -->
-        <el-button size="small" @click="emit('ask-assistant')">解铃助手</el-button>
         <div class="spacer" />
         <el-button v-if="historyCount" size="small" :disabled="busy" @click="historyOpen = true">
           历次预演（{{ historyCount }}）

@@ -119,6 +119,11 @@ function mockFetch() {
       return ok({ case_id: 'c_1' })
     }
     if (u.includes('/api/health')) return ok({ status: 'ok', llm: 'deepseek-v4-flash' })
+    // 2026-11-22：助手改成按会话走。开新会话 / 列历史 / 读消息
+    if (u.includes('/assistant/sessions') && method === 'POST') {
+      return ok({ session_id: 'as_1', case_id: 'c_1', started_at: new Date(0), last_at: new Date(0) })
+    }
+    if (u.includes('/assistant/sessions')) return ok({ sessions: [], messages: [] })
     if (u.includes('/api/analyze')) {
       return ok({
         surface_demand: { literal_demand: '要求当面道歉', axis: '情绪轴', evidence: '这个必须做到' },
@@ -366,7 +371,9 @@ describe('App 冒烟', () => {
     await w.find('.ver').trigger('click')      // 选 v1，条款才出现
     await flushPromises()
 
-    await w.findAll('button').find((b) => b.text().includes('解铃助手')).trigger('click')
+    // ⚠️ 主页和工作台各有一个「解铃助手」（主页那个没有案子），
+    //    这里要点工作台顶栏那个
+    await w.findAll('.wb-hd button').find((b) => b.text().includes('解铃助手')).trigger('click')
     await flushPromises()
     await w.findAll('.tools button').find((b) => b.text().includes('方案体检')).trigger('click')
     await flushPromises()
