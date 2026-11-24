@@ -9,6 +9,7 @@
  * ⚠️ 对比表只用**跑完的**场次。跑一半的没有接受区间，放进来是空列。
  */
 import { computed, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 
 const props = defineProps({
@@ -33,6 +34,23 @@ async function load() {
     error.value = e.message
   } finally {
     loading.value = false
+  }
+}
+
+/** 删一场。删之前问一句 —— 预演记录删了就找不回来了 */
+async function remove(n) {
+  try {
+    await ElMessageBox.confirm('删掉这一场预演记录？删了就找不回来了。', '确认删除',
+      { type: 'warning', confirmButtonText: '删掉', cancelButtonText: '算了' })
+  } catch {
+    return
+  }
+  try {
+    await api.deleteNegotiation(n.neg_id)
+    items.value = items.value.filter((x) => x.neg_id !== n.neg_id)
+    ElMessage.success('已删掉')
+  } catch (e) {
+    ElMessage.error(e.message)
   }
 }
 
@@ -178,6 +196,7 @@ function viewIt(n) {
           </span>
           <span class="r-time">{{ when(n.created_at) }}</span>
           <el-button size="small" @click="viewIt(n)">打开这一场</el-button>
+          <el-button size="small" text @click="remove(n)">删除</el-button>
         </div>
       </div>
 

@@ -212,6 +212,7 @@ export const api = {
   updatePersona: (negId, patch) =>
     req(`/negotiations/${negId}/personas`, json('PATCH', patch)),
   listNegotiations: (caseId) => req(`/cases/${caseId}/negotiations`),
+  deleteNegotiation: (negId) => req(`/negotiations/${negId}`, { method: 'DELETE' }),
 
   // 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b
   // ⚠️ 服务端会**直接存成一个新版本**，返回里带新版本 + 逐条改动（代码 diff 的）

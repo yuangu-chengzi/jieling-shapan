@@ -274,6 +274,16 @@ public class NegotiationService {
         sink.accept(out);
     }
 
+    /** 删一场预演记录。方案版本和助手会话都能删，这里也一样。 */
+    @org.springframework.transaction.annotation.Transactional
+    public boolean delete(String negId) {
+        if (!repo.existsById(negId)) {
+            return false;
+        }
+        repo.deleteById(negId);
+        return true;
+    }
+
     private NegotiationEntity loadForStep(String negId) {
         NegotiationEntity e = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));

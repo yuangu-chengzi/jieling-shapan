@@ -110,6 +110,15 @@ public class NegotiationController {
         return service.revise(negId, req.lean(), req.note(), req.base());
     }
 
+    /** 删掉一场预演记录。版本和会话都能删了，这个也该能（2026-11-24） */
+    @DeleteMapping("/negotiations/{negId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable String negId) {
+        if (!service.delete(negId)) {
+            throw new NotFound("没有这场预演：" + negId);
+        }
+    }
+
     @GetMapping("/cases/{caseId}/negotiations")
     public Map<String, Object> listByCase(@PathVariable String caseId) {
         List<Map<String, Object>> items = service.listByCase(caseId);
