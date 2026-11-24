@@ -71,7 +71,16 @@ def main() -> int:
     d = _norm(_d(ready=False, summary=long_summary))
     check("字段齐 → 仍然放行", d.ready, True)
 
-    # ⑦ 标题空但摘要够 → 用摘要开头兜一个
+    # ⑦ 占位草稿：用户只说「我想调解个纠纷」，模型很诚实地填了「待补充」
+    #    —— 那种不能当 ready，否则会建出一个叫「待补充」的案子（实测）
+    d = _norm(_d(title="待补充：纠纷基本情况",
+                 summary="调解员表示想调解一个纠纷，但尚未说明双方是谁、因何事争议。",
+                 parties=[DraftParty(role="甲方", name="待补充"),
+                          DraftParty(role="乙方", name="待补充")]))
+    check("占位草稿 → 不算 ready", d.ready, False)
+    check("占位草稿 → 标题清空", d.title, "")
+
+    # ⑧ 标题空但摘要够 → 用摘要开头兜一个
     d = _norm(_d(title="", summary=long_summary))
     check("标题兜底", bool(d.title), True)
 

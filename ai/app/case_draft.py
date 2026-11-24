@@ -71,6 +71,16 @@ class DraftOut(BaseModel):
     parties: list[DraftParty] = Field(default_factory=list)
 
 
+#: 这些「名字」等于没写。模型在信息不足时会很诚实地填「待补充」，
+#: 但长度校验会把它当成真名字 —— 实测「我想调解一个纠纷」能直接建出一个
+#: 标题叫「待补充：纠纷基本情况」的案子（2026-11-24）
+_PLACEHOLDER = {"", "待补充", "待定", "未知", "不详", "未提供", "未说明",
+                "甲方", "乙方", "当事人", "对方", "某人"}
+
+#: 摘要里出现这些，说明模型在写「信息不足」而不是在写案情
+_META_SUMMARY = ("尚未说明", "信息不足", "不足以整理", "需要补充", "还没有提供")
+
+
 def _norm(d: DraftOut) -> DraftOut:
     """把模型的输出规整到「能落库」的样子，并重新判定 ready。"""
     parties = []
@@ -84,10 +94,16 @@ def _norm(d: DraftOut) -> DraftOut:
     d.summary = (d.summary or "").strip()
 
     missing = []
-    if len(d.parties) < 2 or any(not p.name for p in d.parties):
+    if len(d.parties) < 2 or any(p.name.strip() in _PLACEHOLDER for p in d.parties):
         missing.append("两方当事人分别怎么称呼？")
-    if len(d.summary) < 40:
+    if len(d.summary) < 40 or any(w in d.summary for w in _META_SUMMARY):
         missing.append("能再说说事情经过吗？比如什么时候开始的、现在卡在哪。")
+        d.summary = ""
+        d.title = ""
+
+    # 名字是占位的，标题也别留着占位语
+    if any(p.name.strip() in _PLACEHOLDER for p in d.parties):
+        d.title = ""
     if not d.title and len(d.summary) >= 40:
         d.title = d.summary[:20]
 
