@@ -454,11 +454,15 @@ def _party_system(round_no: int, total: int, opener: bool) -> str:
 
 
 def speak(client: MaaSClient, state: NegState, *,
-          temperature: float = 0.7, on_speech=None) -> Turn | None:
+          temperature: float = 0.7, on_speech=None,
+          retry_hint: str = "") -> Turn | None:
     """让当前该说话的那一方说一句 —— **只调模型，不把发言记进 state**。
 
     `on_speech` 不为空时走流式：每多吐几个字就回调一次**到目前为止的整句话**
     （不是增量片段）。界面上按整句替换最省事，也不会因为一次丢包就错位。
+
+    `retry_hint` 是「这一句越界了，重跑」时加重的约束（争点名，如「道歉」）。
+    只在调解员选了「重跑」时由图上带进来 —— **不是给模型更多自由，是更少**。
 
     ⚠️ 拆出来给 LangGraph 用：`speak` 是**有模型的节点**，`commit` 是
        **没有模型的节点**。图上这一刀必须真实存在，不能只是画着好看。
@@ -475,6 +479,12 @@ def speak(client: MaaSClient, state: NegState, *,
 
     rnd = state.round_no + 1
     system = _party_system(rnd, state.max_rounds, state.is_round_opener())
+    if retry_hint:
+        # ⚠️ 这是「拦停之后」的加重约束：上一次的发言让出了底线里写明绝不让的东西，
+        #    调解员选择重跑。告诉模型具体是哪件事，别让它换个说法再让一次。
+        system += (f"\n\n⚠️ **上一句你让出了「{retry_hint}」，而这件事写在你自己的私密底线里，"
+                   f"写明绝不让。** 这一轮**不许再让「{retry_hint}」** —— "
+                   f"守住它，用别的方式（反问、拖延、要求对方先给条件）争取利益。")
     user = USER_PARTY.format(
         summary=state.summary, name=p.name, role=p.role or who,
         position=p.position, bottom_line=p.bottom_line, life=life,
@@ -566,6 +576,18 @@ def attach_caution(state: NegState) -> list[pc.Finding]:
     if rec is None:
         return []
     found = pc.check_plan(rec.plan, state.personas)
+
+    # ⚠️ 越界让步是**调解员选择「接受风险」**留下来的，不是被忽略的。
+    #    这个标记必须一直挂在推荐方案上 —— 重建 recommendation 时也要重新扫一遍
+    #    turns，不能指望模型自觉写进去。
+    for t in state.turns:
+        if t.concession_risk:
+            found.append(pc.Finding(
+                "", "要先确认",
+                f"推荐方案基于第 {t.round_no} 轮 {t.speaker} 的让步"
+                f"「{t.conceded}」，而「{t.concession_risk}」写在他的底线里、"
+                f"写明绝不让 —— 这条结论需要当面核实。"))
+
     rec.caution = [f.as_dict() for f in found]
     state.warnings.extend(f"{f.kind}：{f.message}" for f in found)
     return found

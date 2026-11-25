@@ -54,6 +54,15 @@ public class NegotiationEntity {
     @Column(columnDefinition = "TEXT")
     private String recommendationJson;
 
+    /**
+     * 一句被「越界让步」拦下来的发言，等调解员决定（P2）。
+     *
+     * <p>⚠️ 它**不属于 turnsJson** —— 调解员还没接受，就不是这场对话的一部分。
+     * 存这里是为了刷新页面后卡片还在，而不是从 Python 的内存里找。
+     */
+    @Column(columnDefinition = "TEXT")
+    private String pendingJson;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -90,6 +99,7 @@ public class NegotiationEntity {
     public String getPersonasJson() { return personasJson; }
     public String getTurnsJson() { return turnsJson; }
     public String getRecommendationJson() { return recommendationJson; }
+    public String getPendingJson() { return pendingJson; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -97,4 +107,5 @@ public class NegotiationEntity {
     public void setPersonasJson(String v) { this.personasJson = v; }
     public void setTurnsJson(String v) { this.turnsJson = v; }
     public void setRecommendationJson(String v) { this.recommendationJson = v; }
+    public void setPendingJson(String v) { this.pendingJson = v; }
 }

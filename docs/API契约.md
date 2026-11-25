@@ -253,6 +253,45 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
   **不能用 `EventSource`**（它只发 GET）。
 - 流式只在**首字之前**重试。已经吐字了再重试，用户会看到同一句话说两遍。
 
+### `POST /api/negotiations/{neg_id}/resume` 🛑
+
+**处理一句被「越界让步」拦下来的发言（P2）。**
+
+当一场预演里某人让出了他底线里写明绝不让的东西，`/step` 不会把这一句落库，
+而是在状态里返回一个 `pending`：
+
+```json
+{
+  "pending": {
+    "resume_token": "一次性令牌",
+    "reason": "越界让步",
+    "topic": "道歉",
+    "speaker": "乙方",
+    "conceded": "愿意当着调解员面口头认错",
+    "turn": {"round_no": 4, "speaker": "乙方", "speech": "…", "...": "…"}
+  }
+}
+```
+
+> ⚠️ `pending.turn` **不在 `turns` 里** —— 调解员还没接受，它就不算这场对话的一部分。
+> 有 pending 时 `/step` 和 `/finish` 都会被拒（400），必须先 resume。
+> 刷新页面 `GET` 也会带回 `pending`，卡片不会丢。
+
+```json
+{"decision": "accept"}
+```
+
+| decision | 结果 |
+|---|---|
+| `accept` | 这一句落进 `turns`；**推荐方案里永久带一条「要先确认：这条结论需要当面核实」** |
+| `retry` | 这一句作废，同一方带着「不许再让 X」的加重约束重说一次；如果又越界，会返回新的 `pending` |
+
+响应是完整状态。`accept` 之后 `pending` 消失、`turns` 多一条；`retry` 之后
+`pending` 可能换成新的一句，也可能消失（重跑出来守住了底线）。
+
+> 开关在后端：**默认开**；设 `JIELING_INTERRUPT_ON_RISK=0` 就退回
+> 原来「只标记不拦」的行为（`turn.concession_risk` + `warnings`）。
+
 ---
 
 ### `PATCH /api/negotiations/{neg_id}/personas`

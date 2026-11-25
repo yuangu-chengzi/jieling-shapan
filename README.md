@@ -17,6 +17,7 @@
 ```
 定起点方案（AI 起草 3 份 / 自己写 / 用已存版本）
   → 对抗预演：一轮 = 双方各说一句，轮次之间可以改人设
+  → 谁让出了底线里写明绝不让的东西，会拦下来先问你：重跑这一句 / 接受风险
   → 推荐方案 + 逐争点接受区间
   → 按结果调方案（偏向甲 / 折中 / 偏向乙 / 自己写）
   → 自动存成一个新版本，直接开下一场
@@ -42,8 +43,8 @@ python scripts/run_java.py dev
 ### 跑测试
 
 ```bash
-cd server && mvn -B test                            # Java：7 条，约 15 秒
-for f in ai/tests/test_*.py; do python "$f"; done   # Python：129 条，不用联网
+cd server && mvn -B test                            # Java：10 条，约 15 秒
+for f in ai/tests/test_*.py; do python "$f"; done   # Python：135 条，不用联网
 python scripts/test_concession.py                   # 体检规则的回归 + 边界用例
 ```
 

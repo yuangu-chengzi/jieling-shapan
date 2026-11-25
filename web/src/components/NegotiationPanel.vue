@@ -57,6 +57,8 @@ const personas = computed(() => neg.value?.personas || {})
 const roleKeys = computed(() => Object.keys(personas.value))
 const rec = computed(() => neg.value?.recommendation || null)
 const done = computed(() => neg.value?.status === 'done')
+/** 一句被「越界让步」拦下来的发言，等调解员决定（P2） */
+const pending = computed(() => neg.value?.pending || null)
 
 /** 一轮 = 每个当事人各说一句。所以"说完几句"和"说完几轮"要分开算。 */
 const partyCount = computed(() =>
@@ -64,7 +66,7 @@ const partyCount = computed(() =>
 const roundsDone = computed(() =>
   Math.floor(turns.value.length / partyCount.value))
 const canStep = computed(() =>
-  !!neg.value && !done.value &&
+  !!neg.value && !done.value && !pending.value &&
   roundsDone.value < neg.value.max_rounds)
 
 // ── 起点：进来先定谈哪一份方案 ──────────────────────────────────────
@@ -243,6 +245,8 @@ async function step() {
       for (const w of next.warnings || []) {
         ElMessage({ message: w, type: 'warning', duration: 7000 })
       }
+      // 越界让步被拦下了：这一句还没落库，等调解员决定，别接着跑下一个人
+      if (next.pending) break
       if (turns.value.length <= before) break   // 没产出就别继续打，否则会把一次失败刷成两条
     }
   } catch (e) {
@@ -253,6 +257,45 @@ async function step() {
   }
   // 跑到轮数上限了就直接出推荐方案 —— 那本来就是下一步，没必要再点一下
   await autoFinishIfExhausted()
+}
+
+/**
+ * 处理一句被拦下来的越界让步。
+ *
+ * accept：接受风险 —— 这一句落进对话，推荐方案里永久带 ⚠️。
+ * retry：重跑 —— 同一方带着「不许再让 X」的约束再说一次。
+ *
+ * ⚠️ 决定完之后如果这一轮还差人没说完，接着把这一轮补完 ——
+ * 和「下一轮 = 双方各一句」的口径一致，不然会停在半轮。
+ */
+async function resume(decision) {
+  if (!neg.value || busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const next = await api.resumeNegotiation(neg.value.neg_id, decision)
+    neg.value = next
+    for (const w of next.warnings || []) {
+      ElMessage({ message: w, type: 'warning', duration: 7000 })
+    }
+    if (decision === 'accept') {
+      ElMessage({
+        message: '已接受风险：推荐方案里会一直标出这一句',
+        type: 'warning', duration: 7000,
+      })
+    }
+    busy.value = false
+    if (next.pending) return          // 重跑出来还是越界，卡片换成新的一句
+    if (turns.value.length % partyCount.value !== 0) {
+      await step()                    // 半轮：把这一轮补完
+    } else {
+      await autoFinishIfExhausted()
+    }
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
 }
 
 /**
@@ -305,6 +348,11 @@ function fillForm(role) {
 
 function openEdit(role) {
   if (!role) return
+  if (pending.value) {
+    // 改写人设会让「重跑」用哪一版底线变得说不清，先处理完这一句
+    ElMessage.warning('先处理完这一句越界让步，再改人设')
+    return
+  }
   fillForm(role)
   editDialog.value = true
 }
@@ -444,7 +492,7 @@ watch(() => streaming.value?.speech, async () => {
         <el-button :loading="busy" :disabled="!canStep" @click="stepMany(2)">
           连跑两轮
         </el-button>
-        <el-button :loading="busy" :disabled="!turns.length || done" @click="finish">
+        <el-button :loading="busy" :disabled="!turns.length || done || !!pending" @click="finish">
           出推荐方案
         </el-button>
         <!-- 对话一滚，人设卡就跑上去了；而这个按钮正是「每轮之间」最常用的 -->
@@ -585,6 +633,44 @@ watch(() => streaming.value?.speech, async () => {
           </div>
           </div>
         </template>
+
+        <!-- ⭐ 越界让步：这一句被拦下来了，**还没进 turns**。
+             必须先决定，才能接着跑 —— 「接受风险」之后推荐方案里永久带 ⚠️。 -->
+        <div v-if="pending" class="pending-wrap">
+          <div class="msg" :class="isLeft(pending.speaker) ? 'msg-l' : 'msg-r'">
+            <div class="avatar" :class="isLeft(pending.speaker) ? 'av-a' : 'av-b'">
+              {{ initial(pending.speaker) }}
+            </div>
+            <div class="msg-main">
+              <div class="msg-hd">
+                <span class="msg-name">{{ nameOf(pending.speaker) }}</span>
+                <span class="msg-role">{{ pending.speaker }}</span>
+                <span class="msg-pending">待你决定</span>
+              </div>
+              <div class="bubble bubble-pending">{{ pending.turn.speech }}</div>
+            </div>
+          </div>
+
+          <div class="pending-card">
+            <div class="pending-hd">⚠️ 这一句越界了</div>
+            <div class="pending-body">
+              {{ nameOf(pending.speaker) }} 让出了「<b>{{ pending.conceded }}</b>」，
+              撞上他底线里写明绝不让的「<b>{{ pending.topic }}</b>」。
+              这真是他愿意让的，还是角色没守住？
+            </div>
+            <div class="pending-acts">
+              <el-button size="small" :loading="busy" :disabled="busy"
+                         @click="resume('retry')">
+                重跑这一句（加重约束）
+              </el-button>
+              <el-button size="small" type="primary" :loading="busy" :disabled="busy"
+                         @click="resume('accept')">
+                接受风险
+              </el-button>
+              <span class="hint">接受后，推荐方案里会一直标出这一句</span>
+            </div>
+          </div>
+        </div>
 
         <!-- 正在说话的那一句。⚠️ 没经过校验，所以不显示「仅你可见」那一块，
              也不进 turns —— 它只是一个「对方正在说」的临时画面 -->
@@ -894,6 +980,25 @@ watch(() => streaming.value?.speech, async () => {
 @keyframes caret-blink { to { visibility: hidden; } }
 .msg-typing {
   font-size: 11px; color: var(--muted, #8a8a8a); margin-left: 4px;
+}
+.msg-pending {
+  font-size: 11px; font-weight: 600; color: var(--warn);
+  background: var(--warn-soft); padding: 0 6px; border-radius: 3px;
+}
+.bubble-pending { border-style: dashed; opacity: .95; }
+
+/* ── 越界让步：待决定的卡片 ── */
+.pending-wrap { margin-bottom: 18px; }
+.pending-card {
+  margin: -8px 48px 0;
+  border: 1px solid var(--warn); background: var(--warn-soft);
+  border-radius: 10px; padding: 10px 12px;
+}
+.pending-hd { font-size: 13px; font-weight: 700; color: var(--warn); }
+.pending-body { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--text); }
+.pending-acts {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px;
 }
 
 .bubble::before {

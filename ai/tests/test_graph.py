@@ -66,9 +66,11 @@ REC = json.dumps({
 class FakeClient:
     def __init__(self, *replies: str):
         self.replies = list(replies)
+        self.last_system = ""
 
     def chat(self, system, user, *, temperature=0.3, max_tokens=1200,
              on_delta=None, on_reasoning=None, thinking=None):
+        self.last_system = system
         return self.replies.pop(0)
 
 
@@ -90,7 +92,8 @@ def _state(apology=False) -> ng.NegState:
 
 def test_one_request_one_speech():
     """图要跑完整场就糟了：Java 是一次一轮调的。"""
-    s = gr.run_step(FakeClient(TURN_A), _state())
+    s, pending = gr.run_step(FakeClient(TURN_A), _state(), interrupt_on_risk=False)
+    assert pending is None
     assert len(s.turns) == 1, f"一次请求出了 {len(s.turns)} 句"
     assert s.turns[0].speaker == "甲方"
     assert s.turns[0].round_no == 1
@@ -100,22 +103,91 @@ def test_one_request_one_speech():
 def test_next_request_continues_with_other_party():
     """Java 把状态原样发回来，图接着让乙方说 —— 状态不留在 Python 里。"""
     s = _state()
-    s = gr.run_step(FakeClient(TURN_A), s)
-    s = gr.run_step(FakeClient(TURN_B), s)
+    s, _ = gr.run_step(FakeClient(TURN_A), s, interrupt_on_risk=False)
+    s, _ = gr.run_step(FakeClient(TURN_B), s, interrupt_on_risk=False)
     assert [t.speaker for t in s.turns] == ["甲方", "乙方"]
     assert s.round_no == 1, "双方各说一句才算一轮"
 
 
 def test_audit_node_is_code_and_runs():
     """模型让出底线里的东西 → 图上那个没有模型的节点必须标红。"""
-    s = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True))
+    s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
+                             interrupt_on_risk=False)
+    assert pending is None, "拦停关着的时候不能停"
     assert s.turns[0].concession_risk == "道歉"
     assert any("与底线冲突" not in w and "绝不让" in w for w in s.warnings), s.warnings
 
 
+TURN_SAFE = json.dumps({
+    "speech": "道歉的事别再提了。别的都可以谈。",
+    "position": "守住底线",
+    "acceptable_if": "对方不再要求道歉",
+    "conceded": "无",
+    "probing": "对方会不会换条件",
+    "concession_source": "没让",
+    "concession_trigger": "",
+}, ensure_ascii=False)
+
+
+def test_risk_interrupts_before_commit():
+    """P2：越界让步**不能先落库再问** —— 停的时候 turns 里还没有这一句。"""
+    s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
+                             interrupt_on_risk=True)
+    assert pending is not None, "越界了却没停"
+    assert pending.topic == "道歉"
+    assert pending.speaker == "甲方"
+    assert pending.reason == "越界让步"
+    assert s.turns == [], "拦下来的那一句不能先落进对话"
+    assert pending.turn["speech"].startswith("行吧")
+    assert pending.token
+
+
+def test_resume_accept_commits_and_marks_risk():
+    s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
+                             interrupt_on_risk=True)
+    s2, p2 = gr.run_resume(pending.token, "accept")
+    assert p2 is None
+    assert len(s2.turns) == 1
+    assert s2.turns[0].concession_risk == "道歉"
+
+
+def test_resume_retry_regenerates_with_constraint():
+    """重跑要真的带上「不许再让 X」的约束，不是把同一句再要一遍。"""
+    fake = FakeClient(TURN_APOLOGY, TURN_SAFE)
+    s, pending = gr.run_step(fake, _state(apology=True), interrupt_on_risk=True)
+    s2, p2 = gr.run_resume(pending.token, "retry")
+    assert p2 is None, "重跑出来的是守住底线的话，不该再停"
+    assert len(s2.turns) == 1
+    assert s2.turns[0].concession_risk == ""
+    assert "不许再让「道歉」" in fake.last_system, "重跑没有加重约束"
+    assert s2.round_no == 0, "重跑只补这一句，不能顺手把下一句也跑了"
+
+
+def test_resume_token_is_one_shot():
+    s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
+                             interrupt_on_risk=True)
+    gr.run_resume(pending.token, "accept")
+    try:
+        gr.run_resume(pending.token, "accept")
+    except LookupError:
+        pass
+    else:
+        raise AssertionError("同一个 token 用了两次")
+
+
+def test_accepted_risk_stays_in_recommendation():
+    """接受风险之后，推荐方案里那个 ⚠️ 必须一直在。"""
+    s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
+                             interrupt_on_risk=True)
+    s, _ = gr.run_resume(pending.token, "accept")
+    s = gr.run_finalize(FakeClient(REC), s)
+    msgs = [c["message"] for c in s.recommendation.caution]
+    assert any("当面核实" in m and "第 1 轮" in m for m in msgs), msgs
+
+
 def test_finalize_path():
     s = _state()
-    s = gr.run_step(FakeClient(TURN_A), s)
+    s, _ = gr.run_step(FakeClient(TURN_A), s, interrupt_on_risk=False)
     s = gr.run_finalize(FakeClient(REC), s)
     assert s.recommendation is not None
     assert s.recommendation.caution == [] or isinstance(s.recommendation.caution, list)
@@ -125,10 +197,48 @@ def test_mermaid_labels_and_model_marker():
     text = gr.mermaid(FakeClient())
     for node, label in gr.NODE_LABELS.items():
         assert f'{node}["{label}' in text, f"图里没有节点 {node} 的中文标签"
-    assert "__interrupt = after" in text, "图上应标出停在哪"
+    assert "越界时拦停" in text, "图上应标出拦停在哪"
     # 有模型 / 无模型两个集合必须覆盖全部节点且不重叠
     assert gr.MODEL_NODES | gr.CODE_NODES == set(gr.NODE_LABELS)
     assert not (gr.MODEL_NODES & gr.CODE_NODES)
+
+
+def test_http_step_and_resume_shapes():
+    """Java 拿到的字段名必须在这里对上：interrupted / pending.resume_token。"""
+    import os
+    import server
+
+    body = server.NegStateIn.model_validate({
+        "case_id": "t_api", "summary": "天井搭建影响采光",
+        "plan": [{"clause_id": "1", "text": "乙方书面道歉"}],
+        "personas": {
+            "甲方": {"name": "孙某", "position": "要求道歉", "bottom_line": "绝不道歉"},
+            "乙方": {"name": "赵某", "position": "不拆", "bottom_line": "不拆"},
+        },
+        "turns": [], "max_rounds": 2,
+    })
+    old_client = server._client
+    old_flag = os.environ.get(gr.INTERRUPT_ENV)
+    server._client = lambda: FakeClient(TURN_APOLOGY, TURN_SAFE)
+    os.environ[gr.INTERRUPT_ENV] = "1"
+    try:
+        out = server.internal_negotiate_step(body)
+        assert out["interrupted"] is True
+        assert out["pending"]["topic"] == "道歉"
+        assert out["pending"]["speaker"] == "甲方"
+        token = out["pending"]["resume_token"]
+
+        out2 = server.internal_negotiate_resume(
+            server.ResumeIn(resume_token=token, decision="retry"))
+        assert out2["interrupted"] is False
+        assert out2["turn"]["speaker"] == "甲方"
+        assert out2["turn"]["concession_risk"] == ""
+    finally:
+        server._client = old_client
+        if old_flag is None:
+            os.environ.pop(gr.INTERRUPT_ENV, None)
+        else:
+            os.environ[gr.INTERRUPT_ENV] = old_flag
 
 
 # ── 简单 runner ─────────────────────────────────────────────────────

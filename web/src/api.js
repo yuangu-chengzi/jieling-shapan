@@ -208,6 +208,13 @@ export const api = {
       return final
     })
   },
+  /**
+   * 处理一句被拦下来的越界让步（P2）。
+   * decision：accept = 接受风险 / retry = 重跑这一句（加重约束）。
+   * 返回同样是一场预演的完整状态；`pending` 还在就是重跑又越界了。
+   */
+  resumeNegotiation: (negId, decision) =>
+    req(`/negotiations/${negId}/resume`, json('POST', { decision })),
   finishNegotiation: (negId) => req(`/negotiations/${negId}/finish`, { method: 'POST' }),
   updatePersona: (negId, patch) =>
     req(`/negotiations/${negId}/personas`, json('PATCH', patch)),

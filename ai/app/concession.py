@@ -80,8 +80,29 @@ def _clean(text: str) -> str:
 _DROP_CUES = ("放弃", "不", "未", "没", "拒", "免", "取消", "去掉", "别提",
               "无需", "无须", "毋须")
 
+# 让步词紧前面出现这些，说明**是明确答应的**。只在近距离（6 字）内、
+# 且这个词本身没被否定时才算 —— 用来救这种真让步：
+#   「从『不写任何东西』**退到**『**可以写**道歉的话但不签名』」
+# 前面那个「不」否定的是「写任何东西」，不是「道歉」，只看否定词会漏掉。
+# 反例必须继续判成没让：
+#   「**不同意**道歉」「**不接受**道歉」「**不愿意**道歉」
+_POSITIVE = ("可以", "愿意", "同意", "答应", "接受", "退到", "改成")
+_NEG_BEFORE = ("不", "没", "未", "别", "拒", "免")
+
 # 「这一轮什么也没让」的写法。模型常写成「无（解释一大堆）」，只比 `== "无"` 认不出
 _NO_CONCESSION = re.compile(r"^无\s*($|[（(。，,、；;\s])")
+
+
+def _positive_offer(text: str, i: int) -> bool:
+    """关键词前面 6 个字里，有没有一个**没被否定**的明确答应。"""
+    head = text[max(0, i - 6):i]
+    for p in _POSITIVE:
+        j = head.rfind(p)
+        if j < 0:
+            continue
+        if head[max(0, j - 1):j] not in _NEG_BEFORE:
+            return True
+    return False
 
 
 def _really_conceded(conceded: str, syns: tuple[str, ...]) -> bool:
@@ -97,6 +118,9 @@ def _really_conceded(conceded: str, syns: tuple[str, ...]) -> bool:
             i = conceded.find(s, start)
             if i < 0:
                 break
+            # 近距离的明确答应优先：「可以写道歉的话」不能被前面的「不写任何东西」吞掉
+            if _positive_offer(conceded, i):
+                return True
             # 往前看一段找否定词。窗口大小的来历：
             #   4 字 —— 漏了「拒绝使用**歉意或道歉**字样」（离 6 字）
             #   8 字 —— 漏了「**不涉及任何一方的**道歉或认错表述」（离 11 字）

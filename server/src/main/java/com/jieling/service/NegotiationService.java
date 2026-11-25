@@ -174,6 +174,10 @@ public class NegotiationService {
         if (e.getRecommendationJson() != null) {
             m.put("recommendation", caseService.parse(e.getRecommendationJson()));
         }
+        // 一句越界让步卡在这里，等调解员决定（P2）。刷新页面也要能看到。
+        if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
+            m.put("pending", caseService.parse(e.getPendingJson()));
+        }
         return m;
     }
 
@@ -195,6 +199,20 @@ public class NegotiationService {
 
         Map<String, Object> state = statePayload(e);
         JsonNode resp = python.negotiateStep(state);
+
+        // P2：这句话让出了底线里写明绝不让的东西，被拦下了。
+        // ⚠️ 它**不落进 turnsJson** —— 调解员还没接受，就不是这场对话的一部分。
+        if (resp.path("interrupted").asBoolean(false)) {
+            e.setPendingJson(resp.get("pending").toString());
+            e.touch();
+            repo.save(e);
+            Map<String, Object> out = new LinkedHashMap<>(view(e));
+            JsonNode warns = resp.path("warnings");
+            if (warns.isArray() && !warns.isEmpty()) {
+                out.put("warnings", warns);
+            }
+            return out;
+        }
 
         JsonNode turn = resp.get("turn");
         if (turn != null && !turn.isNull()) {
@@ -251,6 +269,22 @@ public class NegotiationService {
         }
 
         JsonNode resp = finalEvent[0];
+
+        // P2：越界让步 —— 这一句不落库，存成 pending 等调解员决定
+        if (resp != null && resp.path("interrupted").asBoolean(false)) {
+            e.setPendingJson(resp.get("pending").toString());
+            e.touch();
+            repo.save(e);
+            Map<String, Object> out = new LinkedHashMap<>(view(e));
+            out.put("type", "turn");
+            JsonNode warns0 = resp.path("warnings");
+            if (warns0.isArray() && !warns0.isEmpty()) {
+                out.put("warnings", warns0);
+            }
+            sink.accept(out);
+            return;
+        }
+
         JsonNode turn = resp == null ? null : resp.get("turn");
         if (turn != null && !turn.isNull()) {
             ArrayNode arr = (ArrayNode) caseService.parse(e.getTurnsJson());
@@ -274,6 +308,53 @@ public class NegotiationService {
         sink.accept(out);
     }
 
+    /**
+     * 处理一句被拦下来的越界让步（P2）。
+     *
+     * @param decision accept = 接受风险（推荐方案永久带 ⚠️） / retry = 重跑这一句
+     */
+    public Map<String, Object> resume(String negId, String decision) throws Exception {
+        if (!"accept".equals(decision) && !"retry".equals(decision)) {
+            throw new IllegalArgumentException("decision 只能是 accept / retry");
+        }
+        NegotiationEntity e = repo.findById(negId)
+                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        if (e.getPendingJson() == null || e.getPendingJson().isBlank()) {
+            throw new IllegalArgumentException("没有待处理的越界让步");
+        }
+        JsonNode pending = caseService.parse(e.getPendingJson());
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("resume_token", pending.path("resume_token").asText(""));
+        payload.put("decision", decision);
+        JsonNode resp = python.negotiateResume(payload);
+
+        // 重跑出来的这一句又越界了 —— 换一张卡片，接着让调解员决定
+        if (resp.path("interrupted").asBoolean(false)) {
+            e.setPendingJson(resp.get("pending").toString());
+            e.touch();
+            repo.save(e);
+            return view(e);
+        }
+
+        JsonNode turn = resp.get("turn");
+        if (turn != null && !turn.isNull()) {
+            ArrayNode arr = (ArrayNode) caseService.parse(e.getTurnsJson());
+            arr.add(turn);
+            e.setTurnsJson(arr.toString());
+        }
+        e.setPendingJson(null);
+        e.touch();
+        repo.save(e);
+
+        Map<String, Object> out = new LinkedHashMap<>(view(e));
+        JsonNode warns = resp.path("warnings");
+        if (warns.isArray() && !warns.isEmpty()) {
+            out.put("warnings", warns);
+        }
+        return out;
+    }
+
     /** 删一场预演记录。方案版本和助手会话都能删，这里也一样。 */
     @org.springframework.transaction.annotation.Transactional
     public boolean delete(String negId) {
@@ -287,6 +368,9 @@ public class NegotiationService {
     private NegotiationEntity loadForStep(String negId) {
         NegotiationEntity e = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
+            throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
+        }
         if ("done".equals(e.getStatus())) {
             throw new IllegalArgumentException("这场预演已经结束了");
         }
@@ -324,6 +408,9 @@ public class NegotiationService {
     public Map<String, Object> finish(String negId) throws Exception {
         NegotiationEntity e = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
+            throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
+        }
         if (caseService.parse(e.getTurnsJson()).isEmpty()) {
             throw new IllegalArgumentException("还没有任何对话，先跑几轮");
         }

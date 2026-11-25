@@ -54,6 +54,9 @@ public final class Dtos {
     public record PersonaPatch(@NotBlank String role, String position, String bottomLine,
                                List<String> lifeSituation, String notes) {}
 
+    /** 越界让步的处理：accept = 接受风险 / retry = 重跑这一句。 */
+    public record Resume(@NotBlank String decision) {}
+
     /**
      * planId 可选：来自某个已存版本就传，手写的就不传。
      * 传了也只是「声称」——服务端会拿条款内容再核一遍（可能带着未保存的改动）。

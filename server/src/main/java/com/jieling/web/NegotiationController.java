@@ -87,6 +87,19 @@ public class NegotiationController {
         return emitter;
     }
 
+    /**
+     * 处理一句被拦下来的越界让步（P2）。
+     *
+     * <p>body：{@code {"decision": "accept" | "retry"}}。
+     * 接受风险的那一句会落进对话，推荐方案里永久带 ⚠️；重跑会带着加重约束
+     * 让同一方再说一次。
+     */
+    @PostMapping("/negotiations/{negId}/resume")
+    public Map<String, Object> resume(@PathVariable String negId,
+                                      @Valid @RequestBody Dtos.Resume req) throws Exception {
+        return service.resume(negId, req.decision());
+    }
+
     @PatchMapping("/negotiations/{negId}/personas")
     public Map<String, Object> updatePersona(@PathVariable String negId,
                                              @Valid @RequestBody Dtos.PersonaPatch patch) {

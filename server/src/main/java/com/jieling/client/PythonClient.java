@@ -70,6 +70,11 @@ public class PythonClient {
         return postJson("/internal/negotiate/step", body);
     }
 
+    /** 处理一句被拦下来的越界让步：accept / retry。 */
+    public JsonNode negotiateResume(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/negotiate/resume", body);
+    }
+
     /** 对话结束，出推荐方案。 */
     public JsonNode negotiateFinalize(Object body) throws IOException, InterruptedException {
         return postJson("/internal/negotiate/finalize", body);

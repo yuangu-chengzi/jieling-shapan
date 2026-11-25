@@ -531,9 +531,15 @@ def internal_negotiate_step(body: NegStateIn):
         return {"done": True, "turn": None, "warning": "已经到轮数上限"}
     before = len(state.turns)
     try:
-        state = gr.run_step(_client(), state)
+        state, pending = gr.run_step(_client(), state)
     except Exception as exc:  # noqa: BLE001
         return {"done": False, "turn": None, "warning": f"{type(exc).__name__}: {exc}"}
+    if pending is not None:
+        # ⚠️ 这一句**没有 commit**。Java 拿到 pending 后不能把它写进 turnsJson，
+        #    要等调解员决定，再调 /internal/negotiate/resume。
+        return {"interrupted": True, "pending": pending.as_dict(),
+                "turn": None, "done": False, "warning": None,
+                "warnings": state.warnings}
     turn = state.turns[-1] if len(state.turns) > before else None
     if turn is None:
         return {"done": False, "turn": None,
@@ -572,7 +578,13 @@ def internal_negotiate_step_stream(body: NegStateIn):
     def worker() -> None:
         try:
             before = len(state.turns)
-            state2 = gr.run_step(_client(), state, on_speech=on_speech)
+            state2, pending = gr.run_step(_client(), state, on_speech=on_speech)
+            if pending is not None:
+                # 用 turn 事件带回去（turn=null），Java 那边按 interrupted 处理
+                q.put({"type": "turn", "turn": None, "interrupted": True,
+                       "pending": pending.as_dict(), "done": False,
+                       "warnings": state2.warnings})
+                return
             turn = state2.turns[-1] if len(state2.turns) > before else None
             if turn is None:
                 q.put({"type": "error",
@@ -595,6 +607,40 @@ def internal_negotiate_step_stream(body: NegStateIn):
             yield json.dumps(item, ensure_ascii=False) + NEWLINE
 
     return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+class ResumeIn(BaseModel):
+    resume_token: str
+    decision: str
+
+
+@app.post("/internal/negotiate/resume")
+def internal_negotiate_resume(body: ResumeIn):
+    """接着一句被「越界让步」拦下来的发言往下走。
+
+    decision:
+
+        accept   接受风险 —— 这一句落进对话；推荐方案里会**永久**带 ⚠️
+        retry    重跑这一句 —— 回到同一方，带着「不许再让 X」的加重约束
+
+    ⚠️ 状态还在 Java。这里只保存了「停在 audit 之前的那张图」，
+       恢复完就把 token 作废（一次性）。
+    """
+    if body.decision not in ("accept", "retry"):
+        _err(400, "invalid_decision", "decision 只能是 accept / retry")
+    try:
+        state, pending = gr.run_resume(body.resume_token, body.decision)
+    except LookupError as exc:
+        _err(409, "resume_expired", str(exc))
+    except ValueError as exc:
+        _err(400, "invalid_decision", str(exc))
+    if pending is not None:
+        # 重跑出来的这一句又越界了 —— 再停一次，让调解员接着决定
+        return {"interrupted": True, "pending": pending.as_dict(),
+                "turn": None, "done": False, "warnings": state.warnings}
+    turn = state.turns[-1] if state.turns else None
+    return {"interrupted": False, "turn": turn.model_dump() if turn else None,
+            "done": state.done, "warnings": state.warnings}
 
 
 @app.post("/internal/negotiate/finalize")

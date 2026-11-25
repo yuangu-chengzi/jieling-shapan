@@ -12,9 +12,13 @@
 
 ## 一次 HTTP 请求 = 图走一步
 
-Java 每次把完整状态发过来。图从 `intake` 开始，走到 `audit` 后面就停住
-（`interrupt_after`），把这一轮的发言交回去。**Java 仍然是唯一写者** ——
-P1 阶段 Python 连持久化都不做，`InMemorySaver` 只活在这一个请求里。
+Java 每次把完整状态发过来。图从 `intake` 开始，说完一句、`audit` 核对完
+就把 `paused` 置真、走 END，把这一句交回去。**Java 仍然是唯一写者** ——
+`InMemorySaver` 只活在这一个请求里。
+
+越界让步（P2）时，`audit` 会调 `interrupt()` 把图停住，等调解员决定。
+那张暂停的图会临时缓存到一个一次性 token 上（`_PENDING`），决定来了再
+`Command(resume=…)` 接着跑。这只是执行痕迹，不是业务真相 —— 丢了最多重跑一句。
 
 P3 接上 PostgresSaver 之后，同一个 thread_id 可以跨请求续跑，那时才有
 真正的 checkpoint；业务真相仍然要从 Java 的表重建。
@@ -27,14 +31,57 @@ P3 接上 PostgresSaver 之后，同一个 thread_id 可以跨请求续跑，那
 
 from __future__ import annotations
 
+import os
 import re
 import uuid
+from dataclasses import dataclass
 from typing import TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
+from . import concession as cc
 from . import negotiate as ng
+
+
+#: 越界让步拦停开关。**默认开**（这是产品行为）；
+#: 设成 0/false/off 就退回原来的「只标记不拦」，不用改代码。
+INTERRUPT_ENV = "JIELING_INTERRUPT_ON_RISK"
+
+
+def interrupt_enabled() -> bool:
+    v = (os.getenv(INTERRUPT_ENV) or "").strip().lower()
+    return v not in ("0", "false", "no", "off")
+
+
+@dataclass
+class Pending:
+    """一句被拦下来的发言 —— 还没落库，等调解员决定。"""
+
+    token: str
+    reason: str
+    topic: str          # 撞上底线的争点，如「道歉」
+    speaker: str
+    conceded: str
+    turn: dict
+
+    def as_dict(self) -> dict:
+        return {
+            "resume_token": self.token,
+            "reason": self.reason,
+            "topic": self.topic,
+            "speaker": self.speaker,
+            "conceded": self.conceded,
+            "turn": self.turn,
+        }
+
+
+#: 等待决定的暂停运行。key 是一次性的 resume_token。
+#: ⚠️ 只活在这个 Python 进程里，而且**不是业务真相** —— 丢了最多重跑这一句，
+#:    已经落库的轮次在 Java 那边。P3 接 PostgresSaver 之后再持久化。
+_PENDING: dict[str, tuple[object, dict]] = {}
+_MAX_PENDING = 32
 
 
 class GraphState(TypedDict, total=False):
@@ -47,15 +94,18 @@ class GraphState(TypedDict, total=False):
     neg: dict            # NegState.to_json()
     mode: str            # step（跑一句） / finalize（出推荐方案）
     turn: dict | None    # 这一轮刚生成的发言；audit 之后不再变
+    retry_hint: str | None   # 「重跑这一句」时要守住的那个争点
+    resumed: bool            # 这次运行是从暂停里恢复的
+    paused: bool             # 恢复后已经处理完这一句，图该停了
 
 
 #: 节点说明 —— 直接进 mermaid 图，也是「校验是代码节点」这条主张的可视化。
 NODE_LABELS = {
     "intake": "受理<br/>代码",
     "speaker_a": "甲方发言<br/>有模型",
-    "audit_a": "让步核对<br/>代码·无模型",
+    "audit_a": "让步核对<br/>代码·无模型<br/><em>越界时拦停</em>",
     "speaker_b": "乙方发言<br/>有模型",
-    "audit_b": "让步核对<br/>代码·无模型",
+    "audit_b": "让步核对<br/>代码·无模型<br/><em>越界时拦停</em>",
     "analyst": "分析师出方案<br/>有模型",
     "report": "方案体检<br/>代码·无模型",
 }
@@ -78,12 +128,18 @@ def _party_index(neg: ng.NegState) -> int:
     return len(neg.turns) % neg.party_count
 
 
-def build_graph(client, on_speech=None):
+def build_graph(client, on_speech=None, interrupt_on_risk=None):
     """建图。`client` 只被有模型的三个节点用到。
 
     `on_speech` 原样传给 `negotiate.speak`，流式接口用；
     回调里收到的仍然是**没校验过的半句话**，只配显示。
+
+    `interrupt_on_risk` 为真时，audit 节点会在**越界让步**上调用
+    LangGraph 的 `interrupt()` 把图停下来（P2）。None 表示读环境变量，
+    默认关 —— 关掉就是原来的行为。
     """
+    if interrupt_on_risk is None:
+        interrupt_on_risk = interrupt_enabled()
     b = StateGraph(GraphState)
 
     # ── 节点 ────────────────────────────────────────────────────
@@ -101,24 +157,53 @@ def build_graph(client, on_speech=None):
                 raise RuntimeError(
                     f"图上轮到 speaker_{'a' if expected == 0 else 'b'}，"
                     f"但状态里该 {neg.speaker()} 说话（第 {len(neg.turns)} 句）")
-            turn = ng.speak(client, neg, on_speech=on_speech)
+            hint = state.get("retry_hint") or ""
+            turn = ng.speak(client, neg, on_speech=on_speech, retry_hint=hint)
             return {
                 "neg": neg.to_json(),
                 "turn": turn.model_dump() if turn else None,
+                # 约束只用一次；重跑出来的这一句要重新核对
+                "retry_hint": None,
             }
         return node
 
     def _audit(expected: int):
         def node(state: GraphState) -> dict:
-            """让步核对：**不调模型**。模型说「换来的」要在这里被验一遍。"""
+            """让步核对：**不调模型**。模型说「换来的」要在这里被验一遍。
+
+            越界让步（P2）：调 `interrupt()` 把图停住，等调解员选
+            「重跑这一句 / 接受风险」。**判定仍然是 `concession.conflicts_bottom_line`，
+            是纯代码** —— 停下来的理由不来自模型。
+            """
             neg = _load(state)
             turn = _turn_of(state)
             if turn is None:
                 return {"neg": neg.to_json()}
             if _party_index(neg) != expected:
                 raise RuntimeError("audit 节点拿到的发言和当前轮次对不上")
+
+            topic = cc.conflicts_bottom_line(
+                turn.conceded, neg.personas[turn.speaker].bottom_line)
+            if interrupt_on_risk and topic:
+                decision = interrupt({
+                    "reason": "越界让步",
+                    "topic": topic,
+                    "speaker": turn.speaker,
+                    "conceded": turn.conceded,
+                    "speech": turn.speech,
+                })
+                if decision == "retry":
+                    # 不 commit：这一句作废，回到同一方重新说
+                    return {"neg": neg.to_json(), "turn": None,
+                            "retry_hint": topic, "resumed": True}
+                # accept 落到下面正常 commit
+
             ng.commit(neg, turn)
-            return {"neg": neg.to_json(), "turn": turn.model_dump()}
+            # ⚠️ 一次请求只出一句：commit 完就标记停下。
+            #    不靠静态 interrupt_after —— 实测它在「恢复出来的运行」里不触发，
+            #    重跑那一句会顺手把下一个人也跑了。显式标记在哪次运行里都成立。
+            return {"neg": neg.to_json(), "turn": turn.model_dump(),
+                    "paused": True}
         return node
 
     def analyst(state: GraphState) -> dict:
@@ -156,9 +241,10 @@ def build_graph(client, on_speech=None):
         return route
 
     def after_audit(state: GraphState) -> str:
+        if state.get("paused"):
+            return END               # 正常一句：交给 Java 落库
+        # 只有「重跑」会走到这里：这一句作废了，同一个人重新说
         neg = _load(state)
-        if neg.done:
-            return "analyst"          # 到轮数上限 → 直接出推荐方案
         return "speaker_a" if _party_index(neg) == 0 else "speaker_b"
 
     def after_analyst(state: GraphState) -> str:
@@ -177,35 +263,84 @@ def build_graph(client, on_speech=None):
                             {"audit_b": "audit_b", END: END})
     for name in ("audit_a", "audit_b"):
         b.add_conditional_edges(name, after_audit, {
-            "speaker_a": "speaker_a", "speaker_b": "speaker_b",
-            "analyst": "analyst",
+            "speaker_a": "speaker_a", "speaker_b": "speaker_b", END: END,
         })
     b.add_conditional_edges("analyst", after_analyst, {
         "report": "report", END: END,
     })
     b.add_edge("report", END)
 
-    # ⚠️ 一次请求只走一步：说完核对完就停，发言交给 Java 落库。
-    #    P2 的越界让步中断会挂在这里；P3 换成 PostgresSaver 之后才能跨请求续跑。
-    return b.compile(checkpointer=InMemorySaver(),
-                     interrupt_after=["audit_a", "audit_b"])
+    # ⚠️ 一次请求只走一步：audit 节点 commit 后把 `paused` 置真，图在 after_audit
+    #    停到 END。**不用静态 interrupt_after** —— 它在恢复出来的运行里不触发，
+    #    重跑那一句会把下一个人也跑掉（实测）。
+    #    P3 换成 PostgresSaver 之后，checkpoint 可以跨请求续跑。
+    return b.compile(checkpointer=InMemorySaver())
 
 
-def _invoke(client, state: ng.NegState, mode: str, on_speech=None) -> ng.NegState:
-    graph = build_graph(client, on_speech=on_speech)
+def _remember(token: str, graph, cfg: dict) -> None:
+    if len(_PENDING) >= _MAX_PENDING:
+        # 先进先出。这里丢掉的只是「等调解员点一下」的执行痕迹，
+        # 业务数据在 Java；最坏情况是那一句要重跑。
+        _PENDING.pop(next(iter(_PENDING)))
+    _PENDING[token] = (graph, cfg)
+
+
+def _result(graph, cfg: dict, out: dict) -> tuple[ng.NegState, Pending | None]:
+    """把一次图的运行结果翻译成「状态 + 有没有停在越界让步上」。"""
+    neg = ng.NegState.from_json(out["neg"])
+    interrupts = out.get("__interrupt__") or []
+    if not interrupts:
+        return neg, None
+    value = getattr(interrupts[0], "value", {}) or {}
+    token = uuid.uuid4().hex
+    _remember(token, graph, cfg)
+    return neg, Pending(
+        token=token,
+        reason=str(value.get("reason") or "越界让步"),
+        topic=str(value.get("topic") or ""),
+        speaker=str(value.get("speaker") or ""),
+        conceded=str(value.get("conceded") or ""),
+        turn=out.get("turn") or {},
+    )
+
+
+def run_step(client, state: ng.NegState, *, on_speech=None,
+             interrupt_on_risk=None) -> tuple[ng.NegState, Pending | None]:
+    """图走一步（一个人说一句 + 让步核对）。
+
+    返回 `(状态, 暂停信息)`。暂停信息不为 None 表示这一句越界了、
+    **还没 commit**，等调解员调 `run_resume` 决定。
+    """
+    graph = build_graph(client, on_speech=on_speech,
+                        interrupt_on_risk=interrupt_on_risk)
     cfg = {"configurable": {"thread_id": uuid.uuid4().hex}}
-    out = graph.invoke({"neg": state.to_json(), "mode": mode}, cfg)
-    return ng.NegState.from_json(out["neg"])
+    out = graph.invoke({"neg": state.to_json(), "mode": "step"}, cfg)
+    return _result(graph, cfg, out)
 
 
-def run_step(client, state: ng.NegState, *, on_speech=None) -> ng.NegState:
-    """图走一步（一个人说一句 + 让步核对），返回更新后的状态。"""
-    return _invoke(client, state, "step", on_speech=on_speech)
+def run_resume(token: str, decision: str) -> tuple[ng.NegState, Pending | None]:
+    """接着一句被拦下来的发言往下走。
+
+    decision:
+        accept  接受风险 → 这一句落进对话，推荐方案里永久带 ⚠️
+        retry   重跑这一句 → 回到同一方，带着「不许再让 X」的加重约束
+    """
+    if decision not in ("accept", "retry"):
+        raise ValueError(f"不认识的决定：{decision!r}")
+    entry = _PENDING.pop(token, None)
+    if entry is None:
+        raise LookupError("这一句的等待已经过期，请重新跑这一轮")
+    graph, cfg = entry
+    out = graph.invoke(Command(resume=decision), cfg)
+    return _result(graph, cfg, out)
 
 
 def run_finalize(client, state: ng.NegState) -> ng.NegState:
     """图走到终点（分析师 + 方案体检），返回更新后的状态。"""
-    return _invoke(client, state, "finalize")
+    graph = build_graph(client)
+    cfg = {"configurable": {"thread_id": uuid.uuid4().hex}}
+    out = graph.invoke({"neg": state.to_json(), "mode": "finalize"}, cfg)
+    return ng.NegState.from_json(out["neg"])
 
 
 def mermaid(client=None) -> str:
