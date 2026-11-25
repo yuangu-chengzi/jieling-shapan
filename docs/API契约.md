@@ -190,6 +190,10 @@
 **这个判断只能在后端做。** 前端算的话，换个客户端就对不上了。
 `plan_label` 落库，`GET`／列表接口都要返回 —— 界面上「本次预演基于 v3」靠它。
 
+> **`GET /api/negotiations/{neg_id}`** 返回同样的完整状态。如果上一次 step / finish
+> 已经算完、但 Java 还没来得及落库（Java 重启过），GET 会先从 Redis 的 outbox
+> 把结果补进来再返回 —— **幂等，不会重复**（靠 `turn_index` 判断）。
+
 ### `POST /api/negotiations/{neg_id}/step`
 
 **一个人说一句**。响应是完整状态，`turns` 多一条。

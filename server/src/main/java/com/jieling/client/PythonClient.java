@@ -82,6 +82,17 @@ public class PythonClient {
                 + java.net.URLEncoder.encode(negId, StandardCharsets.UTF_8), 8);
     }
 
+    /** 读结果 outbox（Java 重启后自愈用）。只读 Redis。 */
+    public JsonNode negotiateOutbox(String negId) throws IOException, InterruptedException {
+        return getJson("/internal/negotiate/outbox/"
+                + java.net.URLEncoder.encode(negId, StandardCharsets.UTF_8), 8);
+    }
+
+    /** 结果已经落库，清掉 outbox。 */
+    public JsonNode clearOutbox(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/negotiate/outbox/clear", body);
+    }
+
     /** 对话结束，出推荐方案。 */
     public JsonNode negotiateFinalize(Object body) throws IOException, InterruptedException {
         return postJson("/internal/negotiate/finalize", body);

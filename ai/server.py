@@ -35,6 +35,7 @@ from app import store
 from app.llm import LLMError, MaaSClient
 from app import cache as rcache
 from app import graph as gr
+from app import outbox as ob
 from app import progress as prog
 from app import negotiate as ng
 from app import plan_check as pc
@@ -559,10 +560,15 @@ def internal_negotiate_step(body: NegStateIn):
                 "warning": state.warnings[-1] if state.warnings else "本轮失败"}
     prog.publish(body.neg_id, status="done", speaker=turn.speaker,
                  round=turn.round_no, speech=turn.speech)
+    # 先写 outbox 再回 Java：万一 Java 在落库前重启，这一句还能被接回来
+    outbox_id = ob.put(body.neg_id, {
+        "kind": "step", "turn_index": before,
+        "turn": turn.model_dump(), "warnings": state.warnings,
+    })
     # ⚠️ 这里会把「让步与底线冲突」之类的核对结果带回去 ——
     # 界面上要看得见，不能让分析层自己知道而调解员不知道
     return {"done": state.done, "turn": turn.model_dump(), "warning": None,
-            "warnings": state.warnings}
+            "warnings": state.warnings, "outbox_id": outbox_id}
 
 
 @app.post("/internal/negotiate/step-stream")
@@ -623,8 +629,13 @@ def internal_negotiate_step_stream(body: NegStateIn):
             else:
                 prog.publish(body.neg_id, status="done", speaker=turn.speaker,
                              round=turn.round_no, speech=turn.speech)
+                outbox_id = ob.put(body.neg_id, {
+                    "kind": "step", "turn_index": before,
+                    "turn": turn.model_dump(), "warnings": state2.warnings,
+                })
                 q.put({"type": "turn", "turn": turn.model_dump(),
-                       "done": state2.done, "warnings": state2.warnings})
+                       "done": state2.done, "warnings": state2.warnings,
+                       "outbox_id": outbox_id})
         except Exception as exc:  # noqa: BLE001
             prog.publish(body.neg_id, status="error", speaker=who, round=rnd,
                          message=f"{type(exc).__name__}: {exc}")
@@ -682,11 +693,17 @@ def internal_negotiate_resume(body: ResumeIn):
         return {"interrupted": True, "pending": pending.as_dict(),
                 "turn": None, "done": False, "warnings": state.warnings}
     turn = state.turns[-1] if state.turns else None
+    outbox_id = ""
     if turn is not None:
         prog.publish(body.neg_id, status="done", speaker=turn.speaker,
                      round=turn.round_no, speech=turn.speech)
+        outbox_id = ob.put(body.neg_id, {
+            "kind": "step", "turn_index": len(state.turns) - 1,
+            "turn": turn.model_dump(), "warnings": state.warnings,
+        })
     return {"interrupted": False, "turn": turn.model_dump() if turn else None,
-            "done": state.done, "warnings": state.warnings}
+            "done": state.done, "warnings": state.warnings,
+            "outbox_id": outbox_id}
 
 
 @app.post("/internal/negotiate/finalize")
@@ -712,7 +729,12 @@ def internal_negotiate_finalize(body: NegStateIn):
         prog.publish(body.neg_id, status="error", stage="analyst", message=msg)
         _err(502, "finalize_failed", msg)
     prog.publish(body.neg_id, status="done", stage="analyst", speech="")
-    return {"recommendation": rec.model_dump(), "warnings": state.warnings}
+    outbox_id = ob.put(body.neg_id, {
+        "kind": "finalize", "recommendation": rec.model_dump(),
+        "warnings": state.warnings,
+    })
+    return {"recommendation": rec.model_dump(), "warnings": state.warnings,
+            "outbox_id": outbox_id}
 
 
 @app.get("/internal/negotiate/progress/{neg_id}")
@@ -727,6 +749,27 @@ def internal_negotiate_progress(neg_id: str):
         return {"active": False}
     status = data.get("status", "")
     return {"active": status in ("running", "interrupted"), **data}
+
+
+class OutboxClearIn(BaseModel):
+    neg_id: str
+    outbox_id: str = ""
+
+
+@app.get("/internal/negotiate/outbox/{neg_id}")
+def internal_negotiate_outbox(neg_id: str):
+    """Java 重启后的自愈入口：有没有「算完了但还没落库」的结果。"""
+    data = ob.get(neg_id)
+    if not data:
+        return {"active": False}
+    # ⚠️ `active` 是给 Java 的统一判断字段；outbox 本身存的是 kind / turn_index / turn
+    return {"active": True, **data}
+
+
+@app.post("/internal/negotiate/outbox/clear")
+def internal_negotiate_outbox_clear(body: OutboxClearIn):
+    """Java 落库之后清掉。给 outbox_id 时只清匹配的那一份，不误删新结果。"""
+    return {"cleared": ob.clear(body.neg_id, body.outbox_id)}
 
 
 @app.get("/internal/graph/mermaid", response_class=PlainTextResponse)

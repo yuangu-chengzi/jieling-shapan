@@ -124,7 +124,12 @@ public class NegotiationService {
     // ── 读 ──────────────────────────────────────────────────────────
 
     public Optional<Map<String, Object>> get(String negId) {
-        return repo.findById(negId).map(this::view);
+        return repo.findById(negId).map(e -> {
+            // ⚠️ 先自愈再返回：上一次 step 的结果可能还在 Redis 里（Java 重启过）。
+            //    幂等，靠 outbox 里的 turn_index 防重复。
+            recover(e);
+            return view(e);
+        });
     }
 
     /**
@@ -276,6 +281,71 @@ public class NegotiationService {
         return m;
     }
 
+    // ── 结果 outbox 自愈（P4）──────────────────────────────────────
+
+    /**
+     * 上一次 step / finish 的结果可能已经算完、但没来得及落库（Java 重启了）。
+     * Python 在返回前先把结果写进 Redis，这里在 GET 时顺手补进业务表。
+     *
+     * <p>⚠️ **幂等**：只有 `turns.size() == turn_index` 时才追加；
+     * 已经落过就只清 outbox。读不到/连不上都静默跳过 —— 自愈不能拖垮 GET。
+     */
+    private void recover(NegotiationEntity e) {
+        JsonNode ob;
+        try {
+            ob = python.negotiateOutbox(e.getNegId());
+        } catch (Exception ex) {
+            return;
+        }
+        if (ob == null || !ob.path("active").asBoolean(false)) {
+            return;
+        }
+        String kind = ob.path("kind").asText("");
+        String outboxId = ob.path("outbox_id").asText("");
+        boolean changed = false;
+
+        if ("step".equals(kind)) {
+            JsonNode turns = caseService.parse(e.getTurnsJson());
+            int idx = ob.path("turn_index").asInt(-1);
+            JsonNode turn = ob.get("turn");
+            if (idx >= 0 && turns.size() == idx && turn != null && !turn.isNull()) {
+                ((ArrayNode) turns).add(turn);
+                e.setTurnsJson(turns.toString());
+                changed = true;
+            }
+        } else if ("finalize".equals(kind)) {
+            JsonNode rec = ob.get("recommendation");
+            if (e.getRecommendationJson() == null && rec != null && !rec.isNull()) {
+                e.setRecommendationJson(rec.toString());
+                e.setStatus("done");
+                changed = true;
+            }
+        } else {
+            return;
+        }
+
+        clearOutbox(e.getNegId(), outboxId);
+        if (changed) {
+            e.touch();
+            repo.save(e);
+        }
+    }
+
+    /** 结果已经落库，清掉 outbox。清不掉就留着，TTL 30 分钟自己会没。 */
+    private void clearOutbox(String negId, String outboxId) {
+        if (outboxId == null || outboxId.isBlank()) {
+            return;
+        }
+        try {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("neg_id", negId);
+            p.put("outbox_id", outboxId);
+            python.clearOutbox(p);
+        } catch (Exception ignored) {
+            // 恢复逻辑是幂等的，下次 GET 再看一次就好
+        }
+    }
+
     /**
      * 已经说完的**轮**数。
      *
@@ -316,6 +386,8 @@ public class NegotiationService {
             e.setTurnsJson(arr.toString());
             e.touch();
             repo.save(e);
+            // 落库成功，outbox 可以清了（清不掉也没关系，恢复逻辑幂等）
+            clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
         }
 
         Map<String, Object> out = view(e);
@@ -387,6 +459,7 @@ public class NegotiationService {
             e.setTurnsJson(arr.toString());
             e.touch();
             repo.save(e);
+            clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
         }
 
         Map<String, Object> out = new LinkedHashMap<>(view(e));
@@ -442,6 +515,7 @@ public class NegotiationService {
         e.setPendingJson(null);
         e.touch();
         repo.save(e);
+        clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
 
         Map<String, Object> out = new LinkedHashMap<>(view(e));
         JsonNode warns = resp.path("warnings");
@@ -515,6 +589,7 @@ public class NegotiationService {
         e.setStatus("done");
         e.touch();
         repo.save(e);
+        clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
         return view(e);
     }
 

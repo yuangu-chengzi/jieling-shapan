@@ -140,6 +140,25 @@ class NegotiationInterruptTest {
     }
 
     @Test
+    @DisplayName("Java 重启后：outbox 里没落库的那一句会被接回来（幂等）")
+    void recoversOrphanedTurn() throws Exception {
+        String negId = createNegotiation();
+        when(python.negotiateOutbox(negId)).thenReturn(mapper.readTree(
+                "{\"active\": true, \"kind\": \"step\", \"turn_index\": 0,"
+                        + " \"outbox_id\": \"ob1\", \"turn\": " + TURN + "}"));
+        when(python.clearOutbox(any())).thenReturn(mapper.readTree("{\"cleared\": true}"));
+
+        mvc.perform(get("/api/negotiations/" + negId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.turns.length()").value(1))
+                .andExpect(jsonPath("$.turns[0].speech").value("行吧，那我道个歉。"));
+
+        // 再读一次：outbox 还返回同一条，但已经落过 —— 绝不能变成两条
+        mvc.perform(get("/api/negotiations/" + negId))
+                .andExpect(jsonPath("$.turns.length()").value(1));
+    }
+
+    @Test
     @DisplayName("还有一句待决定时，不能出推荐方案")
     void finishBlockedWhilePending() throws Exception {
         String negId = createNegotiation();
