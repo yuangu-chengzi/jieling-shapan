@@ -1,0 +1,17 @@
+# 运行时依赖（2026-11-25 锁定）
+#
+# 装回来：
+#     cd ai && python -m pip install -r requirements.txt
+#
+# 只锁**直接依赖**。传递依赖由 pip 解析；langgraph 会带进
+# langchain-core / langgraph-checkpoint / ormsgpack 等一串包 ——
+# 这是上框架的代价，见 docs/架构升级-路线.md §五。
+
+fastapi==0.141.1
+uvicorn==0.52.1
+pydantic==2.12.3
+numpy==2.5.4
+requests==2.32.5
+
+# 编排层（P1）。只包流程，判断仍在 concession.py / plan_check.py 里。
+langgraph==1.2.24

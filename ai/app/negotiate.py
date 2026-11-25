@@ -108,6 +108,10 @@ class Recommendation(BaseModel):
         description="（代码填）方案里的问题条款。kind 分三类，见 plan_check.py")
 
 
+#: 状态快照的格式版本。**改字段就加一**，旧快照会明确报错而不是静默丢字段。
+NEG_STATE_VERSION = 1
+
+
 @dataclass
 class NegState:
     case_id: str
@@ -118,6 +122,49 @@ class NegState:
     max_rounds: int = 6
     recommendation: Recommendation | None = None
     warnings: list[str] = field(default_factory=list)
+
+    # ── 快照（checkpoint / 回放 / 评测复现的地基）─────────────────
+    # ⚠️ 返回的是**可 JSON 序列化的 dict**，不是字符串 —— LangGraph 的
+    #    checkpoint 直接存这个形状，也方便人工 diff。
+    def to_json(self) -> dict:
+        return {
+            "version": NEG_STATE_VERSION,
+            "case_id": self.case_id,
+            "summary": self.summary,
+            "plan": [c.model_dump() for c in self.plan],
+            "personas": {k: p.model_dump() for k, p in self.personas.items()},
+            "turns": [t.model_dump() for t in self.turns],
+            "max_rounds": self.max_rounds,
+            "recommendation": (self.recommendation.model_dump()
+                               if self.recommendation else None),
+            "warnings": list(self.warnings),
+        }
+
+    @classmethod
+    def from_json(cls, data: dict | str) -> "NegState":
+        """从快照恢复。
+
+        ⚠️ 版本对不上直接抛 —— 宁可报错，也不能按新结构去读旧快照，
+           那样会把字段悄悄读成默认值，回放出来的结果和当时根本不是一回事。
+        """
+        if isinstance(data, str):
+            data = json.loads(data)
+        version = data.get("version")
+        if version != NEG_STATE_VERSION:
+            raise ValueError(
+                f"NegState 快照版本不匹配：{version!r}（当前 {NEG_STATE_VERSION}）")
+        rec = data.get("recommendation")
+        return cls(
+            case_id=data["case_id"],
+            summary=data["summary"],
+            plan=[Clause.model_validate(c) for c in data.get("plan") or []],
+            personas={k: Persona.model_validate(v)
+                      for k, v in (data.get("personas") or {}).items()},
+            turns=[Turn.model_validate(t) for t in data.get("turns") or []],
+            max_rounds=int(data.get("max_rounds", 6)),
+            recommendation=Recommendation.model_validate(rec) if rec else None,
+            warnings=list(data.get("warnings") or []),
+        )
 
     @property
     def party_count(self) -> int:
@@ -406,12 +453,15 @@ def _party_system(round_no: int, total: int, opener: bool) -> str:
     return SYS_PARTY.format(turn_rule=rule)
 
 
-def step(client: MaaSClient, state: NegState, *,
-         temperature: float = 0.7, on_speech=None) -> Turn | None:
-    """跑一轮（一个人说一次话）。返回这一轮，失败返回 None。
+def speak(client: MaaSClient, state: NegState, *,
+          temperature: float = 0.7, on_speech=None) -> Turn | None:
+    """让当前该说话的那一方说一句 —— **只调模型，不把发言记进 state**。
 
     `on_speech` 不为空时走流式：每多吐几个字就回调一次**到目前为止的整句话**
     （不是增量片段）。界面上按整句替换最省事，也不会因为一次丢包就错位。
+
+    ⚠️ 拆出来给 LangGraph 用：`speak` 是**有模型的节点**，`commit` 是
+       **没有模型的节点**。图上这一刀必须真实存在，不能只是画着好看。
 
     ⚠️ 流出来的是**中途状态**，不是结论。格式校验、让步核对、
         底线冲突判定全都在流结束之后 —— 用户看到的字也许会改主意，
@@ -448,16 +498,43 @@ def step(client: MaaSClient, state: NegState, *,
 
     turn.round_no = rnd
     turn.speaker = who
-    # ⚠️ 让步可信度由代码核，模型说「换来的」不算数
-    prev = state.turns[-1] if state.turns else None
-    state.warnings.extend(cc.audit(turn, prev, p))
-    state.turns.append(turn)
     return turn
 
 
-def finalize(client: MaaSClient, state: NegState, *,
-             temperature: float = 0.3) -> Recommendation | None:
-    """对话结束，出推荐方案。"""
+def commit(state: NegState, turn: Turn) -> list[str]:
+    """把这一句记进对话，并做让步核对 —— **不调模型**。
+
+    ⚠️ `concession_risk` 由这里填。模型说「换来的」不算数，代码核过才算。
+
+    返回这次核对产生的提醒（也已记进 state.warnings）。
+    """
+    p = state.personas[turn.speaker]
+    prev = state.turns[-1] if state.turns else None
+    notes = cc.audit(turn, prev, p)
+    state.warnings.extend(notes)
+    state.turns.append(turn)
+    return notes
+
+
+def step(client: MaaSClient, state: NegState, *,
+         temperature: float = 0.7, on_speech=None) -> Turn | None:
+    """跑一轮（一个人说一次话）。返回这一轮，失败返回 None。
+
+    等价于 `speak()` + `commit()`，接口和以前一样。
+    """
+    turn = speak(client, state, temperature=temperature, on_speech=on_speech)
+    if turn is None:
+        return None
+    commit(state, turn)
+    return turn
+
+
+def analyze(client: MaaSClient, state: NegState, *,
+            temperature: float = 0.3) -> Recommendation | None:
+    """分析师出推荐方案 —— **只调模型，不跑规则**。
+
+    同样拆给 LangGraph：`analyze` 有模型，`attach_caution` 没有。
+    """
     user = USER_ANALYST.format(
         summary=state.summary, plan=_fmt_plan(state.plan),
         transcript=state.transcript_text(), internal=state.internal_text())
@@ -473,15 +550,34 @@ def finalize(client: MaaSClient, state: NegState, *,
     for n in notes:
         state.warnings.append(f"重合判断已规整：{n}")
 
-    # ⚠️ 结论层再扫一遍：分析师可能自己发明了一个没人答应过的折中
-    #    （实测：乙方全程没松口道歉，方案里照样写「赵某口头说一句对不起」）。
-    #    另外几条规则（案外人义务 / 既有协议失效 / 开放私人空间 /
-    #    罚则过重 / 缺司法确认）都来自调解员的亲口指出，见 plan_check.py。
+    state.recommendation = rec
+    return rec
+
+
+def attach_caution(state: NegState) -> list[pc.Finding]:
+    """结论层规则收口 —— **不调模型**。
+
+    ⚠️ 分析师可能自己发明了一个没人答应过的折中
+       （实测：乙方全程没松口道歉，方案里照样写「赵某口头说一句对不起」）。
+       另外几条规则（案外人义务 / 既有协议失效 / 开放私人空间 /
+       罚则过重 / 缺司法确认）都来自调解员的亲口指出，见 plan_check.py。
+    """
+    rec = state.recommendation
+    if rec is None:
+        return []
     found = pc.check_plan(rec.plan, state.personas)
     rec.caution = [f.as_dict() for f in found]
     state.warnings.extend(f"{f.kind}：{f.message}" for f in found)
+    return found
 
-    state.recommendation = rec
+
+def finalize(client: MaaSClient, state: NegState, *,
+             temperature: float = 0.3) -> Recommendation | None:
+    """对话结束，出推荐方案。等价于 `analyze()` + `attach_caution()`。"""
+    rec = analyze(client, state, temperature=temperature)
+    if rec is None:
+        return None
+    attach_caution(state)
     return rec
 
 

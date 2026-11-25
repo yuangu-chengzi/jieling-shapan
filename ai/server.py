@@ -27,12 +27,13 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import store
 from app.llm import LLMError, MaaSClient
+from app import graph as gr
 from app import negotiate as ng
 from app import plan_check as pc
 from app import plan_gen as pg
@@ -490,6 +491,12 @@ class NegTurn(BaseModel):
     acceptable_if: str = ""
     conceded: str = ""
     probing: str = ""
+    # ⚠️ 这三项是**代码判定**的结果，Java 原样存着（turnsJson 里就是完整 turn），
+    #    回传时必须接着传 —— 漏了的话，分析师看到的每一轮都变成「没让」，
+    #    「← 换来的」这个标记在推荐方案阶段会凭空消失。
+    concession_source: str = "没让"
+    concession_trigger: str = ""
+    concession_risk: str = ""
 
 
 class NegStateIn(BaseModel):
@@ -516,14 +523,18 @@ def internal_negotiate_step(body: NegStateIn):
     """跑一轮，返回这一轮 + 是否已到轮数上限。
 
     Java 持有全部状态，这里只负责「根据当前状态算出下一轮」。
+    内部走 `graph.run_step`：图从 intake 走到 audit 就停（interrupt_after），
+    **一次请求仍然只出一句**。
     """
     state = _to_state(body)
     if state.done:
         return {"done": True, "turn": None, "warning": "已经到轮数上限"}
+    before = len(state.turns)
     try:
-        turn = ng.step(_client(), state)
+        state = gr.run_step(_client(), state)
     except Exception as exc:  # noqa: BLE001
         return {"done": False, "turn": None, "warning": f"{type(exc).__name__}: {exc}"}
+    turn = state.turns[-1] if len(state.turns) > before else None
     if turn is None:
         return {"done": False, "turn": None,
                 "warning": state.warnings[-1] if state.warnings else "本轮失败"}
@@ -560,13 +571,15 @@ def internal_negotiate_step_stream(body: NegStateIn):
 
     def worker() -> None:
         try:
-            turn = ng.step(_client(), state, on_speech=on_speech)
+            before = len(state.turns)
+            state2 = gr.run_step(_client(), state, on_speech=on_speech)
+            turn = state2.turns[-1] if len(state2.turns) > before else None
             if turn is None:
                 q.put({"type": "error",
-                       "message": state.warnings[-1] if state.warnings else "本轮失败"})
+                       "message": state2.warnings[-1] if state2.warnings else "本轮失败"})
             else:
                 q.put({"type": "turn", "turn": turn.model_dump(),
-                       "done": state.done, "warnings": state.warnings})
+                       "done": state2.done, "warnings": state2.warnings})
         except Exception as exc:  # noqa: BLE001
             q.put({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
         finally:
@@ -586,18 +599,32 @@ def internal_negotiate_step_stream(body: NegStateIn):
 
 @app.post("/internal/negotiate/finalize")
 def internal_negotiate_finalize(body: NegStateIn):
-    """对话结束，出推荐方案。"""
+    """对话结束，出推荐方案。
+
+    内部走 `graph.run_finalize`：intake → analyst（有模型）→ report（无模型）。
+    """
     state = _to_state(body)
     if not state.turns:
         _err(400, "no_turns", "还没有任何对话，无法生成推荐方案")
     try:
-        rec = ng.finalize(_client(), state)
+        state = gr.run_finalize(_client(), state)
     except Exception as exc:  # noqa: BLE001
         _err(502, "finalize_failed", f"{type(exc).__name__}: {exc}")
+    rec = state.recommendation
     if rec is None:
         _err(502, "finalize_failed",
              state.warnings[-1] if state.warnings else "分析师没有产出结果")
     return {"recommendation": rec.model_dump(), "warnings": state.warnings}
+
+
+@app.get("/internal/graph/mermaid", response_class=PlainTextResponse)
+def internal_graph_mermaid():
+    """把编排图画出来（mermaid 文本）。
+
+    节点标签里直接标了「有模型 / 代码·无模型」——
+    一页纸和演示里放这张图，比嘴上说「校验在代码里」有用。
+    """
+    return gr.mermaid()
 
 
 # ── 内部接口：方案生成 / 方案调整（给 Java 调）──────────────────────

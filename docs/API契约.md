@@ -212,12 +212,20 @@
   "position": "坚持必须道歉，赔偿可以放弃",
   "acceptable_if": "对方当面道歉",
   "conceded": "明确表示可以放弃两千元赔偿",
-  "probing": "试探对方是否愿意在调解员面前正式道歉"
+  "probing": "试探对方是否愿意在调解员面前正式道歉",
+
+  "concession_source": "换来的",
+  "concession_trigger": "你出两千，我就不拆了",
+  "concession_risk": ""
 }
 ```
 
-**`speech` 是对方能听到的；后四项只有分析层能看到。**
+**`speech` 是对方能听到的；后几项只有分析层能看到。**
 立场随轮次移动的过程，就是底线被试探出来的过程。
+
+> ⚠️ `concession_source` / `concession_trigger` / `concession_risk` 是**代码判定**的，
+> 不是模型自报的。Java 原样存进 `turnsJson`，下一轮和 finalize 都要传回去 ——
+> 漏传的话，分析师看到的每一轮都会变成「没让」。
 
 ### `POST /api/negotiations/{neg_id}/step-stream` ⚡ 流式
 
