@@ -140,6 +140,8 @@ jieling-shapan/
 | [docs/视频脚本.md](docs/视频脚本.md) | 演示视频分镜（3 分钟）+ 录制前必做 |
 | [docs/CodeArts任务-让步可信度.md](docs/CodeArts任务-让步可信度.md) | 交给 CodeArts 的任务书：先量出「越界让步率」的基线 |
 | [docs/CodeArts任务-补评测样本.md](docs/CodeArts任务-补评测样本.md) | 交给 CodeArts 的任务书：样本 14 → 100+ |
+| [docs/架构升级-路线.md](docs/架构升级-路线.md) | **下一步的施工图**：LangGraph / RDS / DCS 分五阶段怎么上（含验收与回滚） |
+| [docs/架构升级-RDS-DCS-LangGraph.md](docs/架构升级-RDS-DCS-LangGraph.md) | 为什么要上、上到什么程度（评估稿，含反对意见） |
 | [docs/换模型-2026-11-19.md](docs/换模型-2026-11-19.md) | 旧模型下线、换 v2、关掉思考的实测记录（**换模型前先看这份**） |
 | [docs/方案vs判决.md](docs/方案vs判决.md) | 拿真实判决主文当参照，看方案偏不偏（**16 案小试，不是评分标准**） |
 | [docs/可优化点.md](docs/可优化点.md) | **接手先看这份**：还剩什么、值不值得做（按优先级排，含反对自己的理由） |
