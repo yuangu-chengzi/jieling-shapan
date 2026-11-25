@@ -7,13 +7,15 @@
   - 11 个模型只有 deepseek-v4-flash 能调
   - 单次调用 p50 ≈ 7 秒
 
-所以这里**串行 + 节流 + 429 重试**，不做并发。想做异步批次是上层的事，
-这一层只保证「不把请求打爆」。
+所以这一层只负责「不把请求打爆」：**Redis 分布式令牌桶**（所有 worker
+共享 MaaS 的 1 次/秒配额）+ 429 重试；Redis 不可用时退回进程内节流。
+并发批次仍是上层的事。
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import pathlib
 import threading
@@ -22,6 +24,7 @@ import urllib.error
 import urllib.request
 
 DEFAULT_MIN_INTERVAL = 1.15
+log = logging.getLogger(__name__)
 
 #: ⚠️ **不用系统代理**。实测（2026-11-09）本机有个 127.0.0.1:33210 的代理：
 #:   · 向量服务：走代理 8 条 7.03 秒，直连 0.85 秒（差 8 倍）
@@ -54,12 +57,15 @@ def load_env(path: str | os.PathLike | None = None) -> dict[str, str]:
 class MaaSClient:
     def __init__(self, base_url: str, api_key: str, model: str,
                  min_interval: float = DEFAULT_MIN_INTERVAL, timeout: int = 120,
-                 thinking: bool = False):
+                 thinking: bool = False, limiter=None):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
         self.min_interval = min_interval
         self.timeout = timeout
+        #: 跨进程共享的令牌桶（P4）。None = 退回下面的进程内节流。
+        self.limiter = limiter
+        self._limiter_down_until = 0.0
         #: 全局「先想再写」开关。**2026-11-19 起默认关。**
         #:
         #: 换到 deepseek-v4.1-flash-1017 之后，它的思考比旧模型长得多，
@@ -83,14 +89,34 @@ class MaaSClient:
         if missing:
             raise LLMError(f".env 缺少配置：{', '.join(missing)}")
         think = (env.get("JIELING_THINKING") or "0").strip().lower()
+        limiter = None
+        try:
+            from .ratelimit import limiter_from_env
+            limiter = limiter_from_env(env)
+        except Exception as exc:  # noqa: BLE001
+            # 限流是保护，不是主流程 —— Redis 挂了也要能继续跑（单 worker 够用）
+            log.warning("Redis 令牌桶初始化失败，退回进程内节流：%s", exc)
         return cls(
             base_url=env["JIELING_LLM_BASE_URL"],
             api_key=env["JIELING_LLM_API_KEY"],
             model=env.get("JIELING_MODEL_PARTY") or "deepseek-v4.1-flash-1017",
             thinking=think in ("1", "true", "yes", "on"),
+            limiter=limiter,
         )
 
     def _pace(self) -> None:
+        # 先走共享配额。多 worker 时这是唯一的真限流。
+        if self.limiter is not None and time.time() >= self._limiter_down_until:
+            try:
+                waited = self.limiter.acquire()
+                if waited >= 0.05:
+                    # 多 worker 时「谁在排队」要能看见 —— 演示时这就是 DCS 的证据
+                    log.info("等模型配额 %.2fs（Redis 令牌桶）", waited)
+                return
+            except Exception as exc:  # noqa: BLE001
+                # 30 秒内不再重试，避免每个请求都先等一次连接超时
+                self._limiter_down_until = time.time() + 30
+                log.warning("Redis 令牌桶不可用，先退回进程内节流：%s", exc)
         with self._lock:
             gap = time.time() - self._last
             if gap < self.min_interval:

@@ -18,3 +18,5 @@ langgraph==1.2.24
 # checkpoint 落盘（P2/P3 本地版）。接 RDS 时换成 langgraph-checkpoint-postgres，
 # 图的代码不动 —— 都是 BaseCheckpointSaver 接口。
 langgraph-checkpoint-sqlite==3.1.3
+# 分布式令牌桶（P4）。本地连 Memurai，线上连华为云 DCS。
+redis==8.1.0

@@ -30,6 +30,8 @@
 
 ```bash
 # 1) Python（无状态，只做推演）
+#    限流默认走本机 Redis（Memurai）；没装会退回进程内节流。
+#    多 worker：加 --workers 2（配额在 Redis 里共享，不会把 MaaS 打爆）
 cd ai && python -m uvicorn server:app --port 8100 --host 127.0.0.1
 
 # 2) Java（唯一写者）+ 前端
@@ -44,7 +46,7 @@ python scripts/run_java.py dev
 
 ```bash
 cd server && mvn -B test                            # Java：10 条，约 15 秒
-for f in ai/tests/test_*.py; do python "$f"; done   # Python：136 条，不用联网
+for f in ai/tests/test_*.py; do python "$f"; done   # Python：139 条，不用联网
 python scripts/test_concession.py                   # 体检规则的回归 + 边界用例
 ```
 
