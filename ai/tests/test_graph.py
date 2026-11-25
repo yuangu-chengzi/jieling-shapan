@@ -13,10 +13,15 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+# 单元测试用 memory 模式：不往 ai/data/checkpoints.db 里写测试数据。
+# SQLite 落盘另有专门一条测试。
+os.environ.setdefault("JIELING_CHECKPOINT", "memory")
 
 from app import graph as gr
 from app import negotiate as ng
@@ -145,7 +150,7 @@ def test_risk_interrupts_before_commit():
 def test_resume_accept_commits_and_marks_risk():
     s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
                              interrupt_on_risk=True)
-    s2, p2 = gr.run_resume(pending.token, "accept")
+    s2, p2 = gr.run_resume(None, pending.token, "accept")
     assert p2 is None
     assert len(s2.turns) == 1
     assert s2.turns[0].concession_risk == "道歉"
@@ -155,7 +160,7 @@ def test_resume_retry_regenerates_with_constraint():
     """重跑要真的带上「不许再让 X」的约束，不是把同一句再要一遍。"""
     fake = FakeClient(TURN_APOLOGY, TURN_SAFE)
     s, pending = gr.run_step(fake, _state(apology=True), interrupt_on_risk=True)
-    s2, p2 = gr.run_resume(pending.token, "retry")
+    s2, p2 = gr.run_resume(None, pending.token, "retry")
     assert p2 is None, "重跑出来的是守住底线的话，不该再停"
     assert len(s2.turns) == 1
     assert s2.turns[0].concession_risk == ""
@@ -166,9 +171,9 @@ def test_resume_retry_regenerates_with_constraint():
 def test_resume_token_is_one_shot():
     s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
                              interrupt_on_risk=True)
-    gr.run_resume(pending.token, "accept")
+    gr.run_resume(None, pending.token, "accept")
     try:
-        gr.run_resume(pending.token, "accept")
+        gr.run_resume(None, pending.token, "accept")
     except LookupError:
         pass
     else:
@@ -179,10 +184,40 @@ def test_accepted_risk_stays_in_recommendation():
     """接受风险之后，推荐方案里那个 ⚠️ 必须一直在。"""
     s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
                              interrupt_on_risk=True)
-    s, _ = gr.run_resume(pending.token, "accept")
+    s, _ = gr.run_resume(None, pending.token, "accept")
     s = gr.run_finalize(FakeClient(REC), s)
     msgs = [c["message"] for c in s.recommendation.caution]
     assert any("当面核实" in m and "第 1 轮" in m for m in msgs), msgs
+
+
+def test_sqlite_checkpoint_survives_rebuild():
+    """P3 本地版：checkpoint 落盘 —— 换一张图、换一个 saver 还能接回来。
+
+    这就是「Python 重启之后，等调解员决定的那一句还在」。
+    """
+    import tempfile
+
+    old = {k: os.environ.get(k)
+           for k in (gr.CHECKPOINT_ENV, gr.CHECKPOINT_DB_ENV)}
+    os.environ[gr.CHECKPOINT_ENV] = "sqlite"
+    os.environ[gr.CHECKPOINT_DB_ENV] = os.path.join(
+        tempfile.mkdtemp(prefix="jieling-cp-"), "cp.db")
+    try:
+        s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
+                                 interrupt_on_risk=True)
+        assert pending is not None
+        # 模拟 Python 重启：内存里的暂停图清掉；run_resume 会重新建图 + 新 saver
+        gr._PENDING.clear()
+        s2, p2 = gr.run_resume(None, pending.token, "accept")
+        assert p2 is None
+        assert len(s2.turns) == 1
+        assert s2.turns[0].concession_risk == "道歉"
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
 
 def test_finalize_path():

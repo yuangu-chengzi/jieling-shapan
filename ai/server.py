@@ -629,7 +629,7 @@ def internal_negotiate_resume(body: ResumeIn):
     if body.decision not in ("accept", "retry"):
         _err(400, "invalid_decision", "decision 只能是 accept / retry")
     try:
-        state, pending = gr.run_resume(body.resume_token, body.decision)
+        state, pending = gr.run_resume(_client(), body.resume_token, body.decision)
     except LookupError as exc:
         _err(409, "resume_expired", str(exc))
     except ValueError as exc:

@@ -14,14 +14,15 @@
 
 Java 每次把完整状态发过来。图从 `intake` 开始，说完一句、`audit` 核对完
 就把 `paused` 置真、走 END，把这一句交回去。**Java 仍然是唯一写者** ——
-`InMemorySaver` 只活在这一个请求里。
+checkpoint 只是执行痕迹，业务真相永远从 Java 的表重建。
 
 越界让步（P2）时，`audit` 会调 `interrupt()` 把图停住，等调解员决定。
-那张暂停的图会临时缓存到一个一次性 token 上（`_PENDING`），决定来了再
-`Command(resume=…)` 接着跑。这只是执行痕迹，不是业务真相 —— 丢了最多重跑一句。
+暂停的图落在 **SQLite**（`ai/data/checkpoints.db`，默认）或 Postgres
+（P3，同一个 `BaseCheckpointSaver` 接口），用 `thread_id = resume_token`
+续跑；`memory` 模式只在测试里用。
 
-P3 接上 PostgresSaver 之后，同一个 thread_id 可以跨请求续跑，那时才有
-真正的 checkpoint；业务真相仍然要从 Java 的表重建。
+⚠️ 正常跑完的那一句会把 thread 删掉 —— 这个库**只存「等你决定」的那一句**，
+不当代替 Java 的第二份账本。
 
 ## 画出来的图
 
@@ -33,16 +34,46 @@ from __future__ import annotations
 
 import os
 import re
+import sqlite3
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 from . import concession as cc
 from . import negotiate as ng
+
+
+#: checkpoint 存哪。
+#:   sqlite（默认）—— 本地持久化，Python 重启后「等你决定」的那一句还在
+#:   memory        —— 只在进程里，测试用
+#: 换成 Postgres 时只换 saver 和连接串（P3），图的代码不动。
+CHECKPOINT_ENV = "JIELING_CHECKPOINT"
+CHECKPOINT_DB_ENV = "JIELING_CHECKPOINT_DB"
+_DEFAULT_CP_DB = Path(__file__).resolve().parents[1] / "data" / "checkpoints.db"
+
+
+def _checkpoint_mode() -> str:
+    return (os.getenv(CHECKPOINT_ENV) or "sqlite").strip().lower()
+
+
+def _make_saver():
+    """返回 `(saver, close)`。close 为 None 表示不用关。"""
+    if _checkpoint_mode() == "memory":
+        return InMemorySaver(), None
+    path = Path(os.getenv(CHECKPOINT_DB_ENV) or _DEFAULT_CP_DB)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), check_same_thread=False, timeout=30)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+    except sqlite3.Error:
+        pass
+    return SqliteSaver(conn), conn.close
 
 
 #: 越界让步拦停开关。**默认开**（这是产品行为）；
@@ -128,7 +159,7 @@ def _party_index(neg: ng.NegState) -> int:
     return len(neg.turns) % neg.party_count
 
 
-def build_graph(client, on_speech=None, interrupt_on_risk=None):
+def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None):
     """建图。`client` 只被有模型的三个节点用到。
 
     `on_speech` 原样传给 `negotiate.speak`，流式接口用；
@@ -136,7 +167,9 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None):
 
     `interrupt_on_risk` 为真时，audit 节点会在**越界让步**上调用
     LangGraph 的 `interrupt()` 把图停下来（P2）。None 表示读环境变量，
-    默认关 —— 关掉就是原来的行为。
+    默认开 —— 设 `JIELING_INTERRUPT_ON_RISK=0` 退回只标记不拦。
+
+    `saver` 不传就用 InMemorySaver（只活在这次调用里）。
     """
     if interrupt_on_risk is None:
         interrupt_on_risk = interrupt_enabled()
@@ -273,11 +306,11 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None):
     # ⚠️ 一次请求只走一步：audit 节点 commit 后把 `paused` 置真，图在 after_audit
     #    停到 END。**不用静态 interrupt_after** —— 它在恢复出来的运行里不触发，
     #    重跑那一句会把下一个人也跑掉（实测）。
-    #    P3 换成 PostgresSaver 之后，checkpoint 可以跨请求续跑。
-    return b.compile(checkpointer=InMemorySaver())
+    return b.compile(checkpointer=saver if saver is not None else InMemorySaver())
 
 
 def _remember(token: str, graph, cfg: dict) -> None:
+    """只给 memory 模式用：记住暂停的那张图。"""
     if len(_PENDING) >= _MAX_PENDING:
         # 先进先出。这里丢掉的只是「等调解员点一下」的执行痕迹，
         # 业务数据在 Java；最坏情况是那一句要重跑。
@@ -285,15 +318,21 @@ def _remember(token: str, graph, cfg: dict) -> None:
     _PENDING[token] = (graph, cfg)
 
 
-def _result(graph, cfg: dict, out: dict) -> tuple[ng.NegState, Pending | None]:
+def _delete_thread(saver, token: str) -> None:
+    """这一句已经处理完，把执行痕迹删掉 —— checkpoint 只留「等你决定」的。"""
+    try:
+        saver.delete_thread(token)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _result(out: dict, token: str) -> tuple[ng.NegState, Pending | None]:
     """把一次图的运行结果翻译成「状态 + 有没有停在越界让步上」。"""
     neg = ng.NegState.from_json(out["neg"])
     interrupts = out.get("__interrupt__") or []
     if not interrupts:
         return neg, None
     value = getattr(interrupts[0], "value", {}) or {}
-    token = uuid.uuid4().hex
-    _remember(token, graph, cfg)
     return neg, Pending(
         token=token,
         reason=str(value.get("reason") or "越界让步"),
@@ -310,29 +349,67 @@ def run_step(client, state: ng.NegState, *, on_speech=None,
 
     返回 `(状态, 暂停信息)`。暂停信息不为 None 表示这一句越界了、
     **还没 commit**，等调解员调 `run_resume` 决定。
+
+    `thread_id` 就是 `resume_token` —— SQLite 模式下 Python 重启后还能找回这张图。
     """
+    token = uuid.uuid4().hex
+    saver, close = _make_saver()
     graph = build_graph(client, on_speech=on_speech,
-                        interrupt_on_risk=interrupt_on_risk)
-    cfg = {"configurable": {"thread_id": uuid.uuid4().hex}}
-    out = graph.invoke({"neg": state.to_json(), "mode": "step"}, cfg)
-    return _result(graph, cfg, out)
+                        interrupt_on_risk=interrupt_on_risk, saver=saver)
+    cfg = {"configurable": {"thread_id": token}}
+    try:
+        out = graph.invoke({"neg": state.to_json(), "mode": "step"}, cfg)
+        neg, pending = _result(out, token)
+        if pending is not None:
+            if close is None:                 # memory 模式：得把图对象留着
+                _remember(token, graph, cfg)
+        else:
+            _delete_thread(saver, token)      # 正常一句，痕迹不留
+        return neg, pending
+    finally:
+        if close:
+            close()
 
 
-def run_resume(token: str, decision: str) -> tuple[ng.NegState, Pending | None]:
+def run_resume(client, token: str,
+               decision: str) -> tuple[ng.NegState, Pending | None]:
     """接着一句被拦下来的发言往下走。
 
     decision:
         accept  接受风险 → 这一句落进对话，推荐方案里永久带 ⚠️
         retry   重跑这一句 → 回到同一方，带着「不许再让 X」的加重约束
+
+    SQLite 模式下这里会**重新建一张图** —— checkpoint 在磁盘上，
+    所以 Python 重启过也能接回来。
     """
     if decision not in ("accept", "retry"):
         raise ValueError(f"不认识的决定：{decision!r}")
-    entry = _PENDING.pop(token, None)
-    if entry is None:
-        raise LookupError("这一句的等待已经过期，请重新跑这一轮")
-    graph, cfg = entry
-    out = graph.invoke(Command(resume=decision), cfg)
-    return _result(graph, cfg, out)
+
+    if _checkpoint_mode() == "memory":
+        entry = _PENDING.pop(token, None)
+        if entry is None:
+            raise LookupError("这一句的等待已经过期，请重新跑这一轮")
+        graph, cfg = entry
+        out = graph.invoke(Command(resume=decision), cfg)
+        neg, pending = _result(out, token)
+        if pending is not None:               # 重跑又越界：同一张图继续等
+            _remember(token, graph, cfg)
+        return neg, pending
+
+    saver, close = _make_saver()
+    graph = build_graph(client, saver=saver)
+    cfg = {"configurable": {"thread_id": token}}
+    try:
+        if not graph.get_state(cfg).values:
+            raise LookupError("这一句的等待已经过期，请重新跑这一轮")
+        out = graph.invoke(Command(resume=decision), cfg)
+        neg, pending = _result(out, token)
+        if pending is None:
+            _delete_thread(saver, token)
+        return neg, pending
+    finally:
+        if close:
+            close()
 
 
 def run_finalize(client, state: ng.NegState) -> ng.NegState:
