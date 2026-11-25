@@ -6,5 +6,6 @@ import java.util.List;
 
 public interface NegotiationRepo extends JpaRepository<NegotiationEntity, String> {
     List<NegotiationEntity> findByCaseIdOrderByCreatedAtDesc(String caseId);
+    List<NegotiationEntity> findByParentNegIdOrderByCreatedAtAsc(String parentNegId);
     void deleteByCaseId(String caseId);
 }

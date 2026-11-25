@@ -190,6 +190,7 @@ function viewIt(n) {
       <div class="runs">
         <div v-for="n in items" :key="n.neg_id" class="run">
           <span class="r-ver">{{ n.plan_label }}</span>
+          <span v-if="n.branch_label" class="r-branch">分叉 · {{ n.branch_label }}</span>
           <span class="r-meta">
             第 {{ n.round_no }} / {{ n.max_rounds }} 轮
             <span v-if="n.status !== 'done'" class="r-live">· 没跑完</span>
@@ -296,6 +297,11 @@ function viewIt(n) {
   background: var(--accent-soft); padding: 1px 9px; border-radius: 4px;
 }
 .r-meta { font-size: 12px; color: var(--text-2); }
+.r-branch {
+  font-size: 11px; font-weight: 600; color: var(--warn);
+  background: var(--warn-soft); padding: 1px 7px; border-radius: 4px;
+  white-space: nowrap;
+}
 .r-live { color: var(--warn); }
 .r-time { margin-left: auto; font-size: 12px; color: var(--text-3); }
 

@@ -63,6 +63,28 @@ public class NegotiationEntity {
     @Column(columnDefinition = "TEXT")
     private String pendingJson;
 
+    /**
+     * 分叉实验（P5）：这一场是从哪一场的哪个位置分出来的。
+     *
+     * <p>`parentNegId` 为空 = 正常的一场预演。分叉出来的两场，前 `forkAt` 句
+     * 和父场完全一样（同一条对话历史），之后各自跑。
+     */
+    @Column(length = 40)
+    private String parentNegId;
+
+    /**
+     * 复制了父场的前几句；0 = 不是分叉。
+     *
+     * <p>⚠️ 用 `Integer` 而不是 `int`：H2 的 `ddl-auto=update` 给已有表加
+     * `not null` 列会失败（老数据没有值）。null 一律当 0 处理。
+     */
+    @Column
+    private Integer forkAt;
+
+    /** 这一支的标签，如「底线 2000」 */
+    @Column(length = 80)
+    private String branchLabel;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -100,6 +122,9 @@ public class NegotiationEntity {
     public String getTurnsJson() { return turnsJson; }
     public String getRecommendationJson() { return recommendationJson; }
     public String getPendingJson() { return pendingJson; }
+    public String getParentNegId() { return parentNegId; }
+    public Integer getForkAt() { return forkAt; }
+    public String getBranchLabel() { return branchLabel; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -108,4 +133,7 @@ public class NegotiationEntity {
     public void setTurnsJson(String v) { this.turnsJson = v; }
     public void setRecommendationJson(String v) { this.recommendationJson = v; }
     public void setPendingJson(String v) { this.pendingJson = v; }
+    public void setParentNegId(String v) { this.parentNegId = v; }
+    public void setForkAt(Integer v) { this.forkAt = v; }
+    public void setBranchLabel(String v) { this.branchLabel = v; }
 }

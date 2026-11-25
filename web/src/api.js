@@ -215,6 +215,14 @@ export const api = {
    */
   resumeNegotiation: (negId, decision) =>
     req(`/negotiations/${negId}/resume`, json('POST', { decision })),
+  /**
+   * 分叉实验（P5）：从第 atTurn **句** 之后分两支，各改一个人设。
+   * variants: [{label, role, bottom_line}, {…}]
+   */
+  createFork: (negId, atTurn, variants, maxRounds = null) =>
+    req(`/negotiations/${negId}/forks`,
+      json('POST', { at_turn: atTurn, variants, max_rounds: maxRounds })),
+  listForks: (negId) => req(`/negotiations/${negId}/forks`),
   finishNegotiation: (negId) => req(`/negotiations/${negId}/finish`, { method: 'POST' }),
   updatePersona: (negId, patch) =>
     req(`/negotiations/${negId}/personas`, json('PATCH', patch)),

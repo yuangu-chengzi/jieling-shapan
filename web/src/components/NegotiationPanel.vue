@@ -5,6 +5,7 @@ import { api } from '../api'
 import { LIFE_OPTIONS } from '../constants'
 import NegotiationHistoryDialog from './NegotiationHistoryDialog.vue'
 import RevisionDialog from './RevisionDialog.vue'
+import ForkCompare from './ForkCompare.vue'
 
 const props = defineProps({
   caseId: { type: String, required: true },
@@ -37,6 +38,10 @@ const editForm = reactive({
 const revising = ref('')          // 正在调的方向，空表示没在调
 const revision = ref(null)
 const revisionOpen = ref(false)
+
+// 分叉实验（P5）
+const forkCompareOpen = ref(false)
+const forkSource = ref(null)
 
 // 历次预演
 const historyOpen = ref(false)
@@ -299,6 +304,27 @@ async function resume(decision) {
 }
 
 /**
+ * 打开分叉对比：里面有「新建分叉」，也能看已经分过的两支。
+ *
+ * ⚠️ 从一支分叉记录上点，要找的是它的**父场** —— 分叉是相对父场说的，
+ * 拿子场去看只会看到空。
+ */
+async function openForkCompare() {
+  if (!neg.value) return
+  let src = neg.value
+  if (src.parent_neg_id) {
+    try {
+      src = await api.getNegotiation(src.parent_neg_id)
+    } catch (e) {
+      ElMessage.error(e.message)
+      return
+    }
+  }
+  forkSource.value = src
+  forkCompareOpen.value = true
+}
+
+/**
  * 连跑 n 轮。
  *
  * ⚠️ 为什么要有这个：2026-11-19 用户的原话是「点一下等一会、再点一下再等一会，
@@ -497,6 +523,9 @@ watch(() => streaming.value?.speech, async () => {
         </el-button>
         <!-- 对话一滚，人设卡就跑上去了；而这个按钮正是「每轮之间」最常用的 -->
         <el-button size="small" :disabled="busy" @click="openEdit(roleKeys[0])">改人设</el-button>
+        <!-- P5：同一条历史分两支，只改一个人设 -->
+        <el-button size="small" :disabled="busy || !turns.length || !!pending"
+                   @click="openForkCompare">分叉实验</el-button>
         <div class="spacer" />
         <el-button v-if="historyCount" size="small" :disabled="busy" @click="historyOpen = true">
           历次预演（{{ historyCount }}）
@@ -762,6 +791,7 @@ watch(() => streaming.value?.speech, async () => {
     <RevisionDialog v-model="revisionOpen" :revision="revision"
                     @confirm="onRevisionConfirm" />
     <NegotiationHistoryDialog v-model="historyOpen" :case-id="caseId" @open="openHistory" />
+    <ForkCompare v-model="forkCompareOpen" :source="forkSource" />
 
     <!-- 改人设弹窗 -->
     <el-dialog v-model="editDialog" :title="`改人设 · ${editForm.name}`" width="560px">

@@ -40,6 +40,22 @@ public class NegotiationController {
         return service.get(negId).orElseThrow(() -> new NotFound("没有这场预演：" + negId));
     }
 
+    /**
+     * 分叉实验（P5）：从同一条对话历史分两支，各改一个人设。
+     *
+     * <p>两支是普通的预演记录，后续 step / finish 全走已有接口。
+     */
+    @PostMapping("/negotiations/{negId}/forks")
+    public Map<String, Object> fork(@PathVariable String negId,
+                                    @Valid @RequestBody Dtos.ForkCreate req) {
+        return service.fork(negId, req);
+    }
+
+    @GetMapping("/negotiations/{negId}/forks")
+    public Map<String, Object> forks(@PathVariable String negId) {
+        return Map.of("forks", service.forks(negId));
+    }
+
     @PostMapping("/negotiations/{negId}/step")
     public Map<String, Object> step(@PathVariable String negId) throws Exception {
         return service.step(negId);

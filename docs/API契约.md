@@ -329,6 +329,41 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
 > `zopa[].overlap` 只能是 `有` / `没有` / `需要新变量`。
 > 说"没有"是允许的，也是常对的 —— 不要硬凑一个方案。
 
+### `POST /api/negotiations/{neg_id}/forks` 🧪 分叉实验（P5）
+
+从**同一条对话历史**分两支：前 `at_turn` 句逐字复制，之后只改一个人设。
+
+```json
+{
+  "at_turn": 4,
+  "max_rounds": 4,
+  "variants": [
+    {"label": "乙方：最多再出三千", "role": "乙方", "bottom_line": "鉴定费最多再出三千"},
+    {"label": "乙方：最多再出八千", "role": "乙方", "bottom_line": "鉴定费最多再出八千"}
+  ]
+}
+```
+
+- `at_turn` 是**句**不是轮：前端用 `roundsDone * party_count` 换算
+- 必须恰好 2 支；`role` 必须在该场的人设里
+- 返回 `{source_neg_id, forks: [两支的完整状态]}`
+
+两支是**普通的预演记录**：后续 `step` / `finish` / `resume` 全走已有接口。
+它们比普通预演多三个字段：
+
+```json
+{
+  "parent_neg_id": "n_8f49",
+  "fork_at": 4,
+  "branch_label": "乙方：最多再出三千"
+}
+```
+
+`GET /api/negotiations/{neg_id}/forks` 返回 `{forks: [...]}`（这场分出来的两支）。
+
+> ⚠️ 分叉**不是**两次独立跑：比较的是「同一个过去下的两个未来」。
+> 父场删了不会连带删两支；历史列表里用「分叉 · 标签」标出来。
+
 ### `GET /api/cases/{case_id}/negotiations`
 
 这个案子跑过的所有预演，新的在前。**连同结论一起返回**，供「历次对比」用：

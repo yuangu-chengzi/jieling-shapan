@@ -146,6 +146,12 @@ public class NegotiationService {
                     m.put("max_rounds", e.getMaxRounds());
                     m.put("created_at", e.getCreatedAt());
                     m.put("has_recommendation", e.getRecommendationJson() != null);
+                    // 分叉出来的场次：历史列表里要能看出「这是哪一支」
+                    if (e.getParentNegId() != null) {
+                        m.put("parent_neg_id", e.getParentNegId());
+                        m.put("branch_label", e.getBranchLabel());
+                        m.put("fork_at", e.getForkAt() == null ? 0 : e.getForkAt());
+                    }
                     if (e.getRecommendationJson() != null) {
                         JsonNode rec = caseService.parse(e.getRecommendationJson());
                         m.put("zopa", rec.path("zopa"));
@@ -178,7 +184,80 @@ public class NegotiationService {
         if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
             m.put("pending", caseService.parse(e.getPendingJson()));
         }
+        // 分叉出来的一场（P5）：界面据此显示「从第 N 句分出来」和这一支的标签
+        if (e.getParentNegId() != null) {
+            m.put("parent_neg_id", e.getParentNegId());
+            m.put("fork_at", e.getForkAt() == null ? 0 : e.getForkAt());
+            m.put("branch_label", e.getBranchLabel());
+        }
         return m;
+    }
+
+    // ── 分叉实验（P5）────────────────────────────────────────────────
+
+    /**
+     * 从同一条对话历史分两支：前 `atTurn` 句完全一样，之后各改一个人设。
+     *
+     * <p>⚠️ 这**不是**两次独立跑 —— 两支的前半段是同一份 turns，
+     * 所以比较的是「同一个过去下的两个未来」。
+     */
+    public Map<String, Object> fork(String negId, Dtos.ForkCreate req) {
+        NegotiationEntity src = repo.findById(negId)
+                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        JsonNode turnsNode = caseService.parse(src.getTurnsJson());
+        if (!turnsNode.isArray()) {
+            throw new IllegalArgumentException("这场预演的对话记录坏了");
+        }
+        ArrayNode turns = (ArrayNode) turnsNode;
+        int at = req.atTurn();
+        if (at < 1 || at > turns.size()) {
+            throw new IllegalArgumentException("分叉点要在第 1～" + turns.size() + " 句之间");
+        }
+        ObjectNode personas = (ObjectNode) caseService.parse(src.getPersonasJson());
+        int parties = Math.max(1, personas.size());
+        int forkRound = at / parties;
+
+        int maxRounds = req.maxRounds() == null
+                ? Math.max(src.getMaxRounds(), forkRound + 1)
+                : Math.max(forkRound + 1, Math.min(12, req.maxRounds()));
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Dtos.ForkVariant v : req.variants()) {
+            if (!personas.has(v.role())) {
+                throw new IllegalArgumentException("没有这个当事人：" + v.role());
+            }
+            ObjectNode p = personas.deepCopy();
+            ObjectNode target = (ObjectNode) p.get(v.role());
+            if (v.bottomLine() != null) target.put("bottom_line", v.bottomLine());
+            if (v.position() != null) target.put("position", v.position());
+            if (v.notes() != null) target.put("notes", v.notes());
+
+            ArrayNode copied = mapper.createArrayNode();
+            for (int i = 0; i < at; i++) {
+                copied.add(turns.get(i));
+            }
+
+            String id = "n_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+            NegotiationEntity child = new NegotiationEntity(
+                    id, src.getCaseId(), maxRounds, src.getPlanJson(),
+                    src.getPlanId(), src.getPlanLabel(), p.toString());
+            child.setTurnsJson(copied.toString());
+            child.setParentNegId(negId);
+            child.setForkAt(at);
+            child.setBranchLabel(v.label());
+            repo.save(child);
+            out.add(view(child));
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("source_neg_id", negId);
+        res.put("forks", out);
+        return res;
+    }
+
+    /** 这场预演分出来的两支（按创建顺序）。 */
+    public List<Map<String, Object>> forks(String negId) {
+        return repo.findByParentNegIdOrderByCreatedAtAsc(negId).stream()
+                .map(this::view).toList();
     }
 
     /**

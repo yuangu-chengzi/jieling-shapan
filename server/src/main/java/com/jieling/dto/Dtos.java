@@ -74,6 +74,27 @@ public final class Dtos {
             @NotBlank String text
     ) {}
 
+    /** 分叉的一支：改哪个人、改成什么。`label` 给界面上并排看。 */
+    public record ForkVariant(
+            @NotBlank String label,
+            @NotBlank String role,
+            String bottomLine,
+            String position,
+            String notes
+    ) {}
+
+    /**
+     * 分叉实验（P5）：从第 atTurn **句**之后分成两支。
+     *
+     * <p>⚠️ 是「句」不是「轮」—— 一场里双方各说一句才算一轮，
+     * 前端用 `roundsDone * party_count` 换算。
+     */
+    public record ForkCreate(
+            @NotNull Integer atTurn,
+            @NotNull @Size(min = 2, max = 2) List<ForkVariant> variants,
+            Integer maxRounds
+    ) {}
+
     /** 起草几份倾向不同的初始方案。结果不落库，调解员选中才存版本。 */
     public record PlanOptions(Integer count) {}
 
