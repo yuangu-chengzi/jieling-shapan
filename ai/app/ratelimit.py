@@ -115,21 +115,11 @@ def limiter_from_env(env: dict[str, str]) -> "RedisTokenBucket | None":
 
     ⚠️ 不打印连接串 —— 里面有密码。
     """
-    host = (env.get("JIELING_REDIS_HOST") or "").strip()
-    if not host:
-        return None
-    import redis
+    from .redisconn import connect
 
-    port = int(env.get("JIELING_REDIS_PORT") or 6379)
-    db = int(env.get("JIELING_REDIS_DB") or 0)
-    password = env.get("JIELING_REDIS_PASSWORD") or None
     rate = float(env.get("JIELING_RATE_PER_SEC") or 1.0)
     timeout = float(env.get("JIELING_REDIS_TIMEOUT") or 2.0)
-
-    client = redis.Redis(
-        host=host, port=port, db=db, password=password,
-        decode_responses=True,
-        socket_timeout=timeout, socket_connect_timeout=timeout,
-    )
-    client.ping()          # 连不上就让调用方走降级，不要等到第一次调用
+    client = connect(env, timeout=timeout)      # 连不上返回 None
+    if client is None:
+        return None
     return RedisTokenBucket(client, rate=rate, capacity=1.0)

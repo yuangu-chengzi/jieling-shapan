@@ -292,6 +292,34 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
 > 开关在后端：**默认开**；设 `JIELING_INTERRUPT_ON_RISK=0` 就退回
 > 原来「只标记不拦」的行为（`turn.concession_risk` + `warnings`）。
 
+### `GET /api/negotiations/{neg_id}/progress` 📡 进度广播（P4）
+
+这一步现在跑到哪了。**只读 Redis，不调模型**，前端每 1.5 秒轮询一次。
+
+```json
+{
+  "active": true,
+  "status": "running",
+  "speaker": "甲方",
+  "round": "1",
+  "speech": "调解员，我先说一句。修是肯定要修的…",
+  "updated_at": "1795599999.123"
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `active` | 还有一步在跑（或停在越界让步上等人决定） |
+| `status` | `running` / `interrupted` / `done` / `error` |
+| `speech` | 到目前为止的整句话（流式时约 0.4 秒更新一次） |
+| `stage` | `analyst` = 正在出推荐方案 |
+
+没有记录时返回 `{"active": false}`。**它只用于显示**：真正落库永远走 step / finish；
+刷新页面也还在，因为记录在 Redis 里（TTL 10 分钟）。
+
+> 典型用法：A 标签页在跑，B 标签页打开同一场，能看到「甲方 正在说…」；
+> 跑完 B 自动刷新。停在越界让步上时，B 会把 pending 卡片拉下来。
+
 ---
 
 ### `PATCH /api/negotiations/{neg_id}/personas`
@@ -657,6 +685,7 @@ data:{"type":"done","options":[…],"warnings":[]}
     }
   ],
   "warnings": [],
+  "cached": false,
   "cases": [
     {"case_no": "（2025）沪0109民初4475号", "court": "上海市虹口区人民法院",
      "claim": "…", "defense": "…"}
@@ -671,6 +700,7 @@ data:{"type":"done","options":[…],"warnings":[]}
 | `quote` | **原文切片**。由 `app/rag/cite.py` 逐字校验通过才返回；没过就是空串 |
 | `verified` | `false` 表示引文没通过校验，**前端不许显示引文** |
 | `cases[].outcome` | 只有 `include_outcome=true` 才出现。**判项是答案，绝不能进模拟当事人的上下文**（项目定义 §5.3） |
+| `cached` | P4 起结果缓存到 Redis（TTL 1 小时）。`false` = 这次真查了，`true` = 命中缓存；旧客户端可忽略 |
 
 **限定：**
 

@@ -1,5 +1,7 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import {
+  computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch,
+} from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { LIFE_OPTIONS } from '../constants'
@@ -42,6 +44,62 @@ const revisionOpen = ref(false)
 // 分叉实验（P5）
 const forkCompareOpen = ref(false)
 const forkSource = ref(null)
+
+// 进度广播（P4）：另一个标签页 / 关掉再回来，也能看到「谁正在说」
+const background = ref(null)
+let progressTimer = null
+let polling = false
+
+const tailOf = (s) => {
+  const text = String(s || '')
+  return text.length > 60 ? '…' + text.slice(-60) : text
+}
+
+async function pollProgress() {
+  if (polling) return                    // 上一次还没回来，别叠请求
+  if (!neg.value) {
+    background.value = null
+    return
+  }
+  // 本机正在跑（有流式气泡）时不看广播 —— 那是别人的进度
+  if (busy.value || streaming.value) {
+    background.value = null
+    return
+  }
+  polling = true
+  try {
+    const p = await api.negotiationProgress(neg.value.neg_id)
+    if (p.active || p.status === 'error') {
+      background.value = p
+      // 停在越界让步上：把 pending 卡片拉下来（只拉一次，pending 到了就不再拉）
+      if (p.status === 'interrupted' && !pending.value) {
+        neg.value = await api.getNegotiation(neg.value.neg_id)
+      }
+    } else if (background.value) {
+      // 刚跑完：这一场已经落库，刷新
+      background.value = null
+      neg.value = await api.getNegotiation(neg.value.neg_id)
+      ElMessage.success('上一轮已经跑完，已刷新')
+    }
+  } catch {
+    /* 进度是加分项，失败不打扰 */
+  } finally {
+    polling = false
+  }
+}
+
+function startProgressPoll() {
+  stopProgressPoll()
+  progressTimer = setInterval(pollProgress, 1500)
+  pollProgress()
+}
+
+function stopProgressPoll() {
+  if (progressTimer) {
+    clearInterval(progressTimer)
+    progressTimer = null
+  }
+}
 
 // 历次预演
 const historyOpen = ref(false)
@@ -221,7 +279,17 @@ async function openHistory(item) {
   }
 }
 
-onMounted(refreshHistory)
+onMounted(() => {
+  refreshHistory()
+  startProgressPoll()
+})
+onBeforeUnmount(stopProgressPoll)
+
+// 打开另一场 / 从历史切过来时，立刻看一次进度
+watch(() => neg.value?.neg_id, () => {
+  background.value = null
+  pollProgress()
+})
 
 /**
  * 跑**一轮**：双方各说一句。
@@ -599,6 +667,26 @@ watch(() => streaming.value?.speech, async () => {
     <el-alert v-if="drift" :title="drift" type="warning" :closable="false" show-icon
               style="margin: 0 14px 10px" />
 
+    <!-- 进度广播（P4）：另一个标签页 / 关掉再回来时，这一步还在跑 -->
+    <el-alert v-if="background && !pending" type="info" :closable="false" show-icon
+              style="margin: 0 14px 10px">
+      <template #title>
+        <template v-if="background.stage === 'analyst'">
+          分析师正在读整场对话，出推荐方案…
+        </template>
+        <template v-else-if="background.status === 'error'">
+          上一轮失败了：{{ background.message }}
+        </template>
+        <template v-else>
+          {{ background.speaker || '模型' }} 正在说…
+          <span v-if="background.round">（第 {{ background.round }} 轮）</span>
+          <span v-if="background.speech" class="bg-speech">
+            「{{ tailOf(background.speech) }}」
+          </span>
+        </template>
+      </template>
+    </el-alert>
+
     <!-- 人设：固定在顶上一条。完整立场左边「当事人」面板里已经有了，
          这里只留「谁在谈、底线在哪」—— 对话滚起来也不会看不见 -->
     <div v-if="neg" class="personas">
@@ -617,7 +705,8 @@ watch(() => streaming.value?.speech, async () => {
       <div v-if="neg" class="chat">
         <!-- 已经有「正在说」的气泡时就别再说「还没开始」—— 两句话同时出现，
              用户会以为系统卡住了 -->
-        <div v-if="!turns.length && !streaming" class="empty" style="padding: 44px 20px">
+        <div v-if="!turns.length && !streaming && !background" class="empty"
+             style="padding: 44px 20px">
           还没开始。
         </div>
 
@@ -850,6 +939,7 @@ watch(() => streaming.value?.speech, async () => {
   display: flex; flex-direction: column;
 }
 .spacer { flex: 1; }
+.bg-speech { color: var(--text-3); margin-left: 6px; }
 
 /* ── 起点选择 ── */
 .start { padding: 16px 18px; overflow-y: auto; min-height: 0; }

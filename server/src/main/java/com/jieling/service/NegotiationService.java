@@ -261,6 +261,22 @@ public class NegotiationService {
     }
 
     /**
+     * 进度广播（P4）：读 Python 暴露的 Redis 进度。
+     *
+     * <p>⚠️ 只读，不写业务表。前端用一个 `active` 判断要不要继续轮询；
+     * 真正落库永远走 step / finish。
+     */
+    public Map<String, Object> progress(String negId) throws Exception {
+        if (!repo.existsById(negId)) {
+            throw new NotFound("没有这场预演：" + negId);
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> m = mapper.convertValue(
+                python.negotiateProgress(negId), Map.class);
+        return m;
+    }
+
+    /**
      * 已经说完的**轮**数。
      *
      * <p>⚠️ 一轮 = 每个当事人各说一句。turns 里存的是**句**不是轮，
@@ -406,6 +422,7 @@ public class NegotiationService {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("resume_token", pending.path("resume_token").asText(""));
         payload.put("decision", decision);
+        payload.put("neg_id", negId);
         JsonNode resp = python.negotiateResume(payload);
 
         // 重跑出来的这一句又越界了 —— 换一张卡片，接着让调解员决定
@@ -573,6 +590,8 @@ public class NegotiationService {
         m.put("personas", caseService.parse(e.getPersonasJson()));
         m.put("turns", caseService.parse(e.getTurnsJson()));
         m.put("max_rounds", e.getMaxRounds());
+        // 进度广播（P4）用；Python 不拿它做任何推演
+        m.put("neg_id", e.getNegId());
         return m;
     }
 }

@@ -40,6 +40,12 @@ public class NegotiationController {
         return service.get(negId).orElseThrow(() -> new NotFound("没有这场预演：" + negId));
     }
 
+    /** 进度广播（P4）：这一场现在跑到哪了。只读 Redis，不调模型。 */
+    @GetMapping("/negotiations/{negId}/progress")
+    public Map<String, Object> progress(@PathVariable String negId) throws Exception {
+        return service.progress(negId);
+    }
+
     /**
      * 分叉实验（P5）：从同一条对话历史分两支，各改一个人设。
      *

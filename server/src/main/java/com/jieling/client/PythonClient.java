@@ -75,6 +75,13 @@ public class PythonClient {
         return postJson("/internal/negotiate/resume", body);
     }
 
+    /** 读一场预演的进度（P4 进度广播）。**不调模型**，只读 Redis。 */
+    public JsonNode negotiateProgress(String negId) throws IOException, InterruptedException {
+        // 短超时：前端每 1.5 秒轮询，不能让一次卡住 3 分钟
+        return getJson("/internal/negotiate/progress/"
+                + java.net.URLEncoder.encode(negId, StandardCharsets.UTF_8), 8);
+    }
+
     /** 对话结束，出推荐方案。 */
     public JsonNode negotiateFinalize(Object body) throws IOException, InterruptedException {
         return postJson("/internal/negotiate/finalize", body);
@@ -113,6 +120,18 @@ public class PythonClient {
     /** 查法条和类案。**不调模型**，纯 BM25，毫秒级。 */
     public JsonNode lawSearch(Object body) throws IOException, InterruptedException {
         return postJson("/internal/law-search", body);
+    }
+
+    private JsonNode getJson(String path, int timeoutSeconds) throws IOException, InterruptedException {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .timeout(Duration.ofSeconds(timeoutSeconds))
+                .GET()
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() / 100 != 2) {
+            throw new IOException("Python 调用失败（HTTP " + resp.statusCode() + "）：" + resp.body());
+        }
+        return mapper.readTree(resp.body());
     }
 
     private JsonNode postJson(String path, Object body) throws IOException, InterruptedException {

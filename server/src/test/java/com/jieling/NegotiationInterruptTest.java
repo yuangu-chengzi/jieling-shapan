@@ -121,6 +121,25 @@ class NegotiationInterruptTest {
     }
 
     @Test
+    @DisplayName("进度代理：把 Python 的 Redis 进度原样给前端")
+    void progressProxies() throws Exception {
+        String negId = createNegotiation();
+        when(python.negotiateProgress(negId)).thenReturn(mapper.readTree(
+                "{\"active\": true, \"status\": \"running\", \"speaker\": \"乙方\","
+                        + " \"round\": \"2\", \"speech\": \"我还没说完\"}"));
+
+        mvc.perform(get("/api/negotiations/" + negId + "/progress"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.status").value("running"))
+                .andExpect(jsonPath("$.speaker").value("乙方"))
+                .andExpect(jsonPath("$.speech").value("我还没说完"));
+
+        mvc.perform(get("/api/negotiations/n_不存在/progress"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("还有一句待决定时，不能出推荐方案")
     void finishBlockedWhilePending() throws Exception {
         String negId = createNegotiation();

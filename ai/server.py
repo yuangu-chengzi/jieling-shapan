@@ -33,7 +33,9 @@ from pydantic import BaseModel, Field
 
 from app import store
 from app.llm import LLMError, MaaSClient
+from app import cache as rcache
 from app import graph as gr
+from app import progress as prog
 from app import negotiate as ng
 from app import plan_check as pc
 from app import plan_gen as pg
@@ -506,6 +508,8 @@ class NegStateIn(BaseModel):
     personas: dict[str, NegPersona]
     turns: list[NegTurn] = Field(default_factory=list)
     max_rounds: int = 6
+    #: 这一场预演的 id —— 只用于进度广播（P4），不参与推演
+    neg_id: str = ""
 
 
 def _to_state(body: NegStateIn) -> ng.NegState:
@@ -529,21 +533,32 @@ def internal_negotiate_step(body: NegStateIn):
     state = _to_state(body)
     if state.done:
         return {"done": True, "turn": None, "warning": "已经到轮数上限"}
+    who = state.speaker()
+    rnd = state.round_no + 1
+    prog.publish(body.neg_id, status="running", speaker=who, round=rnd, speech="")
     before = len(state.turns)
     try:
         state, pending = gr.run_step(_client(), state)
     except Exception as exc:  # noqa: BLE001
+        prog.publish(body.neg_id, status="error", speaker=who, round=rnd,
+                     message=f"{type(exc).__name__}: {exc}")
         return {"done": False, "turn": None, "warning": f"{type(exc).__name__}: {exc}"}
     if pending is not None:
         # ⚠️ 这一句**没有 commit**。Java 拿到 pending 后不能把它写进 turnsJson，
         #    要等调解员决定，再调 /internal/negotiate/resume。
+        prog.publish(body.neg_id, status="interrupted", speaker=pending.speaker,
+                     round=rnd, speech=pending.turn.get("speech", ""))
         return {"interrupted": True, "pending": pending.as_dict(),
                 "turn": None, "done": False, "warning": None,
                 "warnings": state.warnings}
     turn = state.turns[-1] if len(state.turns) > before else None
     if turn is None:
+        prog.publish(body.neg_id, status="error", speaker=who, round=rnd,
+                     message=state.warnings[-1] if state.warnings else "本轮失败")
         return {"done": False, "turn": None,
                 "warning": state.warnings[-1] if state.warnings else "本轮失败"}
+    prog.publish(body.neg_id, status="done", speaker=turn.speaker,
+                 round=turn.round_no, speech=turn.speech)
     # ⚠️ 这里会把「让步与底线冲突」之类的核对结果带回去 ——
     # 界面上要看得见，不能让分析层自己知道而调解员不知道
     return {"done": state.done, "turn": turn.model_dump(), "warning": None,
@@ -570,16 +585,30 @@ def internal_negotiate_step_stream(body: NegStateIn):
     if state.done:
         return {"done": True, "turn": None, "warning": "已经到轮数上限"}
 
+    who = state.speaker()
+    rnd = state.round_no + 1
+    prog.publish(body.neg_id, status="running", speaker=who, round=rnd, speech="")
+
     q: queue.Queue = queue.Queue()
+    last_pub = [0.0]
 
     def on_speech(text: str) -> None:
         q.put({"type": "delta", "speech": text})
+        # 进度约 0.4 秒写一次 —— 每个 chunk 都写 Redis 太吵
+        now = time.time()
+        if now - last_pub[0] >= 0.4:
+            last_pub[0] = now
+            prog.publish(body.neg_id, status="running", speaker=who,
+                         round=rnd, speech=text)
 
     def worker() -> None:
         try:
             before = len(state.turns)
             state2, pending = gr.run_step(_client(), state, on_speech=on_speech)
             if pending is not None:
+                prog.publish(body.neg_id, status="interrupted",
+                             speaker=pending.speaker, round=rnd,
+                             speech=pending.turn.get("speech", ""))
                 # 用 turn 事件带回去（turn=null），Java 那边按 interrupted 处理
                 q.put({"type": "turn", "turn": None, "interrupted": True,
                        "pending": pending.as_dict(), "done": False,
@@ -587,12 +616,18 @@ def internal_negotiate_step_stream(body: NegStateIn):
                 return
             turn = state2.turns[-1] if len(state2.turns) > before else None
             if turn is None:
-                q.put({"type": "error",
-                       "message": state2.warnings[-1] if state2.warnings else "本轮失败"})
+                msg = state2.warnings[-1] if state2.warnings else "本轮失败"
+                prog.publish(body.neg_id, status="error", speaker=who,
+                             round=rnd, message=msg)
+                q.put({"type": "error", "message": msg})
             else:
+                prog.publish(body.neg_id, status="done", speaker=turn.speaker,
+                             round=turn.round_no, speech=turn.speech)
                 q.put({"type": "turn", "turn": turn.model_dump(),
                        "done": state2.done, "warnings": state2.warnings})
         except Exception as exc:  # noqa: BLE001
+            prog.publish(body.neg_id, status="error", speaker=who, round=rnd,
+                         message=f"{type(exc).__name__}: {exc}")
             q.put({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
         finally:
             q.put(None)
@@ -612,6 +647,8 @@ def internal_negotiate_step_stream(body: NegStateIn):
 class ResumeIn(BaseModel):
     resume_token: str
     decision: str
+    #: 进度广播用（P4），不参与恢复
+    neg_id: str = ""
 
 
 @app.post("/internal/negotiate/resume")
@@ -628,17 +665,26 @@ def internal_negotiate_resume(body: ResumeIn):
     """
     if body.decision not in ("accept", "retry"):
         _err(400, "invalid_decision", "decision 只能是 accept / retry")
+    prog.publish(body.neg_id, status="running", speaker="", round="",
+                 speech="正在处理越界让步…")
     try:
         state, pending = gr.run_resume(_client(), body.resume_token, body.decision)
     except LookupError as exc:
+        prog.publish(body.neg_id, status="error", message=str(exc))
         _err(409, "resume_expired", str(exc))
     except ValueError as exc:
+        prog.publish(body.neg_id, status="error", message=str(exc))
         _err(400, "invalid_decision", str(exc))
     if pending is not None:
         # 重跑出来的这一句又越界了 —— 再停一次，让调解员接着决定
+        prog.publish(body.neg_id, status="interrupted", speaker=pending.speaker,
+                     speech=pending.turn.get("speech", ""))
         return {"interrupted": True, "pending": pending.as_dict(),
                 "turn": None, "done": False, "warnings": state.warnings}
     turn = state.turns[-1] if state.turns else None
+    if turn is not None:
+        prog.publish(body.neg_id, status="done", speaker=turn.speaker,
+                     round=turn.round_no, speech=turn.speech)
     return {"interrupted": False, "turn": turn.model_dump() if turn else None,
             "done": state.done, "warnings": state.warnings}
 
@@ -652,15 +698,35 @@ def internal_negotiate_finalize(body: NegStateIn):
     state = _to_state(body)
     if not state.turns:
         _err(400, "no_turns", "还没有任何对话，无法生成推荐方案")
+    prog.publish(body.neg_id, status="running", stage="analyst",
+                 speech="正在读整场对话，出推荐方案…")
     try:
         state = gr.run_finalize(_client(), state)
     except Exception as exc:  # noqa: BLE001
+        prog.publish(body.neg_id, status="error", stage="analyst",
+                     message=f"{type(exc).__name__}: {exc}")
         _err(502, "finalize_failed", f"{type(exc).__name__}: {exc}")
     rec = state.recommendation
     if rec is None:
-        _err(502, "finalize_failed",
-             state.warnings[-1] if state.warnings else "分析师没有产出结果")
+        msg = state.warnings[-1] if state.warnings else "分析师没有产出结果"
+        prog.publish(body.neg_id, status="error", stage="analyst", message=msg)
+        _err(502, "finalize_failed", msg)
+    prog.publish(body.neg_id, status="done", stage="analyst", speech="")
     return {"recommendation": rec.model_dump(), "warnings": state.warnings}
+
+
+@app.get("/internal/negotiate/progress/{neg_id}")
+def internal_negotiate_progress(neg_id: str):
+    """这一场预演现在跑到哪了（P4 进度广播）。
+
+    `active=true` 表示还有一步在跑（或停在越界让步上等人决定）。
+    Redis 里没有记录就返回 `active=false` —— 前端据此停止轮询。
+    """
+    data = prog.get(neg_id)
+    if not data:
+        return {"active": False}
+    status = data.get("status", "")
+    return {"active": status in ("running", "interrupted"), **data}
 
 
 @app.get("/internal/graph/mermaid", response_class=PlainTextResponse)
@@ -818,6 +884,13 @@ def internal_law_search(body: LawSearchIn):
     if not body.query.strip():
         _err(400, "empty_query", "查询不能为空")
 
+    # 检索是确定性的，可以跨 worker 缓存（P4）。缓存键含 top_k / 是否带判决结果。
+    cache_key = {"q": body.query.strip(), "top_k": body.top_k,
+                 "outcome": body.include_outcome}
+    cached = rcache.get("law", cache_key)
+    if cached is not None:
+        return {**cached, "cached": True}
+
     # BM25 + 向量融合。语义缺口实测：纯 BM25 在「消防通道」这类说法上
     # 12 条里面只中 5 条，融合后 11 条（scripts/eval_semantic.py）。
     # 向量索引没建时 search_hybrid 会自动退回纯 BM25，不会整体失败。
@@ -838,13 +911,15 @@ def internal_law_search(body: LawSearchIn):
         })
 
     case_hits = cases.search(body.query, top_k=3)
-    return {
+    result = {
         "query": body.query,
         "statutes": rows,
         "warnings": cits.warnings,
         "cases": [ch.judgment.as_dict(include_outcome=body.include_outcome)
                   for ch in case_hits],
     }
+    rcache.put("law", cache_key, result)
+    return {**result, "cached": False}
 
 
 class CaseDraftIn(BaseModel):

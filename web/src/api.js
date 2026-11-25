@@ -188,6 +188,8 @@ export const api = {
   createNegotiation: (caseId, plan, maxRounds = 6, planId = null) =>
     req('/negotiations', json('POST', { case_id: caseId, plan_id: planId, plan, max_rounds: maxRounds })),
   getNegotiation: (negId) => req(`/negotiations/${negId}`),
+  /** 进度广播（P4）：另一台机器/另一个标签页跑的时候，这边也能看到「谁正在说」。 */
+  negotiationProgress: (negId) => req(`/negotiations/${negId}/progress`),
   stepNegotiation: (negId) => req(`/negotiations/${negId}/step`, { method: 'POST' }),
 
   /**
