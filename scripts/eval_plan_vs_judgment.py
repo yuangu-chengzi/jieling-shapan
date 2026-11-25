@@ -67,7 +67,10 @@ _MONEY = re.compile(r"(\d[\d,]*\.?\d*)\s*(万元|元)")
 
 
 def obligations(text: str) -> set[str]:
-    return {k for k, words in DUTIES.items() if any(w in text for w in words)}
+    # ⚠️ 先剔程序费用那一句：「案件受理费 80 元由被告负担」不是纠纷内容，
+    #    留着会把「付款」这条义务凭空加进去（2026-11-24 实测）
+    cleaned = _NOT_MONEY.sub("", text)
+    return {k for k, words in DUTIES.items() if any(w in cleaned for w in words)}
 
 
 def amounts(text: str) -> list[float]:
@@ -127,6 +130,9 @@ def main() -> int:
     covered = total = 0
     ratios: list[float] = []
     records: list[dict] = []
+    #: 义务类型 → [判了几次, 方案覆盖几次]
+    by_duty: dict[str, list[int]] = {}
+    over_reach = 0
 
     for i, row in enumerate(rows, 1):
         want = obligations(row["judgment"])
@@ -148,6 +154,12 @@ def main() -> int:
         hit = want & got
         covered += len(hit)
         total += len(want)
+        for k in want:
+            by_duty.setdefault(k, [0, 0])[0] += 1
+            if k in hit:
+                by_duty[k][1] += 1
+        if len(got - want) >= 2:
+            over_reach += 1
 
         judged = max(amounts(row["judgment"]), default=0.0)
         planned = plan_money(out.clauses)
@@ -167,8 +179,13 @@ def main() -> int:
                   f"（{ratio:.0%}）")
 
     print("\n" + "=" * 56)
-    print(f"义务项覆盖：{covered}/{total}"
-          f"（{covered / total:.0%}）" if total else "没有可比的项")
+    print(f"可比案子 {len(records)} 个")
+    print(f"义务项覆盖：{covered}/{total}（{covered / total:.0%}）" if total
+          else "没有可比的项")
+    print("\n按义务类型：")
+    for k, (seen, hitn) in sorted(by_duty.items(), key=lambda kv: -kv[1][0]):
+        print(f"  {k:5s} 判了 {seen:2d} 次，方案写到 {hitn:2d} 次（{hitn / seen:.0%}）")
+    print(f"\n方案多写了 2 项以上判决没有的义务：{over_reach}/{len(records)} 份")
     if ratios:
         print(f"金额比（方案/判决）中位数：{statistics.median(ratios):.0%}"
               f"，范围 {min(ratios):.0%}–{max(ratios):.0%}")
