@@ -63,6 +63,20 @@ public class NegotiationController {
     }
 
     /**
+     * 敏感度扫描（P6）：只改某一方的底线，跑 N 条各出一份结论，
+     * 看「哪条底线一动，判断就翻」。
+     *
+     * <p>⚠️ 从这场预演的开头重跑前 2 轮，不改这一场的对话；
+     * 结果单独存，由 {@code GET /api/negotiation-jobs/{jobId}} 轮询拿到。
+     */
+    @PostMapping("/negotiations/{negId}/sensitivity")
+    public Map<String, Object> startSensitivity(@PathVariable String negId,
+                                                @Valid @RequestBody Dtos.SensitivityCreate req)
+            throws Exception {
+        return service.startSensitivity(negId, req);
+    }
+
+    /**
      * 任务状态。done / interrupted 时会顺手把结果落库，并带回最新状态。
      *
      * <p>⚠️ 路径不能是 `/jobs/{id}` —— 那是旧版异步预演（SimulationController）的。

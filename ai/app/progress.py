@@ -29,6 +29,9 @@ import time
 log = logging.getLogger(__name__)
 
 KEY = "jieling:progress:{neg_id}"
+#: 敏感度扫描（P6）单独一把 key —— 它和「本场预演走到哪」是两件事。
+#: 写同一个 key 的话，扫描一开，主面板会误以为有一步在跑。
+SCAN_KEY = "jieling:progress:scan:{neg_id}"
 TTL_SECONDS = 600
 
 _client = None
@@ -50,12 +53,15 @@ def _redis():
     return _client
 
 
-def _key(neg_id: str) -> str:
-    return KEY.format(neg_id=neg_id)
+def _key(neg_id: str, scan: bool = False) -> str:
+    return (SCAN_KEY if scan else KEY).format(neg_id=neg_id)
 
 
-def publish(neg_id: str, **fields) -> None:
-    """写一次进度。`neg_id` 为空或 Redis 不可用时静默跳过。"""
+def publish(neg_id: str, scan: bool = False, **fields) -> None:
+    """写一次进度。`neg_id` 为空或 Redis 不可用时静默跳过。
+
+    `scan=True` 写扫描专用的 key（P6），和本场预演的进度互不覆盖。
+    """
     if not neg_id:
         return
     client = _redis()
@@ -64,13 +70,13 @@ def publish(neg_id: str, **fields) -> None:
     data = {k: str(v) for k, v in fields.items() if v is not None}
     data["updated_at"] = f"{time.time():.3f}"
     try:
-        client.hset(_key(neg_id), mapping=data)
-        client.expire(_key(neg_id), TTL_SECONDS)
+        client.hset(_key(neg_id, scan), mapping=data)
+        client.expire(_key(neg_id, scan), TTL_SECONDS)
     except Exception as exc:  # noqa: BLE001
         log.debug("写进度失败：%s", exc)
 
 
-def get(neg_id: str) -> dict | None:
+def get(neg_id: str, scan: bool = False) -> dict | None:
     """读进度。没有记录返回 None。"""
     if not neg_id:
         return None
@@ -78,17 +84,17 @@ def get(neg_id: str) -> dict | None:
     if client is None:
         return None
     try:
-        data = client.hgetall(_key(neg_id))
+        data = client.hgetall(_key(neg_id, scan))
     except Exception:  # noqa: BLE001
         return None
     return data or None
 
 
-def clear(neg_id: str) -> None:
+def clear(neg_id: str, scan: bool = False) -> None:
     client = _redis()
     if client is None:
         return
     try:
-        client.delete(_key(neg_id))
+        client.delete(_key(neg_id, scan))
     except Exception:  # noqa: BLE001
         pass

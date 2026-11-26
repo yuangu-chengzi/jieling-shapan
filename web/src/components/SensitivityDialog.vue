@@ -1,0 +1,349 @@
+<script setup>
+/**
+ * 敏感度扫描（P6）：只改一个人的底线，跑 N 条，看结论在哪一格翻。
+ *
+ * ⚠️ 扫描是**实验**，不是这一场的对话 —— 它从这场预演的开头重跑前 2 轮，
+ * 每条底线各跑一场 + 出一次推荐方案。跑完不改这一场，
+ * 结果单独存在预演上（`sensitivity`），刷新还能看。
+ *
+ * ⚠️ 一条底线约 15–25 秒，四条就是一两分钟。任务在 Python worker 里跑，
+ * 关掉页面也继续；重新打开会按 `sensitivity_job_id` 接着轮询。
+ */
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { api } from '../api'
+import { defaultBottomLines, labelOf as shortLabel } from '../sensitivity'
+
+const props = defineProps({
+  negotiation: { type: Object, default: null },
+})
+const open = defineModel({ type: Boolean, default: false })
+const emit = defineEmits(['updated'])
+
+const roles = computed(() => Object.keys(props.negotiation?.personas || {}))
+const party = ref('')
+const values = ref(['', '', '', ''])
+
+const running = ref(false)
+const error = ref('')
+const progress = ref(null)
+const result = ref(null)
+const jobId = ref('')
+let alive = true
+let polling = false
+
+onBeforeUnmount(() => { alive = false })
+
+const persona = computed(() => props.negotiation?.personas?.[party.value] || null)
+const bottomLine = computed(() => persona.value?.bottom_line || '')
+
+function resetDefaults() {
+  if (!party.value && roles.value.length) {
+    party.value = roles.value[1] || roles.value[0]
+  }
+  values.value = defaultBottomLines(bottomLine.value)
+}
+
+const filled = computed(() => values.value.map((v) => v.trim()).filter(Boolean))
+const unique = computed(() => [...new Set(filled.value)])
+const canScan = computed(() =>
+  !!props.negotiation && !running.value && unique.value.length >= 2)
+
+const labelOf = shortLabel
+
+const columns = computed(() => {
+  const list = result.value?.values || unique.value
+  return list.map((v, i) => ({
+    value: v,
+    label: labelOf(v),
+    // 两条底线数字一样时，列标题会重名 —— 加个序号才是可区分的
+    dup: list.filter((x) => labelOf(x) === labelOf(v)).length > 1,
+    index: i,
+  }))
+})
+
+const pct = computed(() => {
+  const p = progress.value
+  if (!p || !p.n) return 0
+  const i = Number(p.i || 0)
+  const step = Number(p.step || 0)
+  const steps = Number(p.steps || 1)
+  if (!i) return 0
+  return Math.round(Math.min(1, ((i - 1) + step / steps) / Number(p.n)) * 100)
+})
+
+const progressText = computed(() => {
+  const p = progress.value
+  if (!p) return '正在排队…'
+  const head = p.value ? `第 ${p.i}/${p.n} 条底线「${labelOf(p.value)}」` : `第 ${p.i || 1}/${p.n || '?'} 条底线`
+  if (p.phase === 'analyze') return `${head} · 分析师正在出方案`
+  if (p.speaker) return `${head} · ${p.speaker} 第 ${p.round} 轮正在说`
+  return head
+})
+
+const ovClass = (v) =>
+  v === '有' ? 'ov-ok' : v === '没有' ? 'ov-bad' : v === '需要新变量' ? 'ov-warn' : 'ov-none'
+const ovText = (v) => (v === '需要新变量' ? '要新变量' : v || '—')
+
+// 老结果（加 judgment_flips 之前存的）只有 flips，按「有没有 from/to」分开
+const judgmentFlips = computed(() => result.value?.judgment_flips
+  ?? (result.value?.flips || []).filter((f) => f.from && f.to))
+const presenceFlips = computed(() => result.value?.presence_flips
+  ?? (result.value?.flips || []).filter((f) => !(f.from && f.to)))
+
+function stopPolling() { polling = false }
+
+async function poll(id) {
+  polling = true
+  try {
+    for (let i = 0; i < 400 && alive && polling; i++) {
+      const st = await api.jobStatus(id)
+      if (!alive) return
+      if (st.progress) progress.value = st.progress
+      if (st.negotiation) emit('updated', st.negotiation)
+      if (st.status === 'done') {
+        result.value = st.result || st.negotiation?.sensitivity || null
+        if (!result.value) throw new Error('扫描完成了，但没拿到结果')
+        progress.value = null
+        return
+      }
+      if (st.status === 'error') throw new Error(st.message || '扫描失败')
+      await new Promise((r) => setTimeout(r, 1200))
+    }
+    if (alive && polling) throw new Error('扫描等了太久，刷新看看（任务可能还在跑）')
+  } finally {
+    polling = false
+    running.value = false
+  }
+}
+
+async function scan() {
+  if (!canScan.value) return
+  error.value = ''
+  result.value = null
+  running.value = true
+  progress.value = null
+  stopPolling()
+  try {
+    const res = await api.startSensitivity(
+      props.negotiation.neg_id, party.value, unique.value)
+    jobId.value = res.job_id
+    await poll(res.job_id)
+  } catch (e) {
+    error.value = e.message
+    running.value = false
+  }
+}
+
+function onPartyChange() {
+  if (!running.value) resetDefaults()
+}
+
+watch(open, (v) => {
+  if (!v) return
+  error.value = ''
+  const neg = props.negotiation
+  result.value = neg?.sensitivity || null
+  jobId.value = neg?.sensitivity_job_id || ''
+  progress.value = null
+  if (!party.value && roles.value.length) {
+    party.value = roles.value[1] || roles.value[0]
+  }
+  if (neg?.sensitivity_job_id) {
+    // 上次没看完的扫描还在跑：接着看，不要重开一个
+    running.value = true
+    poll(neg.sensitivity_job_id).catch((e) => {
+      error.value = e.message
+      running.value = false
+    })
+  } else if (!result.value) {
+    resetDefaults()
+  }
+})
+</script>
+
+<template>
+  <el-dialog v-model="open" title="敏感度扫描" width="980px" top="4vh">
+    <div class="ss-intro">
+      只改<b>一条底线</b>，从这场预演的开头重跑前
+      <b>{{ result?.rounds || 2 }} 轮</b>再出一次推荐方案 ——
+      看哪条底线一动，逐争点的判断就翻。
+      <span class="ss-warn">扫描不改这一场的对话；一条底线约 15–25 秒。</span>
+    </div>
+
+    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon
+              style="margin-bottom: 10px" />
+    <el-alert v-if="result && result.complete === false" type="warning" :closable="false"
+              show-icon style="margin-bottom: 10px">
+      <template #title>
+        有底线没跑出结果（见下方「各条底线」），这张表不完整 —— 缺的格子不能当作「翻转」。
+      </template>
+    </el-alert>
+
+    <!-- 设置 -->
+    <div v-if="!result && !running" class="ss-form">
+      <div class="ss-row">
+        <span class="ss-k">改谁的底线</span>
+        <el-radio-group v-model="party" size="small" @change="onPartyChange">
+          <el-radio-button v-for="r in roles" :key="r" :value="r">{{ r }}</el-radio-button>
+        </el-radio-group>
+        <span class="ss-hint">当前底线：{{ bottomLine || '（还没写）' }}</span>
+      </div>
+      <div class="ss-row ss-values">
+        <span class="ss-k">换成哪几条</span>
+        <div class="ss-inputs">
+          <el-input v-for="(v, i) in values" :key="i" v-model="values[i]"
+                    size="small" maxlength="200"
+                    :placeholder="i < 2 ? '至少填两条不同的底线' : '可留空'" />
+        </div>
+      </div>
+      <div class="ss-hint">
+        默认按底线里的第一个数字生成（0.9 / 1 / 1.25 / 1.5 倍）。
+        底线里没有数字也没关系 —— 直接写两条不同的说法（比如「只接受书面道歉」/「口头道歉即可」）。
+      </div>
+    </div>
+
+    <!-- 进度 -->
+    <div v-if="running" class="ss-run">
+      <div class="ss-run-text">{{ progressText }}</div>
+      <el-progress :percentage="pct" :stroke-width="10" />
+      <div class="ss-hint">
+        任务在后台 worker 里跑，关掉这个窗口也会继续；重新打开会接着显示。
+        扫描期间「下一轮」会排队。
+      </div>
+    </div>
+
+    <!-- 结果 -->
+    <template v-if="result">
+      <el-alert v-if="judgmentFlips.length" type="warning" :closable="false" show-icon>
+        <template #title>
+          <b>{{ judgmentFlips.length }} 个争点的判断</b>随「{{ result.party }}」的底线翻转：
+          <span v-for="(f, i) in judgmentFlips" :key="i">
+            {{ i ? '；' : '' }}{{ f.issue }}
+            （{{ labelOf(f.flip_from) }} 起依次是
+            {{ (f.sequence || []).map(ovText).join(' → ') }}；
+            第一次变化在 {{ labelOf(f.flip_at) }}）
+          </span>
+        </template>
+      </el-alert>
+      <el-alert v-else-if="result.changed" type="info" :closable="false" show-icon>
+        <template #title>
+          判断本身<b>没有翻</b>；有 {{ presenceFlips.length }} 个争点时有时无
+          （{{ presenceFlips.map((f) => f.issue).join('、') }}）——
+          这是争点集合不稳，不是判断变了。
+        </template>
+      </el-alert>
+      <el-alert v-else type="success" :closable="false" show-icon>
+        <template #title>
+          在这 {{ columns.length }} 条底线之间，结论<b>没有翻</b> ——
+          说明这些判断对「{{ result.party }}」的这条底线不敏感（至少在这几条上）。
+        </template>
+      </el-alert>
+
+      <table class="ss-table">
+        <thead>
+          <tr>
+            <th>争点</th>
+            <th v-for="c in columns" :key="c.index" :title="c.value">
+              {{ c.label }}<span v-if="c.dup" class="ss-dup">#{{ c.index + 1 }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="it in result.issues" :key="it.issue"
+              :class="{ chg: it.kind === '判断翻转' && it.changed, chg2: it.changed && it.kind !== '判断翻转' }">
+            <td class="ss-issue">
+              {{ it.issue }}
+              <span v-if="it.changed" class="ss-flip"
+                    :class="{ soft: it.kind !== '判断翻转' }">
+                {{ it.kind === '判断翻转' ? '翻了' : '时有时无' }}
+              </span>
+            </td>
+            <td v-for="(v, i) in it.sequence" :key="i">
+              <span class="ss-ov" :class="ovClass(v)">{{ ovText(v) }}</span>
+            </td>
+          </tr>
+          <tr v-if="!result.issues.length">
+            <td :colspan="columns.length + 1" class="ss-empty">
+              这几条底线跑下来都没有逐争点判定 —— 可能对话没谈开。换几条更贴近真实分歧的底线再试。
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <el-collapse class="ss-detail">
+        <el-collapse-item v-for="(r, i) in result.runs" :key="i"
+                          :title="`${columns[i]?.label || r.value}${r.ok ? '' : '（没跑出结果）'}`">
+          <div v-if="!r.ok" class="ss-run-err">{{ r.error }}</div>
+          <template v-else>
+            <div class="ss-detail-line"><b>下一步</b>{{ r.next_move }}</div>
+            <div v-if="r.unresolved?.length" class="ss-detail-line">
+              <b>还没解决</b>{{ r.unresolved.join('；') }}
+            </div>
+            <div class="ss-detail-line"><b>推荐方案</b>
+              <ol class="ss-plan">
+                <li v-for="c in r.plan" :key="c.clause_id">{{ c.text }}</li>
+              </ol>
+            </div>
+            <div v-if="r.warnings?.length" class="ss-detail-line ss-run-err">
+              {{ r.warnings.join('；') }}
+            </div>
+          </template>
+        </el-collapse-item>
+      </el-collapse>
+
+      <div class="ss-foot">
+        只跑前 {{ result.rounds }} 轮 + 一次推荐方案，发言温度 {{ result.temperature }}。
+        结论按<b>方向</b>读（翻 / 不翻），别按单次数字读 ——
+        模型随机性还在，同一条底线重跑也可能换个说法。
+      </div>
+    </template>
+
+    <template #footer>
+      <el-button v-if="result" :disabled="running" @click="result = null; resetDefaults()">
+        再扫一次
+      </el-button>
+      <el-button @click="open = false">{{ running ? '后台继续跑' : '关闭' }}</el-button>
+      <el-button v-if="!result" type="primary" :loading="running" :disabled="!canScan"
+                 @click="scan">
+        开始扫描（{{ unique.length }} 条）
+      </el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<style scoped>
+.ss-intro { font-size: 13px; line-height: 1.8; color: var(--text-2); margin-bottom: 12px; }
+.ss-warn { color: var(--text-3); margin-left: 6px; }
+.ss-form { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fafbfc; }
+.ss-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.ss-k { flex: 0 0 80px; font-size: 13px; color: var(--text-3); padding-top: 4px; }
+.ss-hint { font-size: 12px; color: var(--text-3); line-height: 1.7; }
+.ss-values { margin-bottom: 6px; }
+.ss-inputs { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ss-run { padding: 12px 4px 4px; }
+.ss-run-text { font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
+.ss-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 14px 0; }
+.ss-table th, .ss-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+.ss-table th { background: #fafbfc; font-weight: 600; color: var(--text-2); }
+.ss-table tr.chg td { background: #fff7f0; }
+.ss-table tr.chg2 td { background: #f8f8f8; }
+.ss-issue { width: 130px; font-weight: 600; }
+.ss-flip {
+  margin-left: 6px; font-size: 10px; font-weight: 700; color: #fff;
+  background: var(--warn); border-radius: 3px; padding: 0 4px;
+}
+.ss-flip.soft { background: var(--text-3); font-weight: 400; }
+.ss-ov { padding: 1px 8px; border-radius: 20px; font-size: 11px; }
+.ov-ok { background: var(--ok-soft); color: var(--ok); }
+.ov-warn { background: var(--warn-soft); color: var(--warn); }
+.ov-bad { background: var(--bad-soft); color: var(--bad); }
+.ov-none { background: var(--bg); color: var(--text-3); }
+.ss-empty { color: var(--text-3); }
+.ss-dup { color: var(--text-3); font-weight: 400; margin-left: 2px; }
+.ss-detail { margin-top: 6px; }
+.ss-detail-line { font-size: 12px; line-height: 1.8; color: var(--text-2); margin-bottom: 2px; }
+.ss-detail-line b { color: var(--accent); margin-right: 6px; }
+.ss-plan { margin: 2px 0; padding-left: 18px; }
+.ss-run-err { color: var(--bad); font-size: 12px; line-height: 1.7; }
+.ss-foot { margin-top: 10px; font-size: 11px; color: var(--text-3); line-height: 1.8; }
+</style>

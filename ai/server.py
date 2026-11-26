@@ -39,6 +39,7 @@ from app import jobs
 from app import outbox as ob
 from app import progress as prog
 from app import negotiate as ng
+from app import sensitivity as sens
 from app import plan_check as pc
 from app import plan_gen as pg
 from app import assistant
@@ -817,6 +818,46 @@ def internal_jobs_finalize(body: NegStateIn):
     return {"job_id": job_id}
 
 
+class SensitivityIn(NegStateIn):
+    """敏感度扫描（P6）：把某一方的底线换 N 条，跑 N 场短预演。
+
+    ⚠️ `values` 是**完整的底线文本**，不是单个数字 ——
+       模型读的是整句话，改数字和改措辞都算「改底线」。
+    """
+
+    party: str
+    values: list[str] = Field(default_factory=list)
+    rounds: int = 2
+
+
+@app.post("/internal/jobs/sensitivity")
+def internal_jobs_sensitivity(body: SensitivityIn):
+    """把一次敏感度扫描丢进队列。
+
+    扫描是**实验**：从这场预演的开头重跑前 `rounds` 轮（默认 2），
+    每条底线各跑一场 + 出一次推荐方案。不写业务表，结果由 Java 落库。
+    """
+    state = _to_state(body)
+    if body.party not in state.personas:
+        _err(400, "no_such_party", f"没有这个当事人：{body.party}")
+    values = [v.strip() for v in body.values if str(v or "").strip()]
+    deduped = list(dict.fromkeys(values))
+    if len(deduped) < sens.MIN_VALUES:
+        _err(400, "need_values",
+             f"至少给 {sens.MIN_VALUES} 条**不同**的底线，否则没法比较")
+    if len(deduped) > sens.MAX_VALUES:
+        _err(400, "too_many_values",
+             f"一次最多扫 {sens.MAX_VALUES} 条底线（收到 {len(deduped)} 条）")
+    rounds = max(1, min(sens.MAX_ROUNDS, int(body.rounds or sens.DEFAULT_ROUNDS)))
+    job_id = jobs.enqueue(
+        "sensitivity", body.model_dump(), body.neg_id,
+        params={"party": body.party, "values": deduped, "rounds": rounds})
+    if not job_id:
+        _err(503, "queue_unavailable", "任务队列不可用（Redis 未配置或连不上）")
+    return {"job_id": job_id, "party": body.party,
+            "values": deduped, "rounds": rounds}
+
+
 @app.get("/internal/jobs/{job_id}")
 def internal_job_status(job_id: str):
     """任务状态：queued / running / done / interrupted / error。
@@ -828,10 +869,11 @@ def internal_job_status(job_id: str):
     if not data:
         _err(404, "no_job", "没有这个任务")
     status = data.get("status", "")
+    kind = data.get("kind", "")
     out = {
         "job_id": job_id,
         "status": status,
-        "kind": data.get("kind", ""),
+        "kind": kind,
         "neg_id": data.get("neg_id", ""),
         "message": data.get("message", ""),
     }
@@ -841,7 +883,8 @@ def internal_job_status(job_id: str):
         except json.JSONDecodeError:
             out["message"] = "任务结果损坏"
     if status in ("queued", "running") and data.get("neg_id"):
-        p = prog.get(data["neg_id"])
+        # 扫描有自己的一把进度 key —— 不能和「本场预演走到哪」混在一起
+        p = prog.get(data["neg_id"], scan=(kind == "sensitivity"))
         if p:
             out["progress"] = p
     return out

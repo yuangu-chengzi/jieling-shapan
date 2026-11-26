@@ -204,6 +204,13 @@ public class NegotiationService {
             m.put("fork_at", e.getForkAt() == null ? 0 : e.getForkAt());
             m.put("branch_label", e.getBranchLabel());
         }
+        // 敏感度扫描（P6）：最近一次结果 + 正在跑的任务 id（刷新后接着轮询）
+        if (e.getSensitivityJson() != null && !e.getSensitivityJson().isBlank()) {
+            m.put("sensitivity", caseService.parse(e.getSensitivityJson()));
+        }
+        if (e.getSensitivityJobId() != null && !e.getSensitivityJobId().isBlank()) {
+            m.put("sensitivity_job_id", e.getSensitivityJobId());
+        }
         return m;
     }
 
@@ -330,14 +337,38 @@ public class NegotiationService {
      *
      * <p>⚠️ 这是「读」带写：前端每 0.6 秒轮询一次，谁先看到 done 谁落库；
      * 靠 {@link #jobLocks} + `turn_index` 保证只落一次。
+     *
+     * <p>敏感度扫描（P6）的结果**不是**对话/推荐方案，单独落到 `sensitivityJson`，
+     * 不经过 {@link #commitJob}。
      */
     public Map<String, Object> jobStatus(String jobId) throws Exception {
-        JsonNode st = python.jobStatus(jobId);
+        JsonNode st;
+        try {
+            st = python.jobStatus(jobId);
+        } catch (java.io.IOException ex) {
+            // 任务 hash 过期（TTL 1 小时）之后 Python 返回 404。把登记的扫描任务
+            // 清掉，别让界面一直显示「正在跑」；连不上 Python 就照常抛。
+            if (ex.getMessage() != null && ex.getMessage().contains("HTTP 404")) {
+                for (NegotiationEntity e : repo.findBySensitivityJobId(jobId)) {
+                    e.setSensitivityJobId(null);
+                    e.touch();
+                    repo.save(e);
+                }
+                Map<String, Object> gone = new LinkedHashMap<>();
+                gone.put("job_id", jobId);
+                gone.put("status", "error");
+                gone.put("message", "任务已经过期（Redis 只保留 1 小时），请重新开始");
+                return gone;
+            }
+            throw ex;
+        }
         String status = st.path("status").asText("");
         String negId = st.path("neg_id").asText("");
+        String kind = st.path("kind").asText("");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("job_id", jobId);
         out.put("status", status);
+        out.put("kind", kind);
         if (st.has("progress")) {
             out.put("progress", st.get("progress"));
         }
@@ -345,12 +376,23 @@ public class NegotiationService {
             return out;
         }
         if ("done".equals(status)) {
-            commitJob(negId, st.path("result"));
+            if ("sensitivity".equals(kind)) {
+                JsonNode result = st.get("result");
+                storeSensitivity(negId, jobId, result);
+                if (result != null && !result.isNull()) {
+                    out.put("result", result);
+                }
+            } else {
+                commitJob(negId, st.path("result"));
+            }
             get(negId).ifPresent(v -> out.put("negotiation", v));
         } else if ("interrupted".equals(status)) {
             storePending(negId, st.path("result"));
             get(negId).ifPresent(v -> out.put("negotiation", v));
         } else if ("error".equals(status)) {
+            if ("sensitivity".equals(kind)) {
+                clearSensitivityJob(negId, jobId);
+            }
             out.put("message", st.path("message").asText("这一轮没产出结果"));
         }
         return out;
@@ -387,6 +429,97 @@ public class NegotiationService {
                 }
                 clearOutbox(negId, outboxId);
             }
+        }
+    }
+
+    // ── 敏感度扫描（P6）────────────────────────────────────────────
+
+    /**
+     * 把「换 N 条底线各跑一场」丢进队列，立刻返回 job_id。
+     *
+     * <p>⚠️ 扫描是**实验**：从这场预演的开头重跑前 2 轮（只改一条底线），
+     * 每条各出一份推荐方案。它不改这一场的对话和推荐方案 ——
+     * 结果单独存 `sensitivityJson`，刷新页面还能看。
+     */
+    public Map<String, Object> startSensitivity(String negId, Dtos.SensitivityCreate req)
+            throws Exception {
+        NegotiationEntity e = repo.findById(negId)
+                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
+            throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
+        }
+        JsonNode personas = caseService.parse(e.getPersonasJson());
+        if (!personas.has(req.party())) {
+            throw new IllegalArgumentException("没有这个当事人：" + req.party());
+        }
+        List<String> values = req.values().stream()
+                .map(v -> v == null ? "" : v.trim())
+                .filter(v -> !v.isEmpty())
+                .distinct()
+                .toList();
+        if (values.size() < 2) {
+            throw new IllegalArgumentException("至少要给两条**不同**的底线，否则没法比较");
+        }
+        int rounds = req.rounds() == null ? 2 : Math.max(1, Math.min(4, req.rounds()));
+
+        Map<String, Object> payload = statePayload(e);
+        payload.put("party", req.party());
+        payload.put("values", values);
+        payload.put("rounds", rounds);
+        JsonNode resp = python.startSensitivityJob(payload);
+        String jobId = resp.path("job_id").asText("");
+        if (jobId.isBlank()) {
+            throw new IllegalStateException("扫描任务没有拿到 job_id");
+        }
+        e.setSensitivityJobId(jobId);
+        e.touch();
+        repo.save(e);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("job_id", jobId);
+        out.put("party", req.party());
+        out.put("values", resp.has("values") ? resp.get("values") : values);
+        out.put("rounds", resp.path("rounds").asInt(rounds));
+        return out;
+    }
+
+    /**
+     * 扫描结果落库。**只有当前登记的那次扫描**能写 —— 连着开两次时，
+     * 先跑完的旧任务不能覆盖新任务的结果。
+     */
+    private void storeSensitivity(String negId, String jobId, JsonNode result) {
+        if (result == null || !result.isObject()) {
+            return;
+        }
+        synchronized (jobLocks.computeIfAbsent(negId, k -> new Object())) {
+            NegotiationEntity e = repo.findById(negId).orElse(null);
+            if (e == null) {
+                return;
+            }
+            String current = e.getSensitivityJobId();
+            if (current != null && !current.isBlank() && !jobId.equals(current)) {
+                return;
+            }
+            e.setSensitivityJson(result.toString());
+            e.setSensitivityJobId(null);
+            e.touch();
+            repo.save(e);
+        }
+    }
+
+    /** 扫描失败：把登记的 job id 清掉，前端不用再轮询一个死任务。 */
+    private void clearSensitivityJob(String negId, String jobId) {
+        synchronized (jobLocks.computeIfAbsent(negId, k -> new Object())) {
+            NegotiationEntity e = repo.findById(negId).orElse(null);
+            if (e == null || e.getSensitivityJobId() == null) {
+                return;
+            }
+            if (!jobId.equals(e.getSensitivityJobId())) {
+                return;
+            }
+            e.setSensitivityJobId(null);
+            e.touch();
+            repo.save(e);
         }
     }
 

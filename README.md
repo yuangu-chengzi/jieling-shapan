@@ -10,7 +10,7 @@
 
 ---
 
-## 现在能跑起来（2026-10-26）
+## 现在能跑起来（2026-11-26）
 
 **不是原型、不是脚本堆 —— 是一条完整闭环**：
 
@@ -23,7 +23,11 @@
   → 自动存成一个新版本，直接开下一场
   → 历次预演并排对比，看哪一条真谈通了
   → 分叉实验：同一条对话历史，只改一个人的底线，并排跑两条未来
+  → 敏感度扫描：换 N 条底线各跑一遍，看哪条一动、逐争点的判断就翻
 ```
+
+> 跑起来是 4 个进程（Python HTTP / 队列 worker / Java / Redis）。
+> 任务走 Redis Stream，关页面、Java 重启都不丢；敏感度扫描在后台 worker 里跑。
 
 ![对抗预演](docs/截图-按轮对话.png)
 
@@ -49,8 +53,8 @@ python scripts/run_java.py dev
 ### 跑测试
 
 ```bash
-cd server && mvn -B test                            # Java：16 条，约 15 秒
-for f in ai/tests/test_*.py; do python "$f"; done   # Python：153 条，不用联网
+cd server && mvn -B test                            # Java：19 条，约 15 秒
+for f in ai/tests/test_*.py; do python "$f"; done   # Python：163 项检查，不用联网
 python scripts/test_concession.py                   # 体检规则的回归 + 边界用例
 ```
 

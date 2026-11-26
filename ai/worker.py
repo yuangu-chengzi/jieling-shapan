@@ -19,6 +19,7 @@ import time
 
 from app import graph as gr
 from app import jobs, outbox as ob, progress as prog
+from app import sensitivity as sens
 from app.llm import MaaSClient
 from app.negotiate import Clause, NegState, Persona, Turn
 
@@ -127,6 +128,48 @@ def run_finalize(client: MaaSClient, job: dict) -> None:
     }, status="done")
 
 
+def run_sensitivity(client: MaaSClient, job: dict) -> None:
+    """敏感度扫描（P6）：换 N 条底线，各跑一场短预演 + 出一次推荐方案。
+
+    ⚠️ 扫描要跑 N × (2 轮 × 2 句 + 1 次分析师) 次模型调用，
+       一条底线约 15–25 秒。**期间这个 worker 不再接其他任务** ——
+       扫描期间点「下一轮」会排队，前端要提示。宁可慢，不要并发打爆 MaaS。
+    """
+    job_id, neg_id = job["job_id"], job["neg_id"]
+    params = job.get("params") or {}
+    state = _state(job["state"])
+    party = str(params.get("party") or "")
+    values = list(params.get("values") or [])
+    rounds = int(params.get("rounds") or sens.DEFAULT_ROUNDS)
+
+    jobs.set_status(job_id, status="running")
+    prog.publish(neg_id, scan=True, status="running", stage="sensitivity",
+                 done=0, total=len(values), value="", step=0,
+                 steps=rounds * max(1, state.party_count),
+                 speaker="", round=0, message="")
+
+    def on_progress(ev: dict) -> None:
+        prog.publish(neg_id, scan=True, status="running", stage="sensitivity",
+                     **ev)
+
+    try:
+        result = sens.run_scan(client, state, party, values,
+                               rounds=rounds, on_progress=on_progress)
+    except Exception as exc:  # noqa: BLE001
+        msg = f"{type(exc).__name__}: {exc}"
+        log.warning("敏感度扫描失败 %s：%s", job_id, msg)
+        prog.publish(neg_id, scan=True, status="error", stage="sensitivity",
+                     message=msg)
+        jobs.finish(job_id, {"message": msg}, status="error", message=msg)
+        return
+
+    prog.publish(neg_id, scan=True, status="done", stage="sensitivity",
+                 done=len(values), total=len(values), value="", speaker="",
+                 message="")
+    # ⚠️ 不写 outbox：扫描不改这一场的任何业务状态，Java 拿到结果自己决定存哪
+    jobs.finish(job_id, result, status="done")
+
+
 def handle(client: MaaSClient, entry_id: str, job: dict) -> None:
     """执行一条任务；已经处理过的只 ack，不再跑一遍。"""
     job_id = job.get("job_id", "")
@@ -141,6 +184,8 @@ def handle(client: MaaSClient, entry_id: str, job: dict) -> None:
             run_step(client, job)
         elif job.get("kind") == "finalize":
             run_finalize(client, job)
+        elif job.get("kind") == "sensitivity":
+            run_sensitivity(client, job)
         else:
             _fail(job_id, neg_id, f"未知任务类型：{job.get('kind')}")
     except Exception as exc:  # noqa: BLE001

@@ -103,6 +103,11 @@ public class PythonClient {
         return postJson("/internal/jobs/finalize", body);
     }
 
+    /** 丢一个敏感度扫描（P6）任务进队列。一条底线约 15–25 秒。 */
+    public JsonNode startSensitivityJob(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/jobs/sensitivity", body);
+    }
+
     /** 任务状态（queued / running / done / interrupted / error）。 */
     public JsonNode jobStatus(String jobId) throws IOException, InterruptedException {
         return getJson("/internal/jobs/"

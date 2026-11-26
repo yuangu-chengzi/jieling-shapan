@@ -8,6 +8,7 @@ import { LIFE_OPTIONS } from '../constants'
 import NegotiationHistoryDialog from './NegotiationHistoryDialog.vue'
 import RevisionDialog from './RevisionDialog.vue'
 import ForkCompare from './ForkCompare.vue'
+import SensitivityDialog from './SensitivityDialog.vue'
 
 const props = defineProps({
   caseId: { type: String, required: true },
@@ -44,6 +45,28 @@ const revisionOpen = ref(false)
 // 分叉实验（P5）
 const forkCompareOpen = ref(false)
 const forkSource = ref(null)
+
+// 敏感度扫描（P6）
+const sensitivityOpen = ref(false)
+const sensitivity = computed(() => neg.value?.sensitivity || null)
+const flipCount = computed(() => {
+  const s = sensitivity.value
+  if (!s) return 0
+  if (Array.isArray(s.judgment_flips)) return s.judgment_flips.length
+  // 老结果没有 judgment_flips：按「两边都有判断」筛一遍
+  return (s.flips || []).filter((f) => f.from && f.to).length
+})
+const presenceCount = computed(() => {
+  const s = sensitivity.value
+  if (!s) return 0
+  if (Array.isArray(s.presence_flips)) return s.presence_flips.length
+  return (s.flips || []).filter((f) => !(f.from && f.to)).length
+})
+
+/** 扫描跑完：结果已经由 Java 落库，把这一场的新状态换进来。 */
+function onSensitivityUpdated(next) {
+  if (next?.neg_id === neg.value?.neg_id) neg.value = next
+}
 
 // 进度广播（P4）：另一个标签页 / 关掉再回来，也能看到「谁正在说」
 const background = ref(null)
@@ -618,11 +641,29 @@ watch(() => streaming.value?.speech, async () => {
         <!-- P5：同一条历史分两支，只改一个人设 -->
         <el-button size="small" :disabled="busy || !turns.length || !!pending"
                    @click="openForkCompare">分叉实验</el-button>
+        <!-- P6：只改一条底线，跑 N 条，看结论在哪翻 -->
+        <el-button size="small" :disabled="busy || !!pending"
+                   @click="sensitivityOpen = true">敏感度扫描</el-button>
         <div class="spacer" />
         <el-button v-if="historyCount" size="small" :disabled="busy" @click="historyOpen = true">
           历次预演（{{ historyCount }}）
         </el-button>
         <el-button size="small" :disabled="busy" @click="reset">重来</el-button>
+      </template>
+    </div>
+
+    <!-- 敏感度扫描（P6）：结果或正在跑的任务 —— 点一下回到那张表 -->
+    <div v-if="neg && (sensitivity || neg.sensitivity_job_id)" class="sens-line"
+         @click="sensitivityOpen = true">
+      <template v-if="neg.sensitivity_job_id && !sensitivity">
+        敏感度扫描正在跑（约 1–2 分钟），点开看进度
+      </template>
+      <template v-else>
+        敏感度扫描（{{ sensitivity.party }} · {{ sensitivity.values?.length || 0 }} 条底线）：
+        <b v-if="flipCount">{{ flipCount }} 个争点随底线翻转</b>
+        <b v-else-if="presenceCount">结论没有翻转（{{ presenceCount }} 个争点时有时无）</b>
+        <b v-else>结论没有翻转</b>
+        <span class="sens-view">查看</span>
       </template>
     </div>
 
@@ -905,6 +946,8 @@ watch(() => streaming.value?.speech, async () => {
                     @confirm="onRevisionConfirm" />
     <NegotiationHistoryDialog v-model="historyOpen" :case-id="caseId" @open="openHistory" />
     <ForkCompare v-model="forkCompareOpen" :source="forkSource" />
+    <SensitivityDialog v-model="sensitivityOpen" :negotiation="neg"
+                       @updated="onSensitivityUpdated" />
 
     <!-- 改人设弹窗 -->
     <el-dialog v-model="editDialog" :title="`改人设 · ${editForm.name}`" width="560px">
@@ -964,6 +1007,16 @@ watch(() => streaming.value?.speech, async () => {
 }
 .spacer { flex: 1; }
 .bg-speech { color: var(--text-3); margin-left: 6px; }
+
+/* 敏感度扫描（P6）：一条能点回去的摘要 */
+.sens-line {
+  margin: 0 14px 10px; padding: 8px 12px; cursor: pointer;
+  border: 1px dashed var(--border); border-radius: 8px;
+  background: var(--bg); font-size: 12px; color: var(--text-2);
+}
+.sens-line:hover { border-color: var(--accent); color: var(--text); }
+.sens-line b { color: var(--warn); }
+.sens-view { color: var(--accent); margin-left: 8px; }
 
 /* ── 起点选择 ── */
 .start { padding: 16px 18px; overflow-y: auto; min-height: 0; }

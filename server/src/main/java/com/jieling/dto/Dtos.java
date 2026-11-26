@@ -95,6 +95,18 @@ public final class Dtos {
             Integer maxRounds
     ) {}
 
+    /**
+     * 敏感度扫描（P6）：把某一方的底线换 N 条，各跑一场短预演。
+     *
+     * <p>`values` 是**完整的底线文本**，不是单个数字 ——
+     * 模型读的是整句话，改数字和改措辞都算「改底线」。
+     */
+    public record SensitivityCreate(
+            @NotBlank String party,
+            @NotNull @Size(min = 2, max = 6) List<@NotBlank String> values,
+            Integer rounds
+    ) {}
+
     /** 起草几份倾向不同的初始方案。结果不落库，调解员选中才存版本。 */
     public record PlanOptions(Integer count) {}
 

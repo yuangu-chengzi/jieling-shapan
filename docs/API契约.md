@@ -361,6 +361,8 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
 > 后者是旧版异步预演的。
 > `done` 时这个 GET 会**顺手落库**（幂等），前端拿到 `negotiation` 直接替换即可。
 > 没有 worker 在跑时，任务会一直 `queued`；前端 2 分钟后提示。
+> `kind` 是 `step` / `finalize` / `sensitivity`：前两种的结果是对话 / 推荐方案，
+> 扫描的结果在 `result`（同时落进 `negotiation.sensitivity`），**不碰**对话。
 
 ---
 
@@ -433,6 +435,62 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
 
 > ⚠️ 分叉**不是**两次独立跑：比较的是「同一个过去下的两个未来」。
 > 父场删了不会连带删两支；历史列表里用「分叉 · 标签」标出来。
+
+### `POST /api/negotiations/{neg_id}/sensitivity` 🔬 敏感度扫描（P6）
+
+只改**一个人的底线**，从这场预演的开头重跑前 N 轮（默认 2）+ 出一次推荐方案，
+看逐争点的判断在哪条底线上翻。
+
+```json
+{
+  "party": "乙方",
+  "values": [
+    "超过16000我宁可去法院判……",
+    "超过20000我宁可去法院判……",
+    "超过24000我宁可去法院判……",
+    "超过30000我宁可去法院判……"
+  ],
+  "rounds": 2
+}
+```
+
+- `values` 是**完整的底线文本**（不是单个数字）—— 模型读的是整句话
+- 至少 2 条、最多 6 条；重复的会被去重，去重后不足 2 条 → 400
+- `party` 必须在该场人设里；有越界让步待决定时 → 400
+- 返回 `{job_id, party, values, rounds}`，用 `GET /api/negotiation-jobs/{job_id}` 轮询
+
+`done` 时返回里带 `result`（同时在 `GET /api/negotiations/{neg_id}` 的
+`sensitivity` 字段里，刷新还在）：
+
+```json
+{
+  "kind": "sensitivity",
+  "party": "乙方",
+  "rounds": 2,
+  "temperature": 0.2,
+  "values": ["超过16000……", "超过20000……"],
+  "runs": [
+    {"value": "超过16000……", "ok": true,
+     "issues": [{"issue": "赔偿总额", "a_needs": "…", "b_offers": "…", "overlap": "有"}],
+     "unresolved": [], "next_move": "…", "plan": [{"clause_id": "1", "text": "…"}]}
+  ],
+  "issues": [
+    {"issue": "赔偿总额", "sequence": ["有", "没有", "有", "有"], "changed": true,
+     "kind": "判断翻转", "flip_from": "超过16000……", "flip_at": "超过20000……",
+     "from": "有", "to": "没有"}
+  ],
+  "flips": [ /* = judgment_flips + presence_flips */ ],
+  "judgment_flips": [ /* 同样是「有 / 没有 / 需要新变量」之间的变化 */ ],
+  "presence_flips": [ /* 争点时有时无（某个 run 里没提），不算判断翻转 */ ],
+  "changed": true,
+  "complete": true
+}
+```
+
+> ⚠️ **不写业务表**：扫描不改这一场的对话和推荐方案；结果由 Java 落到
+> `sensitivityJson`。扫描期间 worker 被占住，「下一轮」会排队。
+> 浏览器刷新后按 `sensitivity_job_id` 接着轮询（done 后这个字段清空）。
+> 结论按**方向**读（翻 / 不翻），不按单次数字读 —— 温度压到 0.2 也只是减小随机性。
 
 ### `GET /api/cases/{case_id}/negotiations`
 

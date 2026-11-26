@@ -81,16 +81,24 @@ def ensure_group() -> None:
             raise
 
 
-def enqueue(kind: str, state: dict, neg_id: str) -> str:
-    """丢一个任务进队列，返回 job_id；Redis 不可用返回空串。"""
+def enqueue(kind: str, state: dict, neg_id: str,
+            params: dict | None = None) -> str:
+    """丢一个任务进队列，返回 job_id；Redis 不可用返回空串。
+
+    `params` 给「一步」之外的任务用（敏感度扫描要带 party / values）。
+    和 `state` 分开，免得把扫描参数混进预演快照。
+    """
     c = client()
     if c is None or not neg_id:
         return ""
     ensure_group()
     job_id = "j_" + uuid.uuid4().hex[:12]
-    payload = json.dumps({
+    message: dict = {
         "job_id": job_id, "kind": kind, "neg_id": neg_id, "state": state,
-    }, ensure_ascii=False)
+    }
+    if params:
+        message["params"] = params
+    payload = json.dumps(message, ensure_ascii=False)
     c.hset(_job_key(job_id), mapping={
         "status": "queued", "kind": kind, "neg_id": neg_id,
         "created_at": f"{time.time():.3f}", "result": "", "message": "",

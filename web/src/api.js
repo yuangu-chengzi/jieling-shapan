@@ -232,6 +232,14 @@ export const api = {
     req(`/negotiations/${negId}/forks`,
       json('POST', { at_turn: atTurn, variants, max_rounds: maxRounds })),
   listForks: (negId) => req(`/negotiations/${negId}/forks`),
+  /**
+   * 敏感度扫描（P6）：只改某一个人的底线，跑 N 条，看结论在哪翻。
+   * 返回 job_id，用 `jobStatus` 轮询；done 时 `result` 就是那张表。
+   * ⚠️ 一条底线约 15–25 秒；任务在 Python worker 里跑，关页面不停。
+   */
+  startSensitivity: (negId, party, values, rounds = 2) =>
+    req(`/negotiations/${negId}/sensitivity`,
+      json('POST', { party, values, rounds })),
   finishNegotiation: (negId) => req(`/negotiations/${negId}/finish`, { method: 'POST' }),
   updatePersona: (negId, patch) =>
     req(`/negotiations/${negId}/personas`, json('PATCH', patch)),

@@ -85,6 +85,24 @@ public class NegotiationEntity {
     @Column(length = 80)
     private String branchLabel;
 
+    /**
+     * 最近一次敏感度扫描（P6）的结果。
+     *
+     * <p>⚠️ 扫描是**实验**，不改这一场的对话和推荐方案；结果放这里只为了
+     * 刷新页面还能看。真正算它的是 Python worker，Java 仍然是唯一写者。
+     */
+    @Column(columnDefinition = "TEXT")
+    private String sensitivityJson;
+
+    /**
+     * 正在跑的扫描任务 id。
+     *
+     * <p>⚠️ 扫描要跑一两分钟，浏览器刷新后不能把任务丢了 ——
+     * 前端拿这个 id 接着轮询；结果落库后清空。
+     */
+    @Column(length = 40)
+    private String sensitivityJobId;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -125,6 +143,8 @@ public class NegotiationEntity {
     public String getParentNegId() { return parentNegId; }
     public Integer getForkAt() { return forkAt; }
     public String getBranchLabel() { return branchLabel; }
+    public String getSensitivityJson() { return sensitivityJson; }
+    public String getSensitivityJobId() { return sensitivityJobId; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -136,4 +156,6 @@ public class NegotiationEntity {
     public void setParentNegId(String v) { this.parentNegId = v; }
     public void setForkAt(Integer v) { this.forkAt = v; }
     public void setBranchLabel(String v) { this.branchLabel = v; }
+    public void setSensitivityJson(String v) { this.sensitivityJson = v; }
+    public void setSensitivityJobId(String v) { this.sensitivityJobId = v; }
 }

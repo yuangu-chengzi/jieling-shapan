@@ -165,7 +165,8 @@ def _party_index(neg: ng.NegState) -> int:
     return len(neg.turns) % neg.party_count
 
 
-def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None):
+def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None,
+                temperature=None):
     """建图。`client` 只被有模型的三个节点用到。
 
     `on_speech` 原样传给 `negotiate.speak`，流式接口用；
@@ -174,6 +175,9 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None):
     `interrupt_on_risk` 为真时，audit 节点会在**越界让步**上调用
     LangGraph 的 `interrupt()` 把图停下来（P2）。None 表示读环境变量，
     默认开 —— 设 `JIELING_INTERRUPT_ON_RISK=0` 退回只标记不拦。
+
+    `temperature` 只给敏感度扫描用（P6）：把发言温度压到 0.2，
+    让差异尽量来自「改了一条底线」而不是模型即兴发挥。None = 预演默认 0.7。
 
     `saver` 不传就用 InMemorySaver（只活在这次调用里）。
     """
@@ -204,7 +208,8 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None):
                     f"图上轮到 speaker_{'a' if expected == 0 else 'b'}，"
                     f"但状态里该 {neg.speaker()} 说话（第 {len(neg.turns)} 句）")
             hint = state.get("retry_hint") or ""
-            turn = ng.speak(client, neg, on_speech=on_speech, retry_hint=hint)
+            turn = ng.speak(client, neg, on_speech=on_speech, retry_hint=hint,
+                            temperature=0.7 if temperature is None else temperature)
             out = {
                 "neg": neg.to_json(),
                 "turn": turn.model_dump() if turn else None,
@@ -365,18 +370,21 @@ def _result(out: dict, token: str) -> tuple[ng.NegState, Pending | None]:
 
 
 def run_step(client, state: ng.NegState, *, on_speech=None,
-             interrupt_on_risk=None) -> tuple[ng.NegState, Pending | None]:
+             interrupt_on_risk=None,
+             temperature=None) -> tuple[ng.NegState, Pending | None]:
     """图走一步（一个人说一句 + 让步核对）。
 
     返回 `(状态, 暂停信息)`。暂停信息不为 None 表示这一句越界了、
     **还没 commit**，等调解员调 `run_resume` 决定。
 
     `thread_id` 就是 `resume_token` —— SQLite 模式下 Python 重启后还能找回这张图。
+    `temperature` 仅供敏感度扫描压低随机性，预演不传。
     """
     token = uuid.uuid4().hex
     saver, close = _make_saver()
     graph = build_graph(client, on_speech=on_speech,
-                        interrupt_on_risk=interrupt_on_risk, saver=saver)
+                        interrupt_on_risk=interrupt_on_risk, saver=saver,
+                        temperature=temperature)
     cfg = {"configurable": {"thread_id": token}}
     try:
         out = graph.invoke({"neg": state.to_json(), "mode": "step"}, cfg)
