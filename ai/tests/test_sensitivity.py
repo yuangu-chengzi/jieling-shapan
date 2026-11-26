@@ -200,6 +200,57 @@ def test_issue_grouping_merges_names():
     assert summary["presence_flips"] == []
 
 
+def test_short_word_does_not_swallow_long_issue():
+    """二字片段对子串天然是 1.0 —— 短词不能把长争点吞成同一个。"""
+    assert sens.similar("赔偿金额", "金额") is True
+    assert sens.similar("赔偿金额", "赔偿") is True          # 2/4 = 0.5
+    assert sens.similar("付款期限", "期限") is True          # 2/4
+    assert sens.similar("支付方式与期限", "期限") is False   # 2/6 < 0.5
+    assert sens.similar("逾期强制执行", "执行") is False     # 2/6
+
+
+def test_scan_does_not_touch_sqlite():
+    """扫描永远不暂停，不需要 checkpoint —— 不能每句开一次 SQLite。"""
+    original = sens.gr._make_saver
+
+    def boom(*args, **kwargs):
+        raise AssertionError("扫描不应该新建 checkpoint 连接")
+
+    sens.gr._make_saver = boom
+    try:
+        out = sens.run_scan(ScanClient(), _state(), "乙方",
+                            ["最多赔 1800 元", "最多赔 3000 元"], rounds=2)
+        assert all(r["ok"] for r in out["runs"])
+    finally:
+        sens.gr._make_saver = original
+
+
+def test_scan_refuses_to_interrupt():
+    """扫描必须显式关掉拦停；万一图停下来等人，扫描自己就得报错。"""
+    original = sens.gr.run_step
+    seen = []
+
+    def fake_step(client, state, **kw):
+        seen.append(kw.get("interrupt_on_risk"))
+        pending = sens.gr.Pending(
+            token="t", reason="越界让步", topic="道歉", speaker="乙方",
+            conceded="道歉", turn={"speech": "对不起"})
+        return state, pending
+
+    sens.gr.run_step = fake_step
+    try:
+        try:
+            sens.run_scan(ScanClient(), _state(), "乙方",
+                          ["最多赔 1800 元", "最多赔 3000 元"])
+        except RuntimeError as exc:
+            assert "拦停" in str(exc), exc
+        else:
+            raise AssertionError("扫描拦停了却没报错")
+    finally:
+        sens.gr.run_step = original
+    assert seen and all(flag is False for flag in seen), seen
+
+
 def test_disappearing_issue_is_not_called_a_verdict_flip():
     """「有 → 这次没提这个争点」不是「结论翻了」，是争点本身不稳定。"""
     runs = [

@@ -34,7 +34,10 @@
 
 from __future__ import annotations
 
+import copy
 import time
+
+from langgraph.checkpoint.memory import InMemorySaver
 
 from . import graph as gr
 from . import negotiate as ng
@@ -59,6 +62,13 @@ def similar(a: str, b: str) -> bool:
     if a == b:
         return True
     if len(a) < 2 or len(b) < 2:
+        return False
+
+    # ⚠️ 短词吞长词：二字片段的比例对「子串」天然是 1.0 ——
+    #    「限期履行」和「期限」会被判成同一件事。短的那个不到长的一半，
+    #    就不算（「赔偿金额 / 金额」= 0.5，仍然算；「赔偿金额 / 赔偿」= 0.5，仍算）。
+    shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    if shorter in longer and len(shorter) / len(longer) < 0.5:
         return False
 
     def grams(s: str) -> set[str]:
@@ -160,15 +170,20 @@ def run_scan(client, state: ng.NegState, party: str, values: list[str],
     rounds = max(1, min(MAX_ROUNDS, int(rounds or DEFAULT_ROUNDS)))
 
     # 从头跑：这一场已有的对话不进扫描 —— 四条底线必须站在同一个起点上。
-    base = ng.NegState.from_json(state.to_json())
+    # deepcopy 比 to_json → from_json 便宜；状态只有 plan / personas，没有大对象。
+    base = copy.deepcopy(state)
     base.turns = []
     base.recommendation = None
     base.max_rounds = rounds
     base.warnings = []
 
+    # 扫描永远不暂停（拦停关着），不需要 checkpoint 落盘。
+    # 整个扫描共用一份 InMemorySaver，省掉每条底线 5 次 SQLite open/close。
+    mem_saver = InMemorySaver()
+
     runs: list[dict] = []
     for i, value in enumerate(values):
-        variant = ng.NegState.from_json(base.to_json())
+        variant = copy.deepcopy(base)
         variant.personas[party].bottom_line = value
         steps = rounds * variant.party_count
         failed = ""
@@ -182,14 +197,16 @@ def run_scan(client, state: ng.NegState, party: str, values: list[str],
                     "phase": "speak", "step": k + 1, "steps": steps,
                     "speaker": who, "round": rnd,
                 })
+            before = len(variant.turns)
             variant, pending = gr.run_step(
                 client, variant, interrupt_on_risk=False,
-                temperature=SCAN_TEMPERATURE)
+                temperature=SCAN_TEMPERATURE, saver=mem_saver)
             if pending is not None:
                 # 拦停是显式关掉的；真出现了说明图的行为变了，不能装作没看见
                 failed = "扫描里出现了拦停（不应发生）"
                 break
-            if len(variant.turns) <= k:
+            # 用 before 而不是循环计数 k —— 不依赖「turns 只增不减」这个隐式约定
+            if len(variant.turns) <= before:
                 failed = variant.warnings[-1] if variant.warnings else "这一句没产出"
                 break
 

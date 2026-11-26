@@ -301,6 +301,50 @@ def test_http_step_and_resume_shapes():
             os.environ[gr.INTERRUPT_ENV] = old_flag
 
 
+def test_pending_is_written_to_outbox():
+    """拦下来的那一句不落库，但必须写进 outbox。
+
+    Java 连「有一句在等」都没收到时（重启），GET 靠这条自愈。
+    ⚠️ 这个测试守的是「pending 的持久副本」不是注释里的一句话。
+    """
+    import server
+
+    body = server.NegStateIn.model_validate({
+        "case_id": "t_api", "summary": "天井搭建影响采光",
+        "plan": [{"clause_id": "1", "text": "乙方书面道歉"}],
+        "personas": {
+            "甲方": {"name": "孙某", "position": "要求道歉", "bottom_line": "绝不道歉"},
+            "乙方": {"name": "赵某", "position": "不拆", "bottom_line": "不拆"},
+        },
+        "turns": [], "max_rounds": 2, "neg_id": "n_pending_test",
+    })
+    old_client, old_put = server._client, server.ob.put
+    old_flag = os.environ.get(gr.INTERRUPT_ENV)
+    calls = []
+
+    def fake_put(neg_id, payload):
+        calls.append((neg_id, payload))
+        return "ob_test"
+
+    server._client = lambda: FakeClient(TURN_APOLOGY)
+    server.ob.put = fake_put
+    os.environ[gr.INTERRUPT_ENV] = "1"
+    try:
+        out = server.internal_negotiate_step(body)
+        assert out["interrupted"] is True
+        assert calls, "pending 没有写 outbox"
+        assert calls[0][0] == "n_pending_test"
+        assert calls[0][1]["kind"] == "pending"
+        assert calls[0][1]["pending"]["topic"] == "道歉"
+        assert calls[0][1]["turn_index"] == 0
+    finally:
+        server._client, server.ob.put = old_client, old_put
+        if old_flag is None:
+            os.environ.pop(gr.INTERRUPT_ENV, None)
+        else:
+            os.environ[gr.INTERRUPT_ENV] = old_flag
+
+
 # ── 简单 runner ─────────────────────────────────────────────────────
 
 def _run_all() -> int:

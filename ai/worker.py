@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import os
 import socket
+import threading
 import time
 
 from app import graph as gr
@@ -170,7 +171,19 @@ def run_sensitivity(client: MaaSClient, job: dict) -> None:
     jobs.finish(job_id, result, status="done")
 
 
-def handle(client: MaaSClient, entry_id: str, job: dict) -> None:
+def _heartbeat(job_id: str, stop: threading.Event, every: float = 15.0) -> None:
+    """跑任务期间定期写一次心跳。
+
+    ⚠️ 没有它，超过认领阈值（默认 60 秒）还没 ack 的任务会被别的 worker
+       抢走重跑 —— 敏感度扫描一条底线 15–25 秒，四条两分钟，必踩。
+       心跳间隔必须**明显小于**认领阈值（main 里按阈值算）。
+    """
+    while not stop.wait(every):
+        jobs.touch(job_id)
+
+
+def handle(client: MaaSClient, entry_id: str, job: dict,
+           heartbeat_every: float = 15.0) -> None:
     """执行一条任务；已经处理过的只 ack，不再跑一遍。"""
     job_id = job.get("job_id", "")
     neg_id = job.get("neg_id", "")
@@ -179,6 +192,10 @@ def handle(client: MaaSClient, entry_id: str, job: dict) -> None:
         log.info("任务 %s 已经处理过（%s），只 ack", job_id, st.get("status"))
         jobs.ack(entry_id)
         return
+    stop = threading.Event()
+    hb = threading.Thread(target=_heartbeat,
+                          args=(job_id, stop, heartbeat_every), daemon=True)
+    hb.start()
     try:
         if job.get("kind") == "step":
             run_step(client, job)
@@ -191,6 +208,7 @@ def handle(client: MaaSClient, entry_id: str, job: dict) -> None:
     except Exception as exc:  # noqa: BLE001
         _fail(job_id, neg_id, f"{type(exc).__name__}: {exc}")
     finally:
+        stop.set()
         jobs.ack(entry_id)
 
 
@@ -201,11 +219,16 @@ def main() -> int:
     client = MaaSClient.from_env()
     jobs.ensure_group()
     worker_id = f"w-{socket.gethostname()}-{os.getpid()}"
-    # 认领阈值（秒）：必须大于一步最长耗时，默认 60；配置写错了用默认值
+    # 认领阈值（秒）：必须大于一步最长耗时，默认 60；配置写错了用默认值。
+    # ⚠️ 多 worker 必须用**同一个**阈值 —— 心跳间隔是按它算的，
+    #    一个 worker 按 5 秒、另一个按 60 秒，5 秒的那个会把长任务抢走。
+    #    下限 5 秒：心跳最快 2 秒，窗口再小就说不清「还活着」。
     from app.redisconn import env_int
-    claim_idle = max(1, env_int(os.environ, "JIELING_JOB_CLAIM_IDLE", 60)) * 1000
-    log.info("worker %s 起来了，等任务（认领阈值 %d 秒）",
-             worker_id, claim_idle // 1000)
+    claim_idle = max(5, env_int(os.environ, "JIELING_JOB_CLAIM_IDLE", 60)) * 1000
+    # 心跳要明显快于认领阈值，否则「我还活着」说不清（阈值的 1/4，2–15 秒）
+    heartbeat = max(2.0, min(15.0, claim_idle / 1000 / 4))
+    log.info("worker %s 起来了，等任务（认领阈值 %d 秒，心跳 %.1f 秒）",
+             worker_id, claim_idle // 1000, heartbeat)
     try:
         while True:
             try:
@@ -220,7 +243,7 @@ def main() -> int:
                 entry_id, job = item
                 log.info("接单 %s（%s / %s）", job.get("job_id"),
                          job.get("kind"), job.get("neg_id"))
-                handle(client, entry_id, job)
+                handle(client, entry_id, job, heartbeat)
                 continue
 
             # 空闲时认领别的 worker 留下、超过阈值还没 ack 的任务
@@ -228,7 +251,7 @@ def main() -> int:
                                                   min_idle_ms=claim_idle):
                 log.info("认领超时任务 %s（原 worker 可能崩了）",
                          job.get("job_id"))
-                handle(client, entry_id, job)
+                handle(client, entry_id, job, heartbeat)
     except KeyboardInterrupt:
         log.info("worker 停了")
         return 0

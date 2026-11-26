@@ -91,6 +91,39 @@ def test_claim_stale_from_dead_worker():
         jobs.STREAM, jobs.GROUP = old
 
 
+def test_claim_skips_job_with_fresh_heartbeat():
+    """正在跑的长任务（扫描）不能被当成「原 worker 崩了」抢走重跑。"""
+    if not _ok():
+        print("  SKIP  未配置 Redis")
+        return
+    old = (jobs.STREAM, jobs.GROUP)
+    suffix = uuid.uuid4().hex[:6]
+    jobs.STREAM, jobs.GROUP = f"jieling:test:alive:{suffix}", f"ag-{suffix}"
+    job_id = ""
+    try:
+        job_id = jobs.enqueue("sensitivity", {}, "n_test_" + suffix)
+        c = jobs.client()
+        c.xreadgroup(jobs.GROUP, "dead-worker", {jobs.STREAM: ">"}, count=1)
+
+        jobs.touch(job_id)   # 原 worker 还活着
+        assert jobs.claim_stale("alive-worker", min_idle_ms=0,
+                                alive_ms=60_000) == [], "心跳还新，不能抢"
+
+        # 模拟原 worker 崩了：心跳停在很久以前 → 可以认领
+        c.hset(jobs.JOB_KEY.format(job_id=job_id), mapping={"updated_at": "0"})
+        claimed = jobs.claim_stale("alive-worker", min_idle_ms=0,
+                                   alive_ms=60_000)
+        assert len(claimed) == 1
+        jobs.ack(claimed[0][0])
+    finally:
+        c = jobs.client()
+        if c is not None:
+            c.delete(jobs.STREAM)
+            if job_id:
+                c.delete(jobs.JOB_KEY.format(job_id=job_id))
+        jobs.STREAM, jobs.GROUP = old
+
+
 def test_error_status_carries_message():
     if not _ok():
         print("  SKIP  未配置 Redis")

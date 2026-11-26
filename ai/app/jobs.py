@@ -129,6 +129,50 @@ def set_status(job_id: str, **fields) -> None:
         log.debug("写任务状态失败：%s", exc)
 
 
+def touch(job_id: str) -> None:
+    """给正在跑的长任务发心跳（只改 updated_at，不动 status）。
+
+    ⚠️ `XAUTOCLAIM` 的 idle 时间是「消息被读走之后多久没 ack」，
+       **跟 worker 是否还在干活完全无关**。敏感度扫描一条底线就要
+       15–25 秒，四条两分钟 —— 超过认领阈值就会被另一个 worker
+       当成「原 worker 崩了」抢走，从头再跑一遍，模型调用白烧一倍。
+
+    `worker.handle` 在跑任务期间每 `认领阈值/4` 秒（2–15 秒）调一次这里；
+    `claim_stale` 认领前先看 updated_at 新不新。
+    """
+    if not job_id:
+        return
+    c = client()
+    if c is None:
+        return
+    key = _job_key(job_id)
+    try:
+        # 只给**已经存在**的任务续命；任务 hash 过期后别造一个只有时间戳的僵尸
+        if not c.exists(key):
+            return
+        c.hset(key, mapping={"updated_at": f"{time.time():.3f}"})
+        c.expire(key, TTL_SECONDS)
+    except Exception as exc:  # noqa: BLE001
+        log.debug("任务心跳失败：%s", exc)
+
+
+def _recently_updated(job: dict, alive_ms: int) -> bool:
+    """这个任务是不是还活着（心跳在 alive_ms 之内）。"""
+    job_id = job.get("job_id", "")
+    st = status(job_id) if job_id else None
+    if not st:
+        return False
+    # 已经结束的任务要让 handle 去 ack，不能当「活着」跳过
+    if st.get("status") in ("done", "interrupted", "error"):
+        return False
+    raw = st.get("updated_at") or st.get("created_at") or ""
+    try:
+        ts = float(raw)
+    except (TypeError, ValueError):
+        return False
+    return (time.time() - ts) * 1000 < alive_ms
+
+
 def finish(job_id: str, result: dict | None, *, status: str,
            message: str = "") -> None:
     payload = json.dumps(result, ensure_ascii=False) if result is not None else ""
@@ -168,16 +212,22 @@ def ack(entry_id: str) -> None:
 
 
 def claim_stale(worker: str, min_idle_ms: int = 60_000,
-                count: int = 10) -> list[tuple[str, dict]]:
+                count: int = 10, alive_ms: int | None = None
+                ) -> list[tuple[str, dict]]:
     """认领**别的 worker 读了但没 ack** 的任务（那个 worker 多半崩了）。
 
-    ⚠️ `min_idle_ms` 必须大于一步最长耗时，否则会把还在跑的活抢走。
-       一步正常 3–10 秒，默认 60 秒足够；测试可以用环境变量调小。
+    ⚠️ 光看消息 idle 不够：worker 正在跑一个两分钟的扫描时，消息同样
+       两分钟没 ack —— 会被误判成「崩了」。所以认领到之后再看一眼
+       job hash 的心跳（`updated_at`）：心跳还新就**跳过**，不 ack，
+       留给原 worker；心跳过期才真的接手。
+
+    `alive_ms` 默认等于 `min_idle_ms`（认领阈值）。测试可以单独给。
     """
     c = client()
     if c is None:
         return []
     ensure_group()
+    window = min_idle_ms if alive_ms is None else alive_ms
     try:
         res = c.xautoclaim(STREAM, GROUP, worker, min_idle_ms,
                            start_id="0-0", count=count)
@@ -193,6 +243,12 @@ def claim_stale(worker: str, min_idle_ms: int = 60_000,
         except Exception:  # noqa: BLE001
             log.warning("认领到一条坏任务，直接 ack：%s", fields)
             c.xack(STREAM, GROUP, entry_id)
+            continue
+        if _recently_updated(job, window):
+            # 原 worker 还活着。**不 ack**：它跑完会自己 ack；
+            # 如果它其实挂了，心跳会过期，下一轮再认领。
+            log.info("任务 %s 心跳还在（< %.0f 秒），不认领",
+                     job.get("job_id"), window / 1000)
             continue
         out.append((entry_id, job))
     return out

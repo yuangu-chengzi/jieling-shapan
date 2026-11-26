@@ -371,7 +371,8 @@ def _result(out: dict, token: str) -> tuple[ng.NegState, Pending | None]:
 
 def run_step(client, state: ng.NegState, *, on_speech=None,
              interrupt_on_risk=None,
-             temperature=None) -> tuple[ng.NegState, Pending | None]:
+             temperature=None,
+             saver=None) -> tuple[ng.NegState, Pending | None]:
     """图走一步（一个人说一句 + 让步核对）。
 
     返回 `(状态, 暂停信息)`。暂停信息不为 None 表示这一句越界了、
@@ -379,21 +380,29 @@ def run_step(client, state: ng.NegState, *, on_speech=None,
 
     `thread_id` 就是 `resume_token` —— SQLite 模式下 Python 重启后还能找回这张图。
     `temperature` 仅供敏感度扫描压低随机性，预演不传。
+
+    `saver` 也只给扫描用：扫描**永远不会暂停**（拦停是关的），没必要每一步
+    开一次 SQLite 连接。传一个 `InMemorySaver` 进去，整个扫描共用一份。
+    ⚠️ 传了 saver 就不能指望 `run_resume` 接回来 —— 它认的是默认的 saver。
     """
     token = uuid.uuid4().hex
-    saver, close = _make_saver()
+    if saver is not None:
+        own_saver, close = saver, None
+    else:
+        own_saver, close = _make_saver()
     graph = build_graph(client, on_speech=on_speech,
-                        interrupt_on_risk=interrupt_on_risk, saver=saver,
+                        interrupt_on_risk=interrupt_on_risk, saver=own_saver,
                         temperature=temperature)
     cfg = {"configurable": {"thread_id": token}}
     try:
         out = graph.invoke({"neg": state.to_json(), "mode": "step"}, cfg)
         neg, pending = _result(out, token)
         if pending is not None:
-            if close is None:                 # memory 模式：得把图对象留着
+            # memory 模式（没传 saver）：得把图对象留着，run_resume 才能接
+            if saver is None and close is None:
                 _remember(token, graph, cfg)
         else:
-            _delete_thread(saver, token)      # 正常一句，痕迹不留
+            _delete_thread(own_saver, token)  # 正常一句，痕迹不留
         return neg, pending
     finally:
         if close:
