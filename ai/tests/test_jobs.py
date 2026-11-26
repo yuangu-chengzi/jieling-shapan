@@ -58,6 +58,39 @@ def test_enqueue_read_finish_ack():
         jobs.STREAM, jobs.GROUP = old
 
 
+def test_claim_stale_from_dead_worker():
+    """一个 worker 读了没 ack（崩了），另一个能认领走。"""
+    if not _ok():
+        print("  SKIP  未配置 Redis")
+        return
+    old = (jobs.STREAM, jobs.GROUP)
+    suffix = uuid.uuid4().hex[:6]
+    jobs.STREAM, jobs.GROUP = f"jieling:test:claim:{suffix}", f"cg-{suffix}"
+    job_id = ""
+    try:
+        job_id = jobs.enqueue("step", {}, "n_test_" + suffix)
+        c = jobs.client()
+        rows = c.xreadgroup(jobs.GROUP, "dead-worker",
+                            {jobs.STREAM: ">"}, count=1)
+        assert rows and rows[0][1], "dead-worker 应该读到了"
+
+        claimed = jobs.claim_stale("alive-worker", min_idle_ms=0)
+        assert len(claimed) == 1
+        entry_id, job = claimed[0]
+        assert job["job_id"] == job_id
+
+        jobs.ack(entry_id)
+        assert jobs.claim_stale("alive-worker", min_idle_ms=0) == [], \
+            "ack 过的不该再被认领"
+    finally:
+        c = jobs.client()
+        if c is not None:
+            c.delete(jobs.STREAM)
+            if job_id:
+                c.delete(jobs.JOB_KEY.format(job_id=job_id))
+        jobs.STREAM, jobs.GROUP = old
+
+
 def test_error_status_carries_message():
     if not _ok():
         print("  SKIP  未配置 Redis")

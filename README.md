@@ -50,7 +50,7 @@ python scripts/run_java.py dev
 
 ```bash
 cd server && mvn -B test                            # Java：15 条，约 15 秒
-for f in ai/tests/test_*.py; do python "$f"; done   # Python：148 条，不用联网
+for f in ai/tests/test_*.py; do python "$f"; done   # Python：149 条，不用联网
 python scripts/test_concession.py                   # 体检规则的回归 + 边界用例
 ```
 

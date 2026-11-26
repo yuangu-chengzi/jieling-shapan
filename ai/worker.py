@@ -122,6 +122,28 @@ def run_finalize(client: MaaSClient, job: dict) -> None:
     }, status="done")
 
 
+def handle(client: MaaSClient, entry_id: str, job: dict) -> None:
+    """执行一条任务；已经处理过的只 ack，不再跑一遍。"""
+    job_id = job.get("job_id", "")
+    neg_id = job.get("neg_id", "")
+    st = jobs.status(job_id) if job_id else None
+    if st and st.get("status") in ("done", "interrupted", "error"):
+        log.info("任务 %s 已经处理过（%s），只 ack", job_id, st.get("status"))
+        jobs.ack(entry_id)
+        return
+    try:
+        if job.get("kind") == "step":
+            run_step(client, job)
+        elif job.get("kind") == "finalize":
+            run_finalize(client, job)
+        else:
+            _fail(job_id, neg_id, f"未知任务类型：{job.get('kind')}")
+    except Exception as exc:  # noqa: BLE001
+        _fail(job_id, neg_id, f"{type(exc).__name__}: {exc}")
+    finally:
+        jobs.ack(entry_id)
+
+
 def main() -> int:
     logging.basicConfig(
         level=logging.INFO,
@@ -129,7 +151,10 @@ def main() -> int:
     client = MaaSClient.from_env()
     jobs.ensure_group()
     worker_id = f"w-{socket.gethostname()}-{os.getpid()}"
-    log.info("worker %s 起来了，等任务", worker_id)
+    # 认领阈值（秒）：必须大于一步最长耗时，默认 60
+    claim_idle = max(1, int(os.getenv("JIELING_JOB_CLAIM_IDLE", "60"))) * 1000
+    log.info("worker %s 起来了，等任务（认领阈值 %d 秒）",
+             worker_id, claim_idle // 1000)
     try:
         while True:
             try:
@@ -139,21 +164,20 @@ def main() -> int:
                 log.warning("读队列失败，1 秒后重试：%s", exc)
                 time.sleep(1)
                 continue
-            if item is None:
+
+            if item is not None:
+                entry_id, job = item
+                log.info("接单 %s（%s / %s）", job.get("job_id"),
+                         job.get("kind"), job.get("neg_id"))
+                handle(client, entry_id, job)
                 continue
-            entry_id, job = item
-            log.info("接单 %s（%s / %s）", job.get("job_id"),
-                     job.get("kind"), job.get("neg_id"))
-            try:
-                if job.get("kind") == "step":
-                    run_step(client, job)
-                elif job.get("kind") == "finalize":
-                    run_finalize(client, job)
-                else:
-                    _fail(job.get("job_id", ""), job.get("neg_id", ""),
-                          f"未知任务类型：{job.get('kind')}")
-            finally:
-                jobs.ack(entry_id)
+
+            # 空闲时认领别的 worker 留下、超过阈值还没 ack 的任务
+            for entry_id, job in jobs.claim_stale(worker_id,
+                                                  min_idle_ms=claim_idle):
+                log.info("认领超时任务 %s（原 worker 可能崩了）",
+                         job.get("job_id"))
+                handle(client, entry_id, job)
     except KeyboardInterrupt:
         log.info("worker 停了")
         return 0

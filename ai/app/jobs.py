@@ -25,8 +25,9 @@
 
 ## 边界
 
-- worker 崩溃时，Stream 里的消息会留在 pending 列表；当前**不自动认领**
-  （重新点一次「下一轮」即可）。要更稳可以加 XAUTOCLAIM。
+- worker 崩溃时，消息留在 pending 列表；worker 空闲时会用 **XAUTOCLAIM**
+  认领超过阈值（默认 60 秒）的任务。认领前先看 job hash：已经处理过的只 ack，
+  不重跑（防止原 worker 其实已经跑完、只是没来得及 ack）。
 - Java 仍然是唯一写者：这里只写执行痕迹，不碰业务表。
 """
 
@@ -156,3 +157,34 @@ def ack(entry_id: str) -> None:
         c.xack(STREAM, GROUP, entry_id)
     except Exception:  # noqa: BLE001
         pass
+
+
+def claim_stale(worker: str, min_idle_ms: int = 60_000,
+                count: int = 10) -> list[tuple[str, dict]]:
+    """认领**别的 worker 读了但没 ack** 的任务（那个 worker 多半崩了）。
+
+    ⚠️ `min_idle_ms` 必须大于一步最长耗时，否则会把还在跑的活抢走。
+       一步正常 3–10 秒，默认 60 秒足够；测试可以用环境变量调小。
+    """
+    c = client()
+    if c is None:
+        return []
+    ensure_group()
+    try:
+        res = c.xautoclaim(STREAM, GROUP, worker, min_idle_ms,
+                           start_id="0-0", count=count)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("认领超时任务失败：%s", exc)
+        return []
+    # Redis 7 返回 [next_id, entries, deleted_ids]；老版本可能只有两段
+    messages = res[1] if len(res) > 1 else []
+    out: list[tuple[str, dict]] = []
+    for entry_id, fields in messages or []:
+        try:
+            job = json.loads(fields["job"])
+        except Exception:  # noqa: BLE001
+            log.warning("认领到一条坏任务，直接 ack：%s", fields)
+            c.xack(STREAM, GROUP, entry_id)
+            continue
+        out.append((entry_id, job))
+    return out
