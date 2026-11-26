@@ -103,6 +103,7 @@ const FINISHED_NEG = {
 
 let patchCalls = []
 let stepCount = 0
+let jobStore = {}
 
 function mockFetch() {
   return vi.fn(async (url, opts = {}) => {
@@ -198,9 +199,31 @@ function mockFetch() {
     if (u.endsWith('/negotiations') && method === 'GET') return ok({ negotiations: HISTORY })
     if (u.endsWith('/negotiations') && method === 'POST') {
       stepCount = 0
+      jobStore = {}
       return ok(EMPTY_NEG, 201)
     }
     if (/\/negotiations\/n_\d+$/.test(u) && method === 'GET') return ok(FINISHED_NEG)
+
+    // 任务队列（P4）：丢任务拿 job_id，轮询拿最新状态
+    if (u.includes('/negotiations/n_1/jobs/step') && method === 'POST') {
+      stepCount += 1
+      const turns = Array.from({ length: stepCount }, (_, i) => ({
+        ...TURN, round_no: Math.floor(i / 2) + 1,
+      }))
+      const id = 'j_step_' + stepCount
+      jobStore[id] = { ...EMPTY_NEG, round_no: Math.ceil(stepCount / 2), turns }
+      return ok({ job_id: id })
+    }
+    if (u.includes('/negotiations/n_1/jobs/finish') && method === 'POST') {
+      return ok({ job_id: 'j_fin_1' })
+    }
+    if (u.includes('/negotiation-jobs/') && method === 'GET') {
+      const id = u.split('/').pop()
+      if (id === 'j_fin_1') return ok({ status: 'done', job_id: id, negotiation: FINISHED_NEG })
+      const neg = jobStore[id]
+      if (!neg) return ok({ status: 'error', message: '没有这个任务' })
+      return ok({ status: 'done', job_id: id, negotiation: neg })
+    }
 
     // 流式：必须返回**真的带 body 的流**，而且按 SSE 帧（`data:…\n\n`）切。
     // 返回普通 JSON 的话，前端解不出事件 —— 表现是「转圈转到天荒地老」，

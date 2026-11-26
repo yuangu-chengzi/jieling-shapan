@@ -35,6 +35,7 @@ from app import store
 from app.llm import LLMError, MaaSClient
 from app import cache as rcache
 from app import graph as gr
+from app import jobs
 from app import outbox as ob
 from app import progress as prog
 from app import negotiate as ng
@@ -770,6 +771,61 @@ def internal_negotiate_outbox(neg_id: str):
 def internal_negotiate_outbox_clear(body: OutboxClearIn):
     """Java 落库之后清掉。给 outbox_id 时只清匹配的那一份，不误删新结果。"""
     return {"cleared": ob.clear(body.neg_id, body.outbox_id)}
+
+
+# ── 任务队列（P4 完整版）：Java 丢任务，独立 worker 执行 ────────────
+
+@app.post("/internal/jobs/step")
+def internal_jobs_step(body: NegStateIn):
+    """把一个 step 丢进队列，立刻返回 job_id。Java 轮询 `/internal/jobs/{id}`。"""
+    state = _to_state(body)
+    if state.done:
+        _err(400, "done", "已经到轮数上限")
+    job_id = jobs.enqueue("step", body.model_dump(), body.neg_id)
+    if not job_id:
+        _err(503, "queue_unavailable", "任务队列不可用（Redis 未配置或连不上）")
+    return {"job_id": job_id}
+
+
+@app.post("/internal/jobs/finalize")
+def internal_jobs_finalize(body: NegStateIn):
+    """把「出推荐方案」丢进队列。"""
+    if not body.turns:
+        _err(400, "no_turns", "还没有任何对话，无法生成推荐方案")
+    job_id = jobs.enqueue("finalize", body.model_dump(), body.neg_id)
+    if not job_id:
+        _err(503, "queue_unavailable", "任务队列不可用（Redis 未配置或连不上）")
+    return {"job_id": job_id}
+
+
+@app.get("/internal/jobs/{job_id}")
+def internal_job_status(job_id: str):
+    """任务状态：queued / running / done / interrupted / error。
+
+    `done` / `interrupted` 时带 `result`；`running` 时带最新的 `progress`。
+    **只读，不落库** —— 落库仍然由 Java 在拿到结果后做。
+    """
+    data = jobs.status(job_id)
+    if not data:
+        _err(404, "no_job", "没有这个任务")
+    status = data.get("status", "")
+    out = {
+        "job_id": job_id,
+        "status": status,
+        "kind": data.get("kind", ""),
+        "neg_id": data.get("neg_id", ""),
+        "message": data.get("message", ""),
+    }
+    if data.get("result"):
+        try:
+            out["result"] = json.loads(data["result"])
+        except json.JSONDecodeError:
+            out["message"] = "任务结果损坏"
+    if status in ("queued", "running") and data.get("neg_id"):
+        p = prog.get(data["neg_id"])
+        if p:
+            out["progress"] = p
+    return out
 
 
 @app.get("/internal/graph/mermaid", response_class=PlainTextResponse)

@@ -326,6 +326,44 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
 
 ---
 
+### `POST /api/negotiations/{neg_id}/jobs/step` ⚙ 任务队列（P4 完整版）
+
+把「跑一句」丢进 Redis Stream，**立刻返回 job_id**。真正的执行在独立 worker 里，
+所以 Java 中途重启也不影响这一步跑完。
+
+```json
+{"job_id": "j_abc123"}
+```
+
+- 有 pending / 已结束 / 到轮数上限 → 400（和 `/step` 一样的前置检查）
+- Redis 队列不可用 → 503
+
+`POST /api/negotiations/{neg_id}/jobs/finish` 同理，丢「出推荐方案」。
+
+### `GET /api/negotiation-jobs/{job_id}`
+
+```json
+{
+  "job_id": "j_abc123",
+  "status": "running",
+  "progress": {"speaker": "甲方", "round": "1", "speech": "…"}
+}
+```
+
+| status | 含义 |
+|---|---|
+| `queued` / `running` | 还在跑；轮询 `progress` 画「正在说」 |
+| `done` | 结果已落库，返回里带 `negotiation`（完整状态） |
+| `interrupted` | 越界让步，返回里带 `negotiation`（含 pending 卡片） |
+| `error` | `message` 是原因 |
+
+> ⚠️ 路径是 `/api/negotiation-jobs/{id}`，**不是** `/api/jobs/{id}` ——
+> 后者是旧版异步预演的。
+> `done` 时这个 GET 会**顺手落库**（幂等），前端拿到 `negotiation` 直接替换即可。
+> 没有 worker 在跑时，任务会一直 `queued`；前端 2 分钟后提示。
+
+---
+
 ### `PATCH /api/negotiations/{neg_id}/personas`
 
 调解员中途改人设。只传要改的字段：

@@ -159,6 +159,30 @@ class NegotiationInterruptTest {
     }
 
     @Test
+    @DisplayName("任务队列：job 完成后落库，重复轮询不重复")
+    void jobCommitsOnce() throws Exception {
+        String negId = createNegotiation();
+        when(python.startStepJob(any())).thenReturn(mapper.readTree("{\"job_id\": \"j1\"}"));
+        when(python.jobStatus("j1")).thenReturn(mapper.readTree(
+                "{\"job_id\": \"j1\", \"status\": \"done\", \"kind\": \"step\","
+                        + " \"neg_id\": \"" + negId + "\", \"result\":"
+                        + " {\"turn_index\": 0, \"turn\": " + TURN + ", \"outbox_id\": \"\"}}"));
+
+        mvc.perform(post("/api/negotiations/" + negId + "/jobs/step"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.job_id").value("j1"));
+
+        mvc.perform(get("/api/negotiation-jobs/j1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("done"))
+                .andExpect(jsonPath("$.negotiation.turns.length()").value(1));
+
+        // 再轮询一次：同一个 job 不能把这一句落两遍
+        mvc.perform(get("/api/negotiation-jobs/j1"))
+                .andExpect(jsonPath("$.negotiation.turns.length()").value(1));
+    }
+
+    @Test
     @DisplayName("还有一句待决定时，不能出推荐方案")
     void finishBlockedWhilePending() throws Exception {
         String negId = createNegotiation();

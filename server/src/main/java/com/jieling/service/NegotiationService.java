@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -38,6 +39,14 @@ public class NegotiationService {
     private final CaseService caseService;
     private final PythonClient python;
     private final ObjectMapper mapper;
+
+    /**
+     * 同一场预演的 job 结果只允许落库一次。
+     *
+     * <p>⚠️ 只在**同一个 JVM** 内有效。部署多台 Java 时，要靠 Redis 里的
+     * 任务状态或数据库行锁 —— 当前是单实例，够用。
+     */
+    private final Map<String, Object> jobLocks = new ConcurrentHashMap<>();
 
     public NegotiationService(NegotiationRepo repo, PlanRepo planRepo, CaseService caseService,
                               PythonClient python, ObjectMapper mapper) {
@@ -279,6 +288,129 @@ public class NegotiationService {
         Map<String, Object> m = mapper.convertValue(
                 python.negotiateProgress(negId), Map.class);
         return m;
+    }
+
+    // ── 任务队列（P4 完整版）────────────────────────────────────────
+
+    /** 把「跑一句」丢进队列，立刻返回 job_id。 */
+    public Map<String, Object> startStepJob(String negId) throws Exception {
+        NegotiationEntity e = loadForStep(negId);
+        JsonNode resp = python.startStepJob(statePayload(e));
+        String jobId = resp.path("job_id").asText("");
+        if (jobId.isBlank()) {
+            throw new IllegalStateException("任务没有拿到 job_id");
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("job_id", jobId);
+        return out;
+    }
+
+    /** 把「出推荐方案」丢进队列。 */
+    public Map<String, Object> startFinishJob(String negId) throws Exception {
+        NegotiationEntity e = repo.findById(negId)
+                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
+            throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
+        }
+        if (caseService.parse(e.getTurnsJson()).isEmpty()) {
+            throw new IllegalArgumentException("还没有任何对话，先跑几轮");
+        }
+        JsonNode resp = python.startFinalizeJob(statePayload(e));
+        String jobId = resp.path("job_id").asText("");
+        if (jobId.isBlank()) {
+            throw new IllegalStateException("任务没有拿到 job_id");
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("job_id", jobId);
+        return out;
+    }
+
+    /**
+     * 任务状态。**done 时顺手把结果落库**（幂等），然后返回最新状态。
+     *
+     * <p>⚠️ 这是「读」带写：前端每 0.6 秒轮询一次，谁先看到 done 谁落库；
+     * 靠 {@link #jobLocks} + `turn_index` 保证只落一次。
+     */
+    public Map<String, Object> jobStatus(String jobId) throws Exception {
+        JsonNode st = python.jobStatus(jobId);
+        String status = st.path("status").asText("");
+        String negId = st.path("neg_id").asText("");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("job_id", jobId);
+        out.put("status", status);
+        if (st.has("progress")) {
+            out.put("progress", st.get("progress"));
+        }
+        if (negId.isBlank()) {
+            return out;
+        }
+        if ("done".equals(status)) {
+            commitJob(negId, st.path("result"));
+            get(negId).ifPresent(v -> out.put("negotiation", v));
+        } else if ("interrupted".equals(status)) {
+            storePending(negId, st.path("result"));
+            get(negId).ifPresent(v -> out.put("negotiation", v));
+        } else if ("error".equals(status)) {
+            out.put("message", st.path("message").asText("这一轮没产出结果"));
+        }
+        return out;
+    }
+
+    /** 把 job 结果落库。幂等：只有 turns.size() == turn_index 才追加这一句。 */
+    private void commitJob(String negId, JsonNode result) {
+        if (result == null || !result.isObject()) {
+            return;
+        }
+        synchronized (jobLocks.computeIfAbsent(negId, k -> new Object())) {
+            NegotiationEntity e = repo.findById(negId).orElse(null);
+            if (e == null) {
+                return;
+            }
+            String outboxId = result.path("outbox_id").asText("");
+            if (result.has("turn_index")) {
+                JsonNode turns = caseService.parse(e.getTurnsJson());
+                int idx = result.path("turn_index").asInt(-1);
+                JsonNode turn = result.get("turn");
+                if (idx >= 0 && turns.size() == idx && turn != null && !turn.isNull()) {
+                    ((ArrayNode) turns).add(turn);
+                    e.setTurnsJson(turns.toString());
+                    e.touch();
+                    repo.save(e);
+                }
+                clearOutbox(negId, outboxId);
+            } else if (result.has("recommendation")) {
+                if (e.getRecommendationJson() == null) {
+                    e.setRecommendationJson(result.get("recommendation").toString());
+                    e.setStatus("done");
+                    e.touch();
+                    repo.save(e);
+                }
+                clearOutbox(negId, outboxId);
+            }
+        }
+    }
+
+    /** 任务停在越界让步上：把 pending 存起来（已经有一句在等就不覆盖）。 */
+    private void storePending(String negId, JsonNode result) {
+        if (result == null || !result.path("interrupted").asBoolean(false)) {
+            return;
+        }
+        JsonNode pending = result.get("pending");
+        if (pending == null || pending.isNull()) {
+            return;
+        }
+        synchronized (jobLocks.computeIfAbsent(negId, k -> new Object())) {
+            NegotiationEntity e = repo.findById(negId).orElse(null);
+            if (e == null) {
+                return;
+            }
+            if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
+                return;
+            }
+            e.setPendingJson(pending.toString());
+            e.touch();
+            repo.save(e);
+        }
     }
 
     // ── 结果 outbox 自愈（P4）──────────────────────────────────────

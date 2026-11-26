@@ -47,6 +47,32 @@ public class NegotiationController {
     }
 
     /**
+     * 任务队列（P4 完整版）：把「跑一句」丢进 Redis，立刻返回 job_id。
+     *
+     * <p>worker 独立执行；Java 重启不影响这一步跑完。
+     */
+    @PostMapping("/negotiations/{negId}/jobs/step")
+    public Map<String, Object> startStepJob(@PathVariable String negId) throws Exception {
+        return service.startStepJob(negId);
+    }
+
+    /** 把「出推荐方案」丢进队列。 */
+    @PostMapping("/negotiations/{negId}/jobs/finish")
+    public Map<String, Object> startFinishJob(@PathVariable String negId) throws Exception {
+        return service.startFinishJob(negId);
+    }
+
+    /**
+     * 任务状态。done / interrupted 时会顺手把结果落库，并带回最新状态。
+     *
+     * <p>⚠️ 路径不能是 `/jobs/{id}` —— 那是旧版异步预演（SimulationController）的。
+     */
+    @GetMapping("/negotiation-jobs/{jobId}")
+    public Map<String, Object> jobStatus(@PathVariable String jobId) throws Exception {
+        return service.jobStatus(jobId);
+    }
+
+    /**
      * 分叉实验（P5）：从同一条对话历史分两支，各改一个人设。
      *
      * <p>两支是普通的预演记录，后续 step / finish 全走已有接口。

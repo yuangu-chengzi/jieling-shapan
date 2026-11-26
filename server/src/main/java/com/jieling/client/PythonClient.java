@@ -93,6 +93,22 @@ public class PythonClient {
         return postJson("/internal/negotiate/outbox/clear", body);
     }
 
+    /** 丢一个 step 任务进队列，立刻返回 job_id。 */
+    public JsonNode startStepJob(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/jobs/step", body);
+    }
+
+    /** 丢一个 finalize 任务进队列。 */
+    public JsonNode startFinalizeJob(Object body) throws IOException, InterruptedException {
+        return postJson("/internal/jobs/finalize", body);
+    }
+
+    /** 任务状态（queued / running / done / interrupted / error）。 */
+    public JsonNode jobStatus(String jobId) throws IOException, InterruptedException {
+        return getJson("/internal/jobs/"
+                + java.net.URLEncoder.encode(jobId, StandardCharsets.UTF_8), 8);
+    }
+
     /** 对话结束，出推荐方案。 */
     public JsonNode negotiateFinalize(Object body) throws IOException, InterruptedException {
         return postJson("/internal/negotiate/finalize", body);

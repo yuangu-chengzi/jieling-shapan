@@ -35,7 +35,10 @@
 #    多 worker：加 --workers 2（配额在 Redis 里共享，不会把 MaaS 打爆）
 cd ai && python -m uvicorn server:app --port 8100 --host 127.0.0.1
 
-# 2) Java（唯一写者）+ 前端
+# 2) 队列 worker（另开一个终端；没有它「下一轮」会一直排队）
+cd ai && python worker.py
+
+# 3) Java（唯一写者）+ 前端
 python scripts/run_java.py dev
 
 # 打开 http://127.0.0.1:8101
@@ -46,8 +49,8 @@ python scripts/run_java.py dev
 ### 跑测试
 
 ```bash
-cd server && mvn -B test                            # Java：14 条，约 15 秒
-for f in ai/tests/test_*.py; do python "$f"; done   # Python：146 条，不用联网
+cd server && mvn -B test                            # Java：15 条，约 15 秒
+for f in ai/tests/test_*.py; do python "$f"; done   # Python：148 条，不用联网
 python scripts/test_concession.py                   # 体检规则的回归 + 边界用例
 ```
 

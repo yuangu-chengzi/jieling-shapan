@@ -292,9 +292,29 @@ watch(() => neg.value?.neg_id, () => {
 })
 
 /**
+ * 轮询一个后台任务，直到 done / interrupted。
+ *
+ * ⚠️ 任务在 **Python worker** 里跑，和 Java 的 HTTP 请求无关 ——
+ * Java 中途重启，worker 照样跑完，结果在 Redis 里等下一次轮询。
+ */
+async function pollJob(jobId, onProgress) {
+  for (let i = 0; i < 200; i++) {
+    const st = await api.jobStatus(jobId)
+    if (st.progress && onProgress) onProgress(st.progress)
+    if (st.status === 'done' || st.status === 'interrupted') {
+      if (!st.negotiation) throw new Error('任务完成了，但没拿到最新状态')
+      return st.negotiation
+    }
+    if (st.status === 'error') throw new Error(st.message || '这一轮没产出结果')
+    await new Promise((r) => setTimeout(r, 600))
+  }
+  throw new Error('这一轮等太久了，刷新页面看看（任务可能还在跑）')
+}
+
+/**
  * 跑**一轮**：双方各说一句。
  *
- * ⚠️ 一轮两句，一次 HTTP 拿一句 —— 这样第一个人说完就能显示出来，
+ * ⚠️ 一轮两句，一次任务一句 —— 这样第一个人说完就能显示出来，
  * 不用两个人一起憋十几秒。中途失败就停在半轮，下一轮会从断的地方接着补。
  */
 async function step() {
@@ -308,8 +328,11 @@ async function step() {
       // 先说这句话的是谁 —— 一轮里两人各一句，按已说句数取模
       const speaker = roleKeys.value[turns.value.length % partyCount.value]
       streaming.value = { speaker, speech: '' }
-      const next = await api.stepNegotiationStream(neg.value.neg_id, (text) => {
-        if (streaming.value) streaming.value.speech = text
+      const { job_id } = await api.startStepJob(neg.value.neg_id)
+      const next = await pollJob(job_id, (p) => {
+        if (!streaming.value) return
+        if (p.speaker) streaming.value.speaker = p.speaker
+        if (p.speech) streaming.value.speech = p.speech
       })
       streaming.value = null
       neg.value = next
@@ -421,7 +444,8 @@ async function finish() {
   busy.value = true
   error.value = ''
   try {
-    neg.value = await api.finishNegotiation(neg.value.neg_id)
+    const { job_id } = await api.startFinishJob(neg.value.neg_id)
+    neg.value = await pollJob(job_id)
     refreshHistory()
   } catch (e) {
     error.value = e.message

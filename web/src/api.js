@@ -190,6 +190,13 @@ export const api = {
   getNegotiation: (negId) => req(`/negotiations/${negId}`),
   /** 进度广播（P4）：另一台机器/另一个标签页跑的时候，这边也能看到「谁正在说」。 */
   negotiationProgress: (negId) => req(`/negotiations/${negId}/progress`),
+
+  // ── 任务队列（P4 完整版）──
+  // 丢一句进 Redis，立刻返回 job_id；worker 独立跑，Java 重启也不影响。
+  startStepJob: (negId) => req(`/negotiations/${negId}/jobs/step`, { method: 'POST' }),
+  startFinishJob: (negId) => req(`/negotiations/${negId}/jobs/finish`, { method: 'POST' }),
+  // 注意：不能用 /jobs/{id} —— 那是旧版异步预演的接口
+  jobStatus: (jobId) => req(`/negotiation-jobs/${jobId}`),
   stepNegotiation: (negId) => req(`/negotiations/${negId}/step`, { method: 'POST' }),
 
   /**
