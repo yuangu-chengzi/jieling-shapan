@@ -15,6 +15,12 @@ requests==2.32.5
 
 # 编排层（P1）。只包流程，判断仍在 concession.py / plan_check.py 里。
 langgraph==1.2.24
+# ⚠️ 传递依赖也锁住：checkpoint 的存储 schema 是内部约定，
+# 只锁 langgraph 会让 pip 装到不兼容的 checkpoint 大版本。
+langchain-core==1.8.4
+langgraph-checkpoint==4.3.2
+langgraph-prebuilt==1.1.3
+langgraph-sdk==0.4.14
 # checkpoint 落盘（P2/P3 本地版）。接 RDS 时换成 langgraph-checkpoint-postgres，
 # 图的代码不动 —— 都是 BaseCheckpointSaver 接口。
 langgraph-checkpoint-sqlite==3.1.3

@@ -79,6 +79,9 @@ class MaaSClient:
         self.thinking = thinking
         self._lock = threading.Lock()
         self._last = 0.0
+        #: 同一时刻最多一个在飞（P4 复查）。速率是 Redis 令牌桶管，
+        #: 并发是这里管；两个都不做，多个线程会间隔 1 秒一起等模型。
+        self._inflight = threading.BoundedSemaphore(1)
         self.calls = 0
         self.retries = 0
 
@@ -177,24 +180,28 @@ class MaaSClient:
             method="POST",
         )
 
-        for attempt in range(MAX_RETRIES + 1):
-            self._pace()
-            self.calls += 1
-            try:
-                with _OPENER.open(req, timeout=self.timeout) as resp:
-                    if stream:
-                        return _read_sse(resp, on_delta, on_reasoning)
-                    payload = json.load(resp)
-                return payload["choices"][0]["message"]["content"].strip()
-            except urllib.error.HTTPError as exc:
-                detail = exc.read()[:300].decode("utf-8", "replace")
-                if exc.code == 429 and attempt < MAX_RETRIES:
-                    self.retries += 1
-                    time.sleep(1.5 * (attempt + 1))
-                    continue
-                raise LLMError(f"HTTP {exc.code}: {detail}") from exc
-            except Exception as exc:  # noqa: BLE001
-                raise LLMError(f"{type(exc).__name__}: {exc}") from exc
+        # ⚠️ 速率用令牌桶，**并发用信号量** —— 两个管的是不同的事：
+        #    令牌桶保证「每秒最多发起 1 次」，信号量保证「同一时刻最多 1 个在飞」。
+        #    进程内有效；跨进程的发起速率仍然由 Redis 桶兜底。
+        with self._inflight:
+            for attempt in range(MAX_RETRIES + 1):
+                self._pace()
+                self.calls += 1
+                try:
+                    with _OPENER.open(req, timeout=self.timeout) as resp:
+                        if stream:
+                            return _read_sse(resp, on_delta, on_reasoning)
+                        payload = json.load(resp)
+                    return payload["choices"][0]["message"]["content"].strip()
+                except urllib.error.HTTPError as exc:
+                    detail = exc.read()[:300].decode("utf-8", "replace")
+                    if exc.code == 429 and attempt < MAX_RETRIES:
+                        self.retries += 1
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    raise LLMError(f"HTTP {exc.code}: {detail}") from exc
+                except Exception as exc:  # noqa: BLE001
+                    raise LLMError(f"{type(exc).__name__}: {exc}") from exc
 
         raise LLMError("重试耗尽")
 

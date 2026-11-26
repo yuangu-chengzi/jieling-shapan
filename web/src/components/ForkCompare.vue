@@ -189,7 +189,7 @@ async function resume(b, decision) {
       <div class="fk-top">
         <div class="fk-note">
           同一条对话历史的前 <b>{{ branches[0].fork_at }}</b> 句 → 两条未来。
-          差别只在<b>{{ roleKey }}</b>的底线。
+          差别只在<b>{{ roleKey }}</b>的立场 / 底线。
           <span class="fk-shared" @click="sharedOpen = !sharedOpen">
             {{ sharedOpen ? '收起共同历史 ▴' : '看共同历史 ▾' }}
           </span>
@@ -214,6 +214,9 @@ async function resume(b, decision) {
             <span class="fk-tag">{{ idx === 0 ? 'A' : 'B' }}</span>
             <span class="fk-label">{{ b.branch_label }}</span>
             <span class="fk-round">第 {{ roundsDone(b) }} / {{ b.max_rounds }} 轮</span>
+          </div>
+          <div class="fk-pos">
+            <b>立场</b>{{ b.personas[roleKey]?.position || '（未记录）' }}
           </div>
           <div class="fk-bottom">
             <b>底线</b>{{ b.personas[roleKey]?.bottom_line || '（未记录）' }}
@@ -340,6 +343,12 @@ async function resume(b, decision) {
 }
 .fk-label { font-weight: 600; font-size: 14px; }
 .fk-round { margin-left: auto; font-size: 12px; color: var(--text-3); }
+.fk-pos {
+  margin-top: 6px; font-size: 12px; color: var(--text-2);
+  background: var(--bg); border-radius: 6px; padding: 5px 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fk-pos b { color: var(--text-3); margin-right: 6px; }
 .fk-bottom {
   margin-top: 6px; font-size: 12px; color: var(--text-2);
   background: var(--warn-soft); border-radius: 6px; padding: 5px 8px;

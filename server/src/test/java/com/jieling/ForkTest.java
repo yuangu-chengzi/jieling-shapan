@@ -82,8 +82,10 @@ class ForkTest {
         String negId = oneTurnNegotiation();
         String body = """
                 {"at_turn": 1, "max_rounds": 4, "variants": [
-                  {"label": "底线 2000", "role": "乙方", "bottom_line": "最多赔两千"},
-                  {"label": "底线 3000", "role": "乙方", "bottom_line": "最多赔三千"}
+                  {"label": "底线 2000", "role": "乙方", "bottom_line": "最多赔两千",
+                   "position": "强硬，不接话"},
+                  {"label": "底线 3000", "role": "乙方", "bottom_line": "最多赔三千",
+                   "position": "愿意先听对方说"}
                 ]}
                 """;
         String res = mvc.perform(post("/api/negotiations/" + negId + "/forks")
@@ -96,7 +98,9 @@ class ForkTest {
                 .andExpect(jsonPath("$.forks[0].turns.length()").value(1))
                 .andExpect(jsonPath("$.forks[0].turns[0].speech").value("先谈钱。"))
                 .andExpect(jsonPath("$.forks[0].personas.乙方.bottom_line").value("最多赔两千"))
+                .andExpect(jsonPath("$.forks[0].personas.乙方.position").value("强硬，不接话"))
                 .andExpect(jsonPath("$.forks[1].personas.乙方.bottom_line").value("最多赔三千"))
+                .andExpect(jsonPath("$.forks[1].personas.乙方.position").value("愿意先听对方说"))
                 .andReturn().getResponse().getContentAsString();
 
         String child2 = mapper.readTree(res).get("forks").get(1).get("neg_id").asText();

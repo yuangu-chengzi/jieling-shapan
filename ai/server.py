@@ -515,6 +515,10 @@ class NegStateIn(BaseModel):
 
 
 def _to_state(body: NegStateIn) -> ng.NegState:
+    # 状态层按人数泛化，但编排图只画了两方 —— 多出来的当场说清楚
+    if len(body.personas) != 2:
+        _err(400, "two_parties_only",
+             f"编排层目前只支持两方当事人（收到 {len(body.personas)} 方）")
     return ng.NegState(
         case_id=body.case_id, summary=body.summary,
         plan=[ng.Clause(**c.model_dump()) for c in body.plan],
@@ -550,6 +554,12 @@ def internal_negotiate_step(body: NegStateIn):
         #    要等调解员决定，再调 /internal/negotiate/resume。
         prog.publish(body.neg_id, status="interrupted", speaker=pending.speaker,
                      round=rnd, speech=pending.turn.get("speech", ""))
+        # pending 也写 outbox：万一 Java 连「有一句在等」都没收到（重启了），
+        # GET 时还能把这张卡片拉出来。turn_index 防重复。
+        ob.put(body.neg_id, {
+            "kind": "pending", "turn_index": before,
+            "pending": pending.as_dict(), "warnings": state.warnings,
+        })
         return {"interrupted": True, "pending": pending.as_dict(),
                 "turn": None, "done": False, "warning": None,
                 "warnings": state.warnings}
@@ -616,6 +626,11 @@ def internal_negotiate_step_stream(body: NegStateIn):
                 prog.publish(body.neg_id, status="interrupted",
                              speaker=pending.speaker, round=rnd,
                              speech=pending.turn.get("speech", ""))
+                ob.put(body.neg_id, {
+                    "kind": "pending", "turn_index": before,
+                    "pending": pending.as_dict(),
+                    "warnings": state2.warnings,
+                })
                 # 用 turn 事件带回去（turn=null），Java 那边按 interrupted 处理
                 q.put({"type": "turn", "turn": None, "interrupted": True,
                        "pending": pending.as_dict(), "done": False,
@@ -691,6 +706,10 @@ def internal_negotiate_resume(body: ResumeIn):
         # 重跑出来的这一句又越界了 —— 再停一次，让调解员接着决定
         prog.publish(body.neg_id, status="interrupted", speaker=pending.speaker,
                      speech=pending.turn.get("speech", ""))
+        ob.put(body.neg_id, {
+            "kind": "pending", "turn_index": len(state.turns),
+            "pending": pending.as_dict(), "warnings": state.warnings,
+        })
         return {"interrupted": True, "pending": pending.as_dict(),
                 "turn": None, "done": False, "warnings": state.warnings}
     turn = state.turns[-1] if state.turns else None

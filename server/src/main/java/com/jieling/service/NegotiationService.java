@@ -452,6 +452,17 @@ public class NegotiationService {
                 e.setStatus("done");
                 changed = true;
             }
+        } else if ("pending".equals(kind)) {
+            // 越界让步那一句：Java 连「有一句在等」都没收到时，把卡片拉回来
+            JsonNode pending = ob.get("pending");
+            JsonNode turns = caseService.parse(e.getTurnsJson());
+            int idx = ob.path("turn_index").asInt(-1);
+            boolean empty = e.getPendingJson() == null || e.getPendingJson().isBlank();
+            if (empty && idx >= 0 && turns.size() == idx
+                    && pending != null && !pending.isNull()) {
+                e.setPendingJson(pending.toString());
+                changed = true;
+            }
         } else {
             return;
         }

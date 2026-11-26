@@ -21,6 +21,11 @@ checkpoint 只是执行痕迹，业务真相永远从 Java 的表重建。
 （P3，同一个 `BaseCheckpointSaver` 接口），用 `thread_id = resume_token`
 续跑；`memory` 模式只在测试里用。
 
+⚠️ **这里的 `interrupt()` 是阻塞语义**：只能在同步线程里调
+（`worker.py` / NDJSON 的线程）。**不许直接塞进 FastAPI 的 async 路由**，
+否则会把整个事件循环卡住。将来接 Postgres 时用 `AsyncPostgresSaver` +
+async 节点，别把这里的同步逻辑原样搬过去。
+
 ⚠️ 正常跑完的那一句会把 thread 删掉 —— 这个库**只存「等你决定」的那一句**，
 不当代替 Java 的第二份账本。
 
@@ -128,6 +133,7 @@ class GraphState(TypedDict, total=False):
     retry_hint: str | None   # 「重跑这一句」时要守住的那个争点
     resumed: bool            # 这次运行是从暂停里恢复的
     paused: bool             # 恢复后已经处理完这一句，图该停了
+    error: str | None        # 这一句没产出（模型输出不合 schema 等）
 
 
 #: 节点说明 —— 直接进 mermaid 图，也是「校验是代码节点」这条主张的可视化。
@@ -179,7 +185,14 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None):
     def intake(state: GraphState) -> dict:
         """受理：把快照读一遍再写回去。读不通会抛，不会静默跳过。"""
         neg = _load(state)
-        return {"neg": neg.to_json(), "turn": None}
+        # ⚠️ 状态层是泛化的（party_count 按人数轮转），但**图只画了两方**。
+        #    三方调解在实务里常见，可那要先泛化 speaker/audit 节点；
+        #    在那之前把「只支持两方」变成显式契约，别静默走错人。
+        if neg.party_count != 2:
+            raise ValueError(
+                f"编排层目前只支持两方当事人（收到 {neg.party_count} 方）；"
+                "三方要先泛化 speaker/audit 节点")
+        return {"neg": neg.to_json(), "turn": None, "error": None}
 
     def _speaker(expected: int):
         def node(state: GraphState) -> dict:
@@ -192,12 +205,17 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None):
                     f"但状态里该 {neg.speaker()} 说话（第 {len(neg.turns)} 句）")
             hint = state.get("retry_hint") or ""
             turn = ng.speak(client, neg, on_speech=on_speech, retry_hint=hint)
-            return {
+            out = {
                 "neg": neg.to_json(),
                 "turn": turn.model_dump() if turn else None,
                 # 约束只用一次；重跑出来的这一句要重新核对
                 "retry_hint": None,
             }
+            if turn is None:
+                # 图自己也要知道「我是失败了」，不能只靠上层看 turn=None 推断
+                out["error"] = (neg.warnings[-1] if neg.warnings
+                                else "这一句没有产出")
+            return out
         return node
 
     def _audit(expected: int):
@@ -270,15 +288,17 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None):
 
     def _after_speaker(audit: str):
         def route(state: GraphState) -> str:
+            if state.get("error"):
+                return END           # 失败：图到此为止，原因在 state.error
             return audit if state.get("turn") else END
         return route
 
-    def after_audit(state: GraphState) -> str:
-        if state.get("paused"):
-            return END               # 正常一句：交给 Java 落库
-        # 只有「重跑」会走到这里：这一句作废了，同一个人重新说
-        neg = _load(state)
-        return "speaker_a" if _party_index(neg) == 0 else "speaker_b"
+    def _after_audit(speaker: str):
+        def route(state: GraphState) -> str:
+            if state.get("paused"):
+                return END           # 正常一句：交给 Java 落库
+            return speaker           # 只有「重跑」会走到这里：同一个人重说
+        return route
 
     def after_analyst(state: GraphState) -> str:
         neg = _load(state)
@@ -294,10 +314,11 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None):
                             {"audit_a": "audit_a", END: END})
     b.add_conditional_edges("speaker_b", _after_speaker("audit_b"),
                             {"audit_b": "audit_b", END: END})
-    for name in ("audit_a", "audit_b"):
-        b.add_conditional_edges(name, after_audit, {
-            "speaker_a": "speaker_a", "speaker_b": "speaker_b", END: END,
-        })
+    # 重跑只回到**同一个人**：audit_a 不可能把话递给乙方
+    b.add_conditional_edges("audit_a", _after_audit("speaker_a"),
+                            {"speaker_a": "speaker_a", END: END})
+    b.add_conditional_edges("audit_b", _after_audit("speaker_b"),
+                            {"speaker_b": "speaker_b", END: END})
     b.add_conditional_edges("analyst", after_analyst, {
         "report": "report", END: END,
     })

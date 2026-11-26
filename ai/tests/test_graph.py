@@ -236,6 +236,31 @@ def test_mermaid_labels_and_model_marker():
     # 有模型 / 无模型两个集合必须覆盖全部节点且不重叠
     assert gr.MODEL_NODES | gr.CODE_NODES == set(gr.NODE_LABELS)
     assert not (gr.MODEL_NODES & gr.CODE_NODES)
+    # 重跑只回到同一个人：图上不能画跨人的边
+    assert "audit_a -.-> speaker_b" not in text
+    assert "audit_b -.-> speaker_a" not in text
+
+
+def test_three_parties_rejected():
+    """状态层按人数泛化，但图只支持两方 —— 必须显式报错，不能静默走错。"""
+    s = _state()
+    s.personas["丙方"] = ng.Persona(name="丙某", position="旁听",
+                                    bottom_line="不参与")
+    try:
+        gr.run_step(FakeClient(TURN_A), s, interrupt_on_risk=False)
+    except ValueError as exc:
+        assert "两方" in str(exc)
+    else:
+        raise AssertionError("三方居然没被拒")
+
+
+def test_failure_is_marked_on_graph_state():
+    """模型两次输出都不合 schema：图要自己带 error，而不是只剩 turn=None。"""
+    graph = gr.build_graph(FakeClient("不是 JSON", "还不是"), interrupt_on_risk=False)
+    cfg = {"configurable": {"thread_id": "t_fail"}}
+    out = graph.invoke({"neg": _state().to_json(), "mode": "step"}, cfg)
+    assert out.get("error"), "图上没有失败标记"
+    assert out.get("turn") is None
 
 
 def test_http_step_and_resume_shapes():

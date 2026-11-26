@@ -38,6 +38,16 @@ def test_no_redis_means_none():
     assert limiter_from_env({"JIELING_REDIS_HOST": ""}) is None
 
 
+def test_bad_numbers_fall_back():
+    """配置里写成 `1,0` 这种，不该让服务起不来。"""
+    from app.redisconn import env_float, env_int
+    assert env_float({"JIELING_RATE_PER_SEC": "1,0"},
+                     "JIELING_RATE_PER_SEC", 1.0) == 1.0
+    assert env_int({"JIELING_REDIS_PORT": "六三七九"},
+                   "JIELING_REDIS_PORT", 6379) == 6379
+    assert env_float({"X": "2.5"}, "X", 1.0) == 2.5
+
+
 def test_two_workers_share_one_quota():
     """两个实例各抢 2 次 —— 合并起来的间隔必须还是 ~1 秒。"""
     a = _bucket()

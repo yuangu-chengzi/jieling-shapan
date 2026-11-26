@@ -22,7 +22,8 @@ Java 已经落过（size = index + 1）就只清 outbox，不追加。
 ## 边界
 
 - **不是任务队列**：Java 挂了仍然不能发起新的一步；这里只保证「算出来的结果不丢」
-- TTL 30 分钟，自己会过期
+- TTL **6 小时**（比 job 的 1 小时长得多）：outbox 要等的是「Java 什么时候回来」，
+  job hash 只是前端轮询的窗口。两者语义不同，别用同一个 TTL。
 - Redis 不可用时静默跳过 —— 和进度一样，不能拖垮主流程
 """
 
@@ -35,7 +36,9 @@ import uuid
 log = logging.getLogger(__name__)
 
 KEY = "jieling:outbox:{neg_id}"
-TTL_SECONDS = 1800
+#: ⚠️ 6 小时，不是 1 小时 —— 这里等的是「Java 什么时候重启回来」，
+#:    而 job hash（1 小时）只是前端轮询窗口。语义不同，别抄同一个数。
+TTL_SECONDS = 6 * 3600
 
 _client = None
 _client_ready = False

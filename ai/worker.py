@@ -70,6 +70,11 @@ def run_step(client: MaaSClient, job: dict) -> None:
     if pending is not None:
         prog.publish(neg_id, status="interrupted", speaker=pending.speaker,
                      round=rnd, speech=pending.turn.get("speech", ""))
+        # pending 也写 outbox：Java 连「有一句在等」都没收到时，GET 能拉回来
+        ob.put(neg_id, {
+            "kind": "pending", "turn_index": before,
+            "pending": pending.as_dict(), "warnings": state2.warnings,
+        })
         jobs.finish(job_id, {
             "interrupted": True, "pending": pending.as_dict(),
             "warnings": state2.warnings,
@@ -151,8 +156,9 @@ def main() -> int:
     client = MaaSClient.from_env()
     jobs.ensure_group()
     worker_id = f"w-{socket.gethostname()}-{os.getpid()}"
-    # 认领阈值（秒）：必须大于一步最长耗时，默认 60
-    claim_idle = max(1, int(os.getenv("JIELING_JOB_CLAIM_IDLE", "60"))) * 1000
+    # 认领阈值（秒）：必须大于一步最长耗时，默认 60；配置写错了用默认值
+    from app.redisconn import env_int
+    claim_idle = max(1, env_int(os.environ, "JIELING_JOB_CLAIM_IDLE", 60)) * 1000
     log.info("worker %s 起来了，等任务（认领阈值 %d 秒）",
              worker_id, claim_idle // 1000)
     try:

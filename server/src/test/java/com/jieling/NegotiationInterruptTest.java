@@ -183,6 +183,24 @@ class NegotiationInterruptTest {
     }
 
     @Test
+    @DisplayName("outbox 里的 pending 也能自愈")
+    void recoversPending() throws Exception {
+        String negId = createNegotiation();
+        when(python.negotiateOutbox(negId)).thenReturn(mapper.readTree(
+                "{\"active\": true, \"kind\": \"pending\", \"turn_index\": 0,"
+                        + " \"outbox_id\": \"ob2\", \"pending\":"
+                        + " {\"resume_token\": \"tok\", \"reason\": \"越界让步\","
+                        + " \"topic\": \"道歉\", \"speaker\": \"乙方\","
+                        + " \"conceded\": \"口头道歉\", \"turn\": " + TURN + "}}"));
+        when(python.clearOutbox(any())).thenReturn(mapper.readTree("{\"cleared\": true}"));
+
+        mvc.perform(get("/api/negotiations/" + negId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pending.topic").value("道歉"))
+                .andExpect(jsonPath("$.pending.turn.speech").value("行吧，那我道个歉。"));
+    }
+
+    @Test
     @DisplayName("还有一句待决定时，不能出推荐方案")
     void finishBlockedWhilePending() throws Exception {
         String negId = createNegotiation();

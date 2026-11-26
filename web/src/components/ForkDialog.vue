@@ -21,8 +21,8 @@ const role = ref('')
 const forkRound = ref(1)
 const targetRounds = ref(6)
 const variants = reactive([
-  { label: '分支 A', bottom_line: '' },
-  { label: '分支 B', bottom_line: '' },
+  { label: '分支 A', position: '', bottom_line: '' },
+  { label: '分支 B', position: '', bottom_line: '' },
 ])
 
 const personas = computed(() => props.neg?.personas || {})
@@ -38,9 +38,11 @@ const maxTurn = computed(() => forkRound.value * partyCount.value)
 function fillFrom(roleKey) {
   const p = personas.value[roleKey]
   if (!p) return
+  variants[0].position = p.position || ''
+  variants[1].position = p.position || ''
   variants[0].bottom_line = p.bottom_line || ''
   variants[1].bottom_line = p.bottom_line || ''
-  variants[0].label = `${roleKey}·原底线`
+  variants[0].label = `${roleKey}·原样`
   variants[1].label = `${roleKey}·改后`
 }
 
@@ -81,6 +83,7 @@ async function submit() {
       variants.map((v) => ({
         label: v.label.trim() || '未命名分支',
         role: role.value,
+        position: v.position.trim(),
         bottom_line: v.bottom_line.trim(),
       })),
       targetRounds.value,
@@ -99,7 +102,7 @@ async function submit() {
 <template>
   <el-dialog v-model="open" title="分叉实验" width="720px" append-to-body>
     <div class="fd-hd">
-      同一条对话历史，只改<b>{{ role || '一方' }}</b>的底线 ——
+      同一条对话历史，只改<b>{{ role || '一方' }}</b>的公开立场或底线 ——
       两支的前 <b>{{ maxTurn }}</b> 句完全一样，之后各自往下跑。
     </div>
 
@@ -118,7 +121,7 @@ async function submit() {
         </span>
       </el-form-item>
 
-      <el-form-item label="改谁的底线">
+      <el-form-item label="改谁的立场">
         <el-radio-group v-model="role">
           <el-radio-button v-for="r in roleKeys" :key="r" :value="r">
             {{ personas[r]?.name || r }}（{{ r }}）
@@ -128,11 +131,16 @@ async function submit() {
 
       <el-form-item v-for="(v, i) in variants" :key="i" :label="`分支 ${i === 0 ? 'A' : 'B'}`">
         <div class="fd-variant">
-          <el-input v-model="v.label" size="small" style="width: 170px"
+          <el-input v-model="v.label" size="small" style="width: 150px"
                     placeholder="这一支叫什么" />
-          <el-input v-model="v.bottom_line" type="textarea"
-                    :autosize="{ minRows: 2, maxRows: 3 }"
-                    placeholder="底线写具体数字，模型才知道停在哪儿" />
+          <div class="fd-vfields">
+            <el-input v-model="v.position" type="textarea"
+                      :autosize="{ minRows: 1, maxRows: 2 }"
+                      placeholder="公开立场（对方能听到的）：硬气 / 软化 / 换说法" />
+            <el-input v-model="v.bottom_line" type="textarea"
+                      :autosize="{ minRows: 2, maxRows: 3 }"
+                      placeholder="私密底线：写具体数字，模型才知道停在哪儿" />
+          </div>
         </div>
       </el-form-item>
 
@@ -158,5 +166,8 @@ async function submit() {
   background: var(--accent-soft); border-radius: 8px; padding: 10px 12px;
 }
 .fd-variant { display: flex; gap: 8px; width: 100%; align-items: flex-start; }
-.fd-variant .el-input, .fd-variant .el-textarea { flex: 1; }
+.fd-vfields {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 6px;
+}
 </style>

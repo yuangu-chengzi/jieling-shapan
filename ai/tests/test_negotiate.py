@@ -163,6 +163,23 @@ def test_http_turn_keeps_concession_fields():
     assert s.turns[0].concession_trigger == "你出三千"
 
 
+def test_http_rejects_three_parties():
+    """状态层泛化，但编排层只支持两方 —— 接口必须 400，不能静默。"""
+    from server import NegStateIn, _to_state
+    body = NegStateIn.model_validate({
+        "case_id": "x", "summary": "x",
+        "plan": [{"clause_id": "1", "text": "x"}],
+        "personas": {"甲方": {"name": "甲"}, "乙方": {"name": "乙"},
+                     "丙方": {"name": "丙"}},
+    })
+    try:
+        _to_state(body)
+    except Exception as exc:  # noqa: BLE001
+        assert getattr(exc, "status_code", None) == 400
+    else:
+        raise AssertionError("三方居然没被接口拒掉")
+
+
 def test_finalize_splits_model_and_rule():
     """analyst 只出方案，rules 收口由 attach_caution 做。"""
     s = _state()

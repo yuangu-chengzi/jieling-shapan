@@ -115,10 +115,10 @@ def limiter_from_env(env: dict[str, str]) -> "RedisTokenBucket | None":
 
     ⚠️ 不打印连接串 —— 里面有密码。
     """
-    from .redisconn import connect
+    from .redisconn import connect, env_float
 
-    rate = float(env.get("JIELING_RATE_PER_SEC") or 1.0)
-    timeout = float(env.get("JIELING_REDIS_TIMEOUT") or 2.0)
+    rate = env_float(env, "JIELING_RATE_PER_SEC", 1.0)
+    timeout = env_float(env, "JIELING_REDIS_TIMEOUT", 2.0)
     client = connect(env, timeout=timeout)      # 连不上返回 None
     if client is None:
         return None
