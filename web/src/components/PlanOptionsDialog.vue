@@ -186,7 +186,7 @@ function use() {
   display: block; width: 100%;
   border: 1px solid var(--border); border-radius: 10px;
   padding: 12px 14px; cursor: pointer; transition: border-color .15s, background .15s;
-  background: #fafbfc;
+  background: var(--surface);
 }
 .opt:hover { border-color: var(--accent); }
 .opt.on { border-color: var(--accent); background: var(--accent-soft); }
@@ -206,7 +206,7 @@ function use() {
   margin-left: auto; flex: 0 0 auto;
   width: 24px; height: 24px; line-height: 1;
   border: 1px solid var(--border); border-radius: 6px;
-  background: #fff; color: var(--text-2);
+  background: var(--panel); color: var(--text-2);
   font-size: 17px; cursor: pointer;
   transition: transform .15s, background .15s;
 }

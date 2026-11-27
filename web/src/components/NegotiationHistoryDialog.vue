@@ -295,19 +295,20 @@ function viewIt(n) {
 .run {
   display: flex; align-items: center; gap: 12px;
   border: 1px solid var(--border); border-radius: 8px;
-  padding: 8px 12px; background: #fafbfc;
+  padding: 8px 12px; background: var(--surface);
 }
 .r-ver {
-  font-weight: 600; color: var(--accent); font-size: 13px;
-  background: var(--accent-soft); padding: 1px 9px; border-radius: 4px;
+  font-weight: 600; color: var(--accent-fg); font-size: 13px;
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  padding: 0 9px; border-radius: 4px;
 }
 .r-meta { font-size: 12px; color: var(--text-2); }
 .r-branch {
-  font-size: 11px; font-weight: 600; color: var(--warn);
-  background: var(--warn-soft); padding: 1px 7px; border-radius: 4px;
-  white-space: nowrap;
+  font-size: 11px; font-weight: 600; color: var(--warn-fg);
+  background: var(--warn-soft); border: 1px solid var(--warn-line);
+  padding: 0 7px; border-radius: 4px; white-space: nowrap;
 }
-.r-live { color: var(--warn); }
+.r-live { color: var(--warn-fg); }
 .r-time { margin-left: auto; font-size: 12px; color: var(--text-3); }
 
 .cmp { margin-top: 20px; }
@@ -319,20 +320,24 @@ function viewIt(n) {
   border: 1px solid var(--border); padding: 8px 10px;
   text-align: left; vertical-align: top;
 }
-.tbl th { background: #fafbfc; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.tbl th { background: var(--surface); font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .th-issue { width: 110px; font-weight: 600; white-space: nowrap; }
 
-.ov { padding: 1px 8px; border-radius: 20px; font-size: 11px; }
-.ov-ok { background: var(--ok-soft); color: var(--ok); }
-.ov-warn { background: var(--warn-soft); color: var(--warn); }
-.ov-bad { background: var(--bad-soft); color: var(--bad); }
+.ov {
+  display: inline-block; min-width: 34px; text-align: center;
+  padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px;
+  border: 1px solid transparent;
+}
+.ov-ok { background: var(--ok-soft); color: var(--ok-fg); border-color: var(--ok-line); }
+.ov-warn { background: var(--warn-soft); color: var(--warn-fg); border-color: var(--warn-line); }
+.ov-bad { background: var(--bad-soft); color: var(--bad-fg); border-color: var(--bad-line); }
 .ov-det { margin-top: 6px; color: var(--text-3); line-height: 1.6; }
 .alias { margin-top: 4px; font-size: 11px; font-weight: 400; color: var(--text-3); white-space: normal; }
 .trend { margin-top: 5px; font-size: 11px; font-weight: 600; white-space: nowrap; }
-.trend.up { color: var(--ok); }
-.trend.down { color: var(--bad); }
+.trend.up { color: var(--ok-fg); }
+.trend.down { color: var(--bad-fg); }
 .trend-note { font-weight: 400; }
 
 .unres { margin: 0; padding-left: 18px; line-height: 1.8; color: var(--text-2); }
-.ok-all { color: var(--ok); }
+.ok-all { color: var(--ok-fg); }
 </style>

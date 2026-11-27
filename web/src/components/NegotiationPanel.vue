@@ -1235,12 +1235,13 @@ watch(() => streaming.value?.speech, async () => {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px;
   margin-top: 6px; padding: 6px 10px;
   border: 1px dashed var(--border); border-radius: 8px;
-  background: #fff;
+  background: var(--panel);
   font-size: 12px; color: var(--text-3);
   max-width: 100%;
 }
 .inner-tag {
-  font-size: 11px; color: var(--warn); background: var(--warn-soft);
+  font-size: 11px; color: var(--warn-fg); background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
   padding: 0 6px; border-radius: 3px;
 }
 .inner-i b { color: var(--text-2); font-weight: 600; margin-right: 4px; }
@@ -1248,25 +1249,30 @@ watch(() => streaming.value?.speech, async () => {
   margin-left: 6px; padding: 0 6px; border-radius: 3px;
   font-style: normal; font-size: 11px;
 }
-.src-ok { background: var(--ok-soft); color: var(--ok); }
-.src-meh { background: var(--bg); color: var(--text-3); }
-.src-bad { background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+.src-ok { background: var(--ok-soft); color: var(--ok-fg); border: 1px solid var(--ok-line); }
+.src-meh { background: var(--bg); color: var(--text-3); border: 1px solid var(--border); }
+.src-bad { background: var(--bad-soft); color: var(--bad-fg); border: 1px solid var(--bad-line); font-weight: 600; }
 
 /* ── 推荐方案 ── */
 .rec {
   margin: 14px; padding: 14px;
-  background: var(--panel); border: 1px solid var(--accent);
+  background: var(--panel); border: 1px solid var(--accent-line);
   border-radius: var(--radius);
 }
-.rec-hd { font-weight: 600; font-size: 15px; margin-bottom: 10px; color: var(--accent); }
+.rec-hd {
+  font-family: var(--font-serif);
+  font-weight: 600; font-size: 17px; margin-bottom: 10px; color: var(--accent-fg);
+}
 .rec-hd .hint { font-weight: 400; margin-left: 6px; }
 .rec-plan { margin: 0 0 12px; padding-left: 20px; line-height: 1.9; }
 
+/* 注意：整体中性卡片 + 左色条，标签用各自语义色 —— 不再整块铺红 */
 .caution {
-  border: 1px solid var(--bad); background: var(--bad-soft);
-  border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
+  border: 1px solid var(--border); border-left: 4px solid var(--bad);
+  background: var(--panel);
+  border-radius: var(--radius); padding: 10px 12px; margin-bottom: 12px;
 }
-.caution-hd { font-size: 13px; font-weight: 600; color: var(--bad); line-height: 1.7; }
+.caution-hd { font-size: 13px; font-weight: 600; color: var(--bad-fg); line-height: 1.7; }
 .caution-hd .hint { font-weight: 400; }
 .caution-item {
   display: flex; gap: 8px; align-items: baseline;
@@ -1276,11 +1282,11 @@ watch(() => streaming.value?.speech, async () => {
   flex: 0 0 auto; font-size: 11px; font-weight: 600;
   padding: 0 7px; border-radius: 4px; white-space: nowrap;
 }
-.kind-reject { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
-.kind-useless { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
-.kind-confirm { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+.kind-reject { background: var(--bad-soft); color: var(--bad-fg); border: 1px solid var(--bad-line); }
+.kind-useless { background: var(--warn-soft); color: var(--warn-fg); border: 1px solid var(--warn-line); }
+.kind-confirm { background: var(--accent-soft); color: var(--accent-fg); border: 1px solid var(--accent-line); }
 /* 第四类：条款本意没问题、当事人也愿意，但司法确认环节会被驳 */
-.kind-flaw { background: #eef1f5; color: #45505e; border: 1px solid #c6ced8; }
+.kind-flaw { background: var(--bg); color: var(--text-2); border: 1px solid var(--border); }
 .kind-msg { flex: 1; }
 .rec-why {
   background: var(--bg); padding: 10px 12px; border-radius: 8px;

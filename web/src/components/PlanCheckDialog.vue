@@ -163,7 +163,7 @@ async function run() {
 .item {
   display: flex; gap: 8px; align-items: baseline;
   border: 1px solid var(--border);
-  background: #fafbfc;
+  background: var(--surface);
   border-radius: 8px;
   padding: 10px 12px;
   margin-bottom: 8px;

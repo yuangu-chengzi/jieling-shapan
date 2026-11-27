@@ -227,28 +227,43 @@ async function toggleOutcome() {
 <style scoped>
 .bar { display: flex; gap: 8px; margin-bottom: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
-.chips-hd { font-size: 12px; color: var(--muted, #888); }
+.chips-hd { font-size: 12px; color: var(--text-3); }
 .chip { cursor: pointer; }
 .sec-hd { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-.sec-hd .sub { font-weight: 400; color: var(--muted, #888); font-size: 12px; margin-left: 6px; }
-.card { border: 1px solid var(--line, #eee); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.sec-hd .sub { font-weight: 400; color: var(--text-3); font-size: 12px; margin-left: 6px; }
+.card {
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 10px 12px; margin-bottom: 8px; background: var(--panel);
+}
 .card-hd { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
-.card-hd .sub { font-size: 12px; color: var(--muted, #888); }
-.text { font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-.why { font-size: 12px; color: var(--muted, #888); margin-bottom: 6px; }
-.why b { color: var(--text-2, #555); font-weight: 600; }
+.card-hd b { font-weight: 600; color: var(--text); }
+.card-hd .sub { font-size: 12px; color: var(--text-3); }
+.text { font-size: 13px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 「为什么给你看这条」—— 用淡底把它和正文分开，不再是一行灰字 */
+.why {
+  font-size: 12px; line-height: 1.7; color: var(--accent-fg);
+  background: var(--accent-soft); border-radius: 6px;
+  padding: 4px 8px; margin-bottom: 6px;
+}
+.why b { color: var(--accent-fg); font-weight: 600; }
 .more {
   margin-left: auto; flex: 0 0 auto;
-  border: 1px solid var(--line, #eee); border-radius: 6px; background: #fff;
-  color: var(--text-2, #555); font-size: 12px; padding: 2px 8px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--panel); color: var(--text-2);
+  font-size: 12px; padding: 2px 8px; cursor: pointer;
 }
-.more:hover { background: var(--accent-soft, #eef); }
-.row { font-size: 13px; line-height: 1.7; margin-top: 4px; overflow-wrap: anywhere; }
+.more:hover { background: var(--accent-soft); border-color: var(--accent-line); }
+.row { font-size: 13px; line-height: 1.75; margin-top: 4px; overflow-wrap: anywhere; }
 .sec-line { font-size: 12px; color: var(--text-3); margin-top: 10px; }
-.lab { display: inline-block; width: 18px; color: var(--muted, #888); }
-.out { color: var(--accent, #2c6); }
-.warn { font-size: 12px; color: var(--warn, #c80); margin-top: 6px; }
-.hint { font-size: 13px; color: var(--muted, #888); }
-.foot { margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--line, #eee);
-        font-size: 12px; color: var(--muted, #888); line-height: 1.7; }
+.lab {
+  display: inline-block; width: 18px; text-align: center;
+  color: var(--text-3); font-weight: 600; margin-right: 4px;
+}
+.out { color: var(--accent-fg); }
+.warn { font-size: 12px; color: var(--warn-fg); margin-top: 6px; }
+.hint { font-size: 13px; color: var(--text-3); }
+.foot {
+  margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--border);
+  font-size: 12px; color: var(--text-3); line-height: 1.7;
+}
 </style>

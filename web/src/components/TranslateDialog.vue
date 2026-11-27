@@ -148,7 +148,8 @@ async function run() {
 .block-quote { font-size: 12px; color: var(--text-2); margin-top: 4px; }
 .block-advice {
   margin-top: 8px; padding: 8px 10px; background: var(--accent-soft);
-  border-radius: 6px; font-size: 13px; color: var(--accent); line-height: 1.6;
+  border: 1px solid var(--accent-line); border-radius: 6px;
+  font-size: 13px; color: var(--accent-fg); line-height: 1.6;
 }
 .block-muted { font-size: 13px; color: var(--text-3); }
 .block-warn { font-size: 13px; color: var(--text-2); margin-top: 6px; line-height: 1.6; }

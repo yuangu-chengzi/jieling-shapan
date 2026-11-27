@@ -266,17 +266,10 @@ async function resume(b, decision) {
         </div>
       </div>
 
-      <!-- 两支都出方案之后，把差别摊开 -->
+      <!-- 两支都出方案之后，只摊开**逐争点的差别**。
+           两份完整方案上面已经并排看过了，这里再抄一遍会把弹窗撑到两屏。 -->
       <div v-if="bothDone" class="fk-sum">
-        <div class="fk-sum-hd">两条分支的结论</div>
-        <div class="fk-plans">
-          <div v-for="b in branches" :key="b.neg_id" class="fk-plan-col">
-            <div class="fk-plan-label">{{ b.branch_label }}</div>
-            <ol>
-              <li v-for="c in b.recommendation.plan" :key="c.clause_id">{{ c.text }}</li>
-            </ol>
-          </div>
-        </div>
+        <div class="fk-sum-hd">两条分支的结论 · 逐争点</div>
         <table v-if="zopaRows.length" class="fk-zopa">
           <thead>
             <tr>
@@ -299,6 +292,7 @@ async function resume(b, decision) {
             </tr>
           </tbody>
         </table>
+        <div v-else class="hint">两支都还没给出逐争点判定。</div>
       </div>
     </template>
 
@@ -334,7 +328,7 @@ async function resume(b, decision) {
 .fk-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .fk-col {
   border: 1px solid var(--border); border-radius: 10px; padding: 12px;
-  background: #fafbfc; display: flex; flex-direction: column; min-width: 0;
+  background: var(--surface); display: flex; flex-direction: column; min-width: 0;
 }
 .fk-hd { display: flex; align-items: center; gap: 8px; }
 .fk-tag {
@@ -372,17 +366,17 @@ async function resume(b, decision) {
 .fk-next b { color: var(--accent); margin-right: 6px; }
 .fk-sum { margin-top: 16px; border-top: 2px solid var(--accent); padding-top: 12px; }
 .fk-sum-hd { font-weight: 600; color: var(--accent); margin-bottom: 8px; }
-.fk-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.fk-plan-col { font-size: 12px; line-height: 1.7; }
-.fk-plan-col ol { margin: 4px 0; padding-left: 18px; }
-.fk-plan-label { font-weight: 600; color: var(--text-2); }
 .fk-zopa { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 12px; }
 .fk-zopa th, .fk-zopa td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
-.fk-zopa th { background: #fafbfc; font-weight: 600; color: var(--text-2); }
+.fk-zopa th { background: var(--surface); font-weight: 600; color: var(--text-2); }
 .fk-issue { width: 120px; font-weight: 600; }
-.fk-ov { padding: 1px 8px; border-radius: 20px; font-size: 11px; }
-.ov-ok { background: var(--ok-soft); color: var(--ok); }
-.ov-warn { background: var(--warn-soft); color: var(--warn); }
-.ov-bad { background: var(--bad-soft); color: var(--bad); }
+.fk-ov {
+  display: inline-block; min-width: 34px; text-align: center;
+  padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px;
+  border: 1px solid transparent;
+}
+.ov-ok { background: var(--ok-soft); color: var(--ok-fg); border-color: var(--ok-line); }
+.ov-warn { background: var(--warn-soft); color: var(--warn-fg); border-color: var(--warn-line); }
+.ov-bad { background: var(--bad-soft); color: var(--bad-fg); border-color: var(--bad-line); }
 .fk-zdet { margin-top: 4px; color: var(--text-3); line-height: 1.6; }
 </style>

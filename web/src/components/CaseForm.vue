@@ -87,7 +87,7 @@ function removeParty(i) {
   border-radius: 8px;
   padding: 10px 12px 0;
   margin-bottom: 10px;
-  background: #fafbfc;
+  background: var(--surface);
 }
 .party-form-hd {
   font-size: 12px;

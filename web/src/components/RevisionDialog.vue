@@ -117,14 +117,14 @@ function confirm() {
 
 .chg {
   border: 1px solid var(--border); border-radius: 8px;
-  padding: 10px 12px; margin-bottom: 8px; background: #fafbfc;
+  padding: 10px 12px; margin-bottom: 8px; background: var(--surface);
 }
 .k {
   font-size: 11px; padding: 0 7px; border-radius: 4px; margin-right: 8px;
 }
-.k-mod { background: var(--warn-soft); color: var(--warn); }
-.k-add { background: var(--ok-soft); color: var(--ok); }
-.k-del { background: var(--bad-soft); color: var(--bad); }
+.k-mod { background: var(--warn-soft); color: var(--warn-fg); border: 1px solid var(--warn-line); }
+.k-add { background: var(--ok-soft); color: var(--ok-fg); border: 1px solid var(--ok-line); }
+.k-del { background: var(--bad-soft); color: var(--bad-fg); border: 1px solid var(--bad-line); }
 .cid { font-size: 12px; color: var(--text-3); }
 .old {
   margin-top: 6px; font-size: 13px; line-height: 1.7;
@@ -139,9 +139,9 @@ function confirm() {
 
 .deltas { display: flex; flex-wrap: wrap; gap: 6px; }
 .delta { font-size: 12px; padding: 1px 9px; border-radius: 20px; }
-.f-a { background: var(--accent-soft); color: var(--accent); }
-.f-b { background: var(--ok-soft); color: var(--ok); }
-.f-n { background: var(--bg); color: var(--text-3); }
+.f-a { background: var(--accent-soft); color: var(--accent-fg); border: 1px solid var(--accent-line); }
+.f-b { background: var(--ok-soft); color: var(--ok-fg); border: 1px solid var(--ok-line); }
+.f-n { background: var(--bg); color: var(--text-3); border: 1px solid var(--border); }
 
 .edit-row { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 6px; }
 .edit-row .cid { flex: 0 0 auto; width: 18px; color: var(--text-3); font-size: 12px; padding-top: 8px; }

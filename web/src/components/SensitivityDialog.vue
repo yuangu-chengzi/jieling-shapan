@@ -336,7 +336,7 @@ watch(open, (v) => {
 <style scoped>
 .ss-intro { font-size: 13px; line-height: 1.8; color: var(--text-2); margin-bottom: 12px; }
 .ss-warn { color: var(--text-3); margin-left: 6px; }
-.ss-form { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fafbfc; }
+.ss-form { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--surface); }
 .ss-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
 .ss-k { flex: 0 0 80px; font-size: 13px; color: var(--text-3); padding-top: 4px; }
 .ss-hint { font-size: 12px; color: var(--text-3); line-height: 1.7; }
@@ -349,7 +349,7 @@ watch(open, (v) => {
   border: 1px solid var(--border); padding: 5px 8px;
   text-align: left; vertical-align: middle; white-space: nowrap;
 }
-.ss-table th { background: #fafbfc; font-weight: 600; color: var(--text-2); }
+.ss-table th { background: var(--surface); font-weight: 600; color: var(--text-2); }
 .ss-table tr.chg td { background: #fff8f5; }
 .ss-table tr.chg2 td { background: #fafafa; }
 .ss-issue { width: 150px; font-weight: 600; white-space: normal; }

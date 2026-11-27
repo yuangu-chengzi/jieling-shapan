@@ -380,11 +380,11 @@ async function send(text) {
 .sug {
   display: flex; align-items: baseline; gap: 8px;
   border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
-  font-size: 13px; cursor: pointer; background: #fff;
+  font-size: 13px; cursor: pointer; background: var(--panel);
   transition: border-color .15s, box-shadow .15s;
 }
 .sug:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, .06); }
-.sug-t { flex: 0 0 auto; font-weight: 600; color: var(--accent); }
+.sug-t { flex: 0 0 auto; font-weight: 600; color: var(--accent-fg); }
 .sug-q { color: var(--text-2); font-size: 12px; }
 .empty-foot {
   margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--border);
@@ -400,8 +400,8 @@ async function send(text) {
   white-space: pre-wrap; word-break: break-word;
 }
 .me .bubble { background: var(--accent-soft); }
-.it .bubble { background: #fff; border: 1px solid var(--border); }
-.bubble.failed { border-color: var(--warn); color: var(--warn); }
+.it .bubble { background: var(--panel); border: 1px solid var(--border); }
+.bubble.failed { border-color: var(--warn-line); color: var(--warn-fg); }
 .bubble.live { border-style: dashed; }
 
 .caret {
@@ -413,14 +413,15 @@ async function send(text) {
 .dots::after { content: '···'; letter-spacing: 2px; color: var(--text-2); }
 .typing { margin-left: 6px; color: var(--text-2); }
 
-.src { margin-top: 8px; border-left: 3px solid var(--accent-soft); padding-left: 10px; }
+.src { margin-top: 8px; border-left: 3px solid var(--accent-line); padding-left: 10px; }
 .src-hd { font-size: 11px; color: var(--text-2); margin-bottom: 4px; }
 .src-item { font-size: 12.5px; line-height: 1.7; margin-bottom: 6px; }
 .src-text { color: var(--text-2); white-space: pre-wrap; }
 
 .warn {
-  margin-top: 8px; font-size: 12px; color: var(--warn);
-  background: #fff8e6; border-radius: 6px; padding: 6px 8px;
+  margin-top: 8px; font-size: 12px; color: var(--warn-fg);
+  background: var(--warn-soft); border: 1px solid var(--warn-line);
+  border-radius: 6px; padding: 6px 8px;
 }
 
 .input { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
