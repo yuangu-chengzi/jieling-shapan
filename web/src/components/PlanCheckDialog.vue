@@ -78,15 +78,24 @@ async function run() {
 
     <template v-if="checked && !error">
       <div class="lead">
-        八条标准，逐条过一遍。<b>{{ failed }}</b> 条不合格。
+        <span>八条标准，逐条过一遍</span>
+        <span class="lead-count" :class="{ bad: failed }">{{ failed }} 条不合格</span>
       </div>
 
       <div v-for="(c, i) in checks" :key="i" class="row" :class="{ bad: !c.ok }">
-        <span class="mark">{{ c.ok ? '✓' : '✗' }}</span>
+        <span class="bar" />
         <div class="body">
-          <div class="name">{{ c.name }}</div>
+          <div class="name-line">
+            <span class="idx">{{ String(i + 1).padStart(2, '0') }}</span>
+            <span class="name">{{ c.name }}</span>
+            <span class="status" :class="c.ok ? 'st-ok' : 'st-bad'">
+              {{ c.ok ? '合格' : '不合格' }}
+            </span>
+          </div>
           <div class="hint">{{ c.hint }}</div>
-          <div v-for="(it, j) in c.items" :key="j" class="why">{{ it.message }}</div>
+          <div v-for="(it, j) in c.items" :key="j" class="why">
+            <span class="cid">第 {{ it.clause_id }} 条</span>{{ it.message }}
+          </div>
         </div>
       </div>
 
@@ -103,24 +112,54 @@ async function run() {
 </template>
 
 <style scoped>
+/* 报告式卡片：左侧 4px 色条表示合格 / 不合格，标题右侧放状态，
+   正文不再被标签挤成三行。 */
 .row {
+  position: relative;
   display: flex; gap: 10px; align-items: flex-start;
-  border: 1px solid var(--border); border-radius: 8px;
-  padding: 9px 12px; margin-bottom: 8px; background: #fafbfc;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 10px 12px 10px 18px; margin-bottom: 8px;
+  background: var(--panel);
 }
-.row.bad { border-color: var(--bad); background: var(--bad-soft); }
-.mark { flex: 0 0 auto; width: 18px; text-align: center; font-weight: 700; color: var(--ok); }
-.row.bad .mark { color: var(--bad); }
+.row .bar {
+  position: absolute; left: 8px; top: 10px; bottom: 10px;
+  width: 4px; border-radius: 2px; background: var(--ok);
+}
+.row.bad .bar { background: var(--bad); }
+.body { flex: 1; min-width: 0; }
+.name-line { display: flex; align-items: center; gap: 8px; }
+.idx {
+  font-size: 11px; color: var(--text-3);
+  font-variant-numeric: tabular-nums; letter-spacing: 0.5px;
+}
 .name { font-size: 13px; font-weight: 600; }
+.status {
+  margin-left: auto; flex: 0 0 auto;
+  font-size: 10.5px; font-weight: 600; line-height: 18px;
+  padding: 0 8px; border-radius: 999px;
+}
+.st-ok { background: var(--ok-soft); color: var(--ok-fg); }
+.st-bad { background: var(--bad-soft); color: var(--bad-fg); }
 .hint { font-size: 12px; color: var(--text-2); margin-top: 2px; }
 .why {
-  font-size: 13px; line-height: 1.75; margin-top: 6px;
+  font-size: 12.5px; line-height: 1.75; margin-top: 6px;
   padding-top: 6px; border-top: 1px dashed var(--border);
+  color: var(--text-2);
 }
+.cid { font-size: 11px; color: var(--text-3); margin-right: 6px; }
+
+.lead {
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-size: 13px; color: var(--text-2); margin-bottom: 12px;
+}
+.lead-count {
+  font-family: var(--font-serif); font-size: 19px; font-weight: 600;
+  color: var(--ok-fg);
+}
+.lead-count.bad { color: var(--bad-fg); }
 
 .ok { padding: 8px 0 4px; }
 .ok-hd { font-weight: 600; color: var(--ok); margin-bottom: 8px; }
-.lead { font-size: 13px; color: var(--text-2); margin-bottom: 10px; }
 .item {
   display: flex; gap: 8px; align-items: baseline;
   border: 1px solid var(--border);
@@ -136,9 +175,9 @@ async function run() {
   flex: 0 0 auto; font-size: 11px; font-weight: 600;
   padding: 0 7px; border-radius: 4px; white-space: nowrap;
 }
-.kind-reject { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
-.kind-useless { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
-.kind-confirm { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+.kind-reject { background: var(--bad-soft); color: var(--bad-fg); border: 1px solid var(--bad-line); }
+.kind-useless { background: var(--warn-soft); color: var(--warn-fg); border: 1px solid var(--warn-line); }
+.kind-confirm { background: var(--accent-soft); color: var(--accent-fg); border: 1px solid var(--accent-line); }
 /* 第四类：条款本意没问题、当事人也愿意，但司法确认环节会被驳 */
 .kind-flaw { background: #eef1f5; color: #45505e; border: 1px solid #c6ced8; }
 </style>

@@ -207,7 +207,10 @@ onMounted(load)
   justify-content: space-between;
   margin-bottom: 18px;
 }
-.list-title { font-size: 18px; font-weight: 600; }
+.list-title {
+  font-family: var(--font-serif);
+  font-size: 22px; font-weight: 600; letter-spacing: 0.5px;
+}
 .case-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));

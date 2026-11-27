@@ -29,6 +29,8 @@ const error = ref('')
 const progress = ref(null)
 const result = ref(null)
 const jobId = ref('')
+/** 结果底部「各条底线」看的是哪一条 */
+const detailTab = ref('0')
 let alive = true
 let polling = false
 
@@ -107,6 +109,7 @@ async function poll(id) {
       if (st.status === 'done') {
         result.value = st.result || st.negotiation?.sensitivity || null
         if (!result.value) throw new Error('扫描完成了，但没拿到结果')
+        detailTab.value = '0'
         progress.value = null
         return
       }
@@ -251,7 +254,8 @@ watch(open, (v) => {
       <table class="ss-table">
         <thead>
           <tr>
-            <th>争点</th>
+            <th class="ss-issue">争点</th>
+            <th class="ss-judge">判断</th>
             <th v-for="c in columns" :key="c.index" :title="c.value">
               {{ c.label }}<span v-if="c.dup" class="ss-dup">#{{ c.index + 1 }}</span>
             </th>
@@ -260,28 +264,37 @@ watch(open, (v) => {
         <tbody>
           <tr v-for="it in result.issues" :key="it.issue"
               :class="{ chg: it.kind === '判断翻转' && it.changed, chg2: it.changed && it.kind !== '判断翻转' }">
-            <td class="ss-issue">
-              {{ it.issue }}
-              <span v-if="it.changed" class="ss-flip"
-                    :class="{ soft: it.kind !== '判断翻转' }">
-                {{ it.kind === '判断翻转' ? '翻了' : '时有时无' }}
+            <td class="ss-issue">{{ it.issue }}</td>
+            <td class="ss-judge">
+              <span v-if="it.changed" class="ss-verdict"
+                    :class="it.kind === '判断翻转' ? 'v-flip' : 'v-noise'">
+                {{ it.kind === '判断翻转' ? '翻转' : '时有时无' }}
               </span>
+              <span v-else class="ss-verdict v-stable">稳定</span>
             </td>
             <td v-for="(v, i) in it.sequence" :key="i">
               <span class="ss-ov" :class="ovClass(v)">{{ ovText(v) }}</span>
             </td>
           </tr>
           <tr v-if="!result.issues.length">
-            <td :colspan="columns.length + 1" class="ss-empty">
+            <td :colspan="columns.length + 2" class="ss-empty">
               这几条底线跑下来都没有逐争点判定 —— 可能对话没谈开。换几条更贴近真实分歧的底线再试。
             </td>
           </tr>
         </tbody>
       </table>
 
-      <el-collapse class="ss-detail">
-        <el-collapse-item v-for="(r, i) in result.runs" :key="i"
-                          :title="`${columns[i]?.label || r.value}${r.ok ? '' : '（没跑出结果）'}`">
+      <div class="ss-legend">
+        <span class="ss-ov ov-ok">有</span> 有重合
+        <span class="ss-ov ov-bad">没有</span> 无重合
+        <span class="ss-ov ov-warn">要新变量</span> 需引入其他条件
+        <span class="ss-ov ov-none">—</span> 这次没提这个争点
+      </div>
+
+      <el-tabs v-model="detailTab" class="ss-detail">
+        <el-tab-pane v-for="(r, i) in result.runs" :key="i"
+                     :name="String(i)"
+                     :label="`${columns[i]?.label || r.value}${r.ok ? '' : '（没跑出）'}`">
           <div v-if="!r.ok" class="ss-run-err">{{ r.error }}</div>
           <template v-else>
             <div class="ss-detail-line"><b>下一步</b>{{ r.next_move }}</div>
@@ -297,8 +310,8 @@ watch(open, (v) => {
               {{ r.warnings.join('；') }}
             </div>
           </template>
-        </el-collapse-item>
-      </el-collapse>
+        </el-tab-pane>
+      </el-tabs>
 
       <div class="ss-foot">
         只跑前 {{ result.rounds }} 轮 + 一次推荐方案，发言温度 {{ result.temperature }}。
@@ -331,25 +344,43 @@ watch(open, (v) => {
 .ss-inputs { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ss-run { padding: 12px 4px 4px; }
 .ss-run-text { font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
-.ss-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 14px 0; }
-.ss-table th, .ss-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
-.ss-table th { background: #fafbfc; font-weight: 600; color: var(--text-2); }
-.ss-table tr.chg td { background: #fff7f0; }
-.ss-table tr.chg2 td { background: #f8f8f8; }
-.ss-issue { width: 130px; font-weight: 600; }
-.ss-flip {
-  margin-left: 6px; font-size: 10px; font-weight: 700; color: #fff;
-  background: var(--warn); border-radius: 3px; padding: 0 4px;
+.ss-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 14px 0 6px; }
+.ss-table th, .ss-table td {
+  border: 1px solid var(--border); padding: 5px 8px;
+  text-align: left; vertical-align: middle; white-space: nowrap;
 }
-.ss-flip.soft { background: var(--text-3); font-weight: 400; }
-.ss-ov { padding: 1px 8px; border-radius: 20px; font-size: 11px; }
-.ov-ok { background: var(--ok-soft); color: var(--ok); }
-.ov-warn { background: var(--warn-soft); color: var(--warn); }
-.ov-bad { background: var(--bad-soft); color: var(--bad); }
-.ov-none { background: var(--bg); color: var(--text-3); }
-.ss-empty { color: var(--text-3); }
+.ss-table th { background: #fafbfc; font-weight: 600; color: var(--text-2); }
+.ss-table tr.chg td { background: #fff8f5; }
+.ss-table tr.chg2 td { background: #fafafa; }
+.ss-issue { width: 150px; font-weight: 600; white-space: normal; }
+.ss-judge { width: 80px; }
+.ss-verdict {
+  display: inline-block; padding: 0 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; line-height: 18px;
+}
+.v-flip { background: var(--bad-soft); color: var(--bad-fg); }
+.v-noise { background: #eef0f2; color: var(--verdict-noise); }
+.v-stable { color: var(--verdict-stable); background: transparent; font-weight: 400; }
+.ss-ov {
+  display: inline-block; min-width: 34px; text-align: center;
+  padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px;
+  border: 1px solid transparent;
+}
+.ov-ok { background: var(--ok-soft); color: var(--ok-fg); border-color: var(--ok-line); }
+.ov-warn { background: var(--warn-soft); color: var(--warn-fg); border-color: var(--warn-line); }
+.ov-bad { background: var(--bad-soft); color: var(--bad-fg); border-color: var(--bad-line); }
+.ov-none { background: transparent; color: var(--text-3); border-color: var(--border); }
+.ss-legend {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  font-size: 11px; color: var(--text-3); margin-bottom: 10px;
+}
+.ss-legend .ss-ov { margin-left: 8px; }
+.ss-legend .ss-ov:first-child { margin-left: 0; }
+.ss-empty { color: var(--text-3); white-space: normal; }
 .ss-dup { color: var(--text-3); font-weight: 400; margin-left: 2px; }
-.ss-detail { margin-top: 6px; }
+.ss-detail { margin-top: 2px; }
+.ss-detail :deep(.el-tabs__header) { margin-bottom: 10px; }
+.ss-detail :deep(.el-tabs__item) { font-size: 12px; height: 32px; }
 .ss-detail-line { font-size: 12px; line-height: 1.8; color: var(--text-2); margin-bottom: 2px; }
 .ss-detail-line b { color: var(--accent); margin-right: 6px; }
 .ss-plan { margin: 2px 0; padding-left: 18px; }

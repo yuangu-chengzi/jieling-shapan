@@ -373,9 +373,9 @@ onMounted(load)
                      :summary="detail?.summary || ''" :initial-tab="lawTab" />
     <AssistantPanel v-model="assistantOpen" :case-id="caseId"
                     v-model:session-id="assistantSession"
-                    @open-check="checkOpen = true"
-                    @open-law="lawTab = 'statutes'; lawOpen = true"
-                    @open-cases="lawTab = 'cases'; lawOpen = true" />
+                    @open-check="assistantOpen = false; checkOpen = true"
+                    @open-law="assistantOpen = false; lawTab = 'statutes'; lawOpen = true"
+                    @open-cases="assistantOpen = false; lawTab = 'cases'; lawOpen = true" />
 
     <el-dialog v-model="editDialog" title="编辑案子" width="660px" :close-on-click-modal="false">
       <CaseForm v-if="editForm" v-model="editForm" allow-remove-party />
@@ -394,10 +394,13 @@ onMounted(load)
   padding: 8px 20px; background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
-.wb-title { font-weight: 600; font-size: 15px; }
+.wb-title {
+  font-family: var(--font-serif);
+  font-weight: 600; font-size: 17px; letter-spacing: 0.3px;
+}
 .spacer { flex: 1; }
 .board2 {
-  flex: 1; display: grid; grid-template-columns: 380px 1fr;
+  flex: 1; display: grid; grid-template-columns: 340px minmax(0, 1fr);
   gap: 14px; padding: 14px; overflow: hidden; min-height: 0;
 }
 .col { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }

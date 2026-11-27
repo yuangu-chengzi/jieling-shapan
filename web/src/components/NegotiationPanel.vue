@@ -1020,7 +1020,10 @@ watch(() => streaming.value?.speech, async () => {
 
 /* ── 起点选择 ── */
 .start { padding: 16px 18px; overflow-y: auto; min-height: 0; }
-.start-hd { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+.start-hd {
+  font-family: var(--font-serif);
+  font-size: 18px; font-weight: 600; margin-bottom: 12px;
+}
 
 .start-chosen {
   border: 1px solid var(--accent); background: var(--accent-soft);
@@ -1131,7 +1134,15 @@ watch(() => streaming.value?.speech, async () => {
 }
 .chat-tail { height: 1px; }
 
-.msg { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+/* 新气泡轻轻落下来 —— 200ms 足够让人看见「又一句」，又不会拖慢预演节奏 */
+@keyframes msg-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.msg {
+  display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px;
+  animation: msg-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
 .msg-r { flex-direction: row-reverse; }
 
 /* 气泡不能太宽 —— 两边都占满整行时，「谁在说」这个信息就没了 */

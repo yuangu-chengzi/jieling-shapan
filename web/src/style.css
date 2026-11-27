@@ -1,3 +1,6 @@
+/* ── 设计 token：颜色分「底 / 边 / 字」三层 ─────────────────────────
+   所有组件只准用这里的变量，不许再各写各的十六进制。
+   判断结果（有 / 没有 / 翻转 / 时有时无）也归到一套词表里。 */
 :root {
   --bg: #f4f5f7;
   --panel: #ffffff;
@@ -5,16 +8,67 @@
   --text: #1c1f23;
   --text-2: #5a6069;
   --text-3: #8b929c;
+
   --accent: #2c5c86;
   --accent-soft: #eaf1f8;
+  --accent-line: #bfd3e5;
+  --accent-fg: #1f4869;
+
   --ok: #2f7d4f;
   --ok-soft: #e8f4ec;
+  --ok-line: #b7dcc4;
+  --ok-fg: #1d6b3e;
+
   --warn: #9a6b00;
   --warn-soft: #fdf3e0;
+  --warn-line: #ecd39a;
+  --warn-fg: #7a5400;
+
   --bad: #b3352f;
   --bad-soft: #fbeceb;
+  --bad-line: #efc3c0;
+  --bad-fg: #8f2722;
+
+  /* 业务语义：判断结果只认这三种 */
+  --verdict-flip: #b3352f;
+  --verdict-noise: #8b929c;
+  --verdict-stable: #2f7d4f;
+
+  /* 字号：4 级 —— 不再出现 14 / 13 / 12 铺满全屏 */
+  --fs-display: 20px;
+  --fs-title: 15px;
+  --fs-body: 13.5px;
+  --fs-meta: 11.5px;
+
+  /* 间距：5 档 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+
   --radius: 10px;
+  --radius-sm: 6px;
+  --radius-lg: 12px;
   --shadow: 0 1px 2px rgba(20, 25, 35, 0.04), 0 4px 16px rgba(20, 25, 35, 0.06);
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC",
+    STSong, SimSun, serif;
+}
+
+/* ── Element Plus 降级为「行为来源」：只借交互，视觉听 token ──────
+   两个蓝同时出现是「整体风格不对」的直接原因，这里统一成一个墨蓝。 */
+:root {
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: #5a7fa3;
+  --el-color-primary-light-5: #83a0bd;
+  --el-color-primary-light-7: #b7c9da;
+  --el-color-primary-light-8: #d0dde9;
+  --el-color-primary-light-9: var(--accent-soft);
+  --el-color-primary-dark-2: #234a6c;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-font-size-base: var(--fs-body);
+  --el-font-family: inherit;
 }
 
 * { box-sizing: border-box; }
@@ -29,8 +83,9 @@ body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: var(--fs-body);
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -52,9 +107,10 @@ body {
   flex: 0 0 auto;
 }
 .brand {
-  font-size: 16px;
+  font-family: var(--font-serif);
+  font-size: 19px;
   font-weight: 600;
-  letter-spacing: 0.5px;
+  letter-spacing: 1px;
 }
 .brand .dot {
   display: inline-block;
@@ -110,7 +166,7 @@ body {
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-title);
   color: var(--text);
 }
 .panel-hd > .ph-title { white-space: nowrap; }
@@ -282,4 +338,31 @@ body {
     overflow-y: auto;
   }
   .col { overflow: visible; }
+}
+
+/* ── 弹窗：标题用衬线，和正文拉开语气 ─────────────────────────────
+   「解铃沙盘」是调解产品，标题像一份协议草案，而不是后台管理界面。 */
+.el-dialog {
+  border-radius: var(--radius-lg);
+}
+.el-dialog__header {
+  padding: 18px 20px 12px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--border);
+}
+.el-dialog__title {
+  font-family: var(--font-serif);
+  font-size: var(--fs-display);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--text);
+}
+.el-dialog__body { padding: 16px 20px; }
+.el-dialog__footer { padding: 10px 20px 16px; }
+
+/* 数字统一等宽，金额一列不会跳动 */
+.tnum, .ss-table, .fk-zopa, .clause-text { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
