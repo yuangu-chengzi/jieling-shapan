@@ -53,7 +53,7 @@ python scripts/run_java.py dev
 ### 跑测试
 
 ```bash
-cd server && mvn -B test                            # Java：19 条，约 15 秒
+cd server && mvn -B test                            # Java：21 条，约 15 秒
 for f in ai/tests/test_*.py; do python "$f"; done   # Python：171 项检查，不用联网
 python scripts/test_concession.py                   # 体检规则的回归 + 边界用例
 ```

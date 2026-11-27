@@ -458,6 +458,8 @@ data:{"type":"turn","neg_id":"n_xxx","turns":[…],…,"warnings":[]}
 - 至少 2 条、最多 6 条；重复的会被去重，去重后不足 2 条 → 400
 - `party` 必须在该场人设里；有越界让步待决定时 → 400
 - 返回 `{job_id, party, values, rounds}`，用 `GET /api/negotiation-jobs/{job_id}` 轮询
+- **幂等**：这一场已有扫描在 `queued` / `running` 时，不会再入队一条，
+  直接返回 `{job_id: 原来那个, reused: true}` —— 重复点击 / 双标签页不会烧两倍模型调用
 
 `done` 时返回里带 `result`（同时在 `GET /api/negotiations/{neg_id}` 的
 `sensitivity` 字段里，刷新还在）：

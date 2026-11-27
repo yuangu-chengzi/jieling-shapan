@@ -178,6 +178,8 @@ def _heartbeat(job_id: str, stop: threading.Event, every: float = 15.0) -> None:
        抢走重跑 —— 敏感度扫描一条底线 15–25 秒，四条两分钟，必踩。
        心跳间隔必须**明显小于**认领阈值（main 里按阈值算）。
     """
+    # 下限 0.5 秒：测试里误传 0 会变成忙等，一直打 Redis
+    every = max(0.5, float(every))
     while not stop.wait(every):
         jobs.touch(job_id)
 

@@ -48,6 +48,14 @@ public class NegotiationService {
      */
     private final Map<String, Object> jobLocks = new ConcurrentHashMap<>();
 
+    /**
+     * 同一场预演的扫描启动串行化（P6）。
+     *
+     * <p>⚠️ 防止两个标签页同时点「开始扫描」，各入一条扫描 ——
+     * 两条一起排队就是双倍的模型调用。只在同一个 JVM 内有效，和 jobLocks 一样。
+     */
+    private final Map<String, Object> scanLocks = new ConcurrentHashMap<>();
+
     public NegotiationService(NegotiationRepo repo, PlanRepo planRepo, CaseService caseService,
                               PythonClient python, ObjectMapper mapper) {
         this.repo = repo;
@@ -443,44 +451,75 @@ public class NegotiationService {
      */
     public Map<String, Object> startSensitivity(String negId, Dtos.SensitivityCreate req)
             throws Exception {
-        NegotiationEntity e = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
-        if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
-            throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
-        }
-        JsonNode personas = caseService.parse(e.getPersonasJson());
-        if (!personas.has(req.party())) {
-            throw new IllegalArgumentException("没有这个当事人：" + req.party());
-        }
-        List<String> values = req.values().stream()
-                .map(v -> v == null ? "" : v.trim())
-                .filter(v -> !v.isEmpty())
-                .distinct()
-                .toList();
-        if (values.size() < 2) {
-            throw new IllegalArgumentException("至少要给两条**不同**的底线，否则没法比较");
-        }
-        int rounds = req.rounds() == null ? 2 : Math.max(1, Math.min(4, req.rounds()));
+        // 同一场的启动请求串行化：两个标签页同时点，也只会入一条扫描
+        synchronized (scanLocks.computeIfAbsent(negId, k -> new Object())) {
+            NegotiationEntity e = repo.findById(negId)
+                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+            if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
+                throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
+            }
+            JsonNode personas = caseService.parse(e.getPersonasJson());
+            if (!personas.has(req.party())) {
+                throw new IllegalArgumentException("没有这个当事人：" + req.party());
+            }
+            List<String> values = req.values().stream()
+                    .map(v -> v == null ? "" : v.trim())
+                    .filter(v -> !v.isEmpty())
+                    .distinct()
+                    .toList();
+            if (values.size() < 2) {
+                throw new IllegalArgumentException("至少要给两条**不同**的底线，否则没法比较");
+            }
+            int rounds = req.rounds() == null ? 2 : Math.max(1, Math.min(4, req.rounds()));
 
-        Map<String, Object> payload = statePayload(e);
-        payload.put("party", req.party());
-        payload.put("values", values);
-        payload.put("rounds", rounds);
-        JsonNode resp = python.startSensitivityJob(payload);
-        String jobId = resp.path("job_id").asText("");
-        if (jobId.isBlank()) {
-            throw new IllegalStateException("扫描任务没有拿到 job_id");
-        }
-        e.setSensitivityJobId(jobId);
-        e.touch();
-        repo.save(e);
+            // ⚠️ 幂等：这一场已经有扫描在排队 / 在跑，就把那个 job_id 直接还回去。
+            //    重复点一次 = 双倍的模型调用，而扫描是最贵的一类任务。
+            String existing = e.getSensitivityJobId();
+            if (existing != null && !existing.isBlank()) {
+                String status = "";
+                try {
+                    status = python.jobStatus(existing).path("status").asText("");
+                } catch (Exception ex) {
+                    String msg = ex.getMessage() == null ? "" : ex.getMessage();
+                    if (!msg.contains("HTTP 404")) {
+                        // Python 暂时不可用：不能确定旧扫描是不是还在跑，
+                        // 宁可让用户等一下，也不能再开一条把模型调用翻倍
+                        throw new IllegalStateException(
+                                "上一场扫描的状态查不到（Python 暂时不可用），请稍后再试");
+                    }
+                    // 404 = 任务 hash 过期，清掉登记，按新扫描处理
+                }
+                if ("queued".equals(status) || "running".equals(status)) {
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    out.put("job_id", existing);
+                    out.put("reused", true);
+                    return out;
+                }
+                e.setSensitivityJobId(null);
+                e.touch();
+                repo.save(e);
+            }
 
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("job_id", jobId);
-        out.put("party", req.party());
-        out.put("values", resp.has("values") ? resp.get("values") : values);
-        out.put("rounds", resp.path("rounds").asInt(rounds));
-        return out;
+            Map<String, Object> payload = statePayload(e);
+            payload.put("party", req.party());
+            payload.put("values", values);
+            payload.put("rounds", rounds);
+            JsonNode resp = python.startSensitivityJob(payload);
+            String jobId = resp.path("job_id").asText("");
+            if (jobId.isBlank()) {
+                throw new IllegalStateException("扫描任务没有拿到 job_id");
+            }
+            e.setSensitivityJobId(jobId);
+            e.touch();
+            repo.save(e);
+
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("job_id", jobId);
+            out.put("party", req.party());
+            out.put("values", resp.has("values") ? resp.get("values") : values);
+            out.put("rounds", resp.path("rounds").asInt(rounds));
+            return out;
+        }
     }
 
     /**

@@ -147,6 +147,65 @@ class SensitivityTest {
     }
 
     @Test
+    @DisplayName("同一场已有扫描在跑：再点一次返回同一个 job_id，不再入队")
+    void startIsIdempotentWhileRunning() throws Exception {
+        String negId = newNegotiation();
+        when(python.startSensitivityJob(any())).thenReturn(mapper.readTree(
+                "{\"job_id\": \"j_once\", \"party\": \"乙方\", \"rounds\": 2,"
+                        + " \"values\": [\"一千\", \"两千\"]}"));
+        when(python.jobStatus(eq("j_once"))).thenReturn(mapper.readTree(
+                "{\"job_id\": \"j_once\", \"status\": \"running\","
+                        + " \"kind\": \"sensitivity\", \"neg_id\": \"" + negId + "\"}"));
+        String body = "{\"party\": \"乙方\", \"values\": [\"一千\", \"两千\"]}";
+
+        mvc.perform(post("/api/negotiations/" + negId + "/sensitivity")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.job_id").value("j_once"))
+                .andExpect(jsonPath("$.reused").doesNotExist());
+
+        mvc.perform(post("/api/negotiations/" + negId + "/sensitivity")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.job_id").value("j_once"))
+                .andExpect(jsonPath("$.reused").value(true));
+
+        // 第二次没有再入队 —— 模型调用不会翻倍
+        org.mockito.Mockito.verify(python, org.mockito.Mockito.times(1))
+                .startSensitivityJob(any());
+    }
+
+    @Test
+    @DisplayName("上一次扫描已经结束：允许开新扫描")
+    void finishedJobAllowsNewScan() throws Exception {
+        String negId = newNegotiation();
+        when(python.startSensitivityJob(any())).thenReturn(mapper.readTree(
+                "{\"job_id\": \"j_old\", \"party\": \"乙方\", \"rounds\": 2,"
+                        + " \"values\": [\"一千\", \"两千\"]}"));
+        String body = "{\"party\": \"乙方\", \"values\": [\"一千\", \"两千\"]}";
+        mvc.perform(post("/api/negotiations/" + negId + "/sensitivity")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(jsonPath("$.job_id").value("j_old"));
+
+        when(python.jobStatus(eq("j_old"))).thenReturn(mapper.readTree(
+                "{\"job_id\": \"j_old\", \"status\": \"done\","
+                        + " \"kind\": \"sensitivity\", \"neg_id\": \"" + negId + "\","
+                        + " \"result\": " + RESULT + "}"));
+        when(python.startSensitivityJob(any())).thenReturn(mapper.readTree(
+                "{\"job_id\": \"j_new\", \"party\": \"乙方\", \"rounds\": 2,"
+                        + " \"values\": [\"一千\", \"两千\"]}"));
+
+        mvc.perform(post("/api/negotiations/" + negId + "/sensitivity")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.job_id").value("j_new"))
+                .andExpect(jsonPath("$.reused").doesNotExist());
+
+        org.mockito.Mockito.verify(python, org.mockito.Mockito.times(2))
+                .startSensitivityJob(any());
+    }
+
+    @Test
     @DisplayName("只有一条底线 / 不存在的当事人 → 400，不是 500")
     void validation() throws Exception {
         String negId = newNegotiation();

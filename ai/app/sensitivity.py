@@ -35,12 +35,15 @@
 from __future__ import annotations
 
 import copy
+import logging
 import time
 
 from langgraph.checkpoint.memory import InMemorySaver
 
 from . import graph as gr
 from . import negotiate as ng
+
+log = logging.getLogger(__name__)
 
 #: 扫描用的发言温度。比正常预演（0.7）低得多 ——
 #: 这一轮的目的不是看见「另一个可能的未来」，而是看见「换了个条件后的未来」。
@@ -222,6 +225,10 @@ def run_scan(client, state: ng.NegState, party: str, values: list[str],
             rec = variant.recommendation
             if rec is None:
                 failed = variant.warnings[-1] if variant.warnings else "分析师没有产出结果"
+
+        if failed:
+            # 日志给人排查：保留完整底线。给前端的 message 里再截断。
+            log.warning("敏感度扫描：底线「%s」失败：%s", value, failed)
 
         runs.append({
             "value": value,

@@ -10,6 +10,7 @@
  * 关掉页面也继续；重新打开会按 `sensitivity_job_id` 接着轮询。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { defaultBottomLines, labelOf as shortLabel } from '../sensitivity'
 
@@ -74,7 +75,9 @@ const pct = computed(() => {
 const progressText = computed(() => {
   const p = progress.value
   if (!p) return '正在提交…'
-  if (p.status === 'queued') return '已排队，等 worker 接单…'
+  if (p.status === 'queued') {
+    return `已排队，等 worker 接单（本次 ${p.total || '?'} 条底线）`
+  }
   const head = p.value ? `第 ${p.i}/${p.n} 条底线「${labelOf(p.value)}」` : `第 ${p.i || 1}/${p.n || '?'} 条底线`
   if (p.phase === 'analyze') return `${head} · 分析师正在出方案`
   if (p.speaker) return `${head} · ${p.speaker} 第 ${p.round} 轮正在说`
@@ -127,6 +130,10 @@ async function scan() {
   try {
     const res = await api.startSensitivity(
       props.negotiation.neg_id, party.value, unique.value)
+    if (res.reused) {
+      // 后端幂等：这一场已经有一条扫描在排队/在跑，接着看它的
+      ElMessage({ message: '这一场已有扫描在跑，接着看它的进度', type: 'info' })
+    }
     jobId.value = res.job_id
     await poll(res.job_id)
   } catch (e) {
@@ -209,7 +216,8 @@ watch(open, (v) => {
       <el-progress :percentage="pct" :stroke-width="10" />
       <div class="ss-hint">
         任务在后台 worker 里跑，关掉这个窗口也会继续；重新打开会接着显示。
-        扫描期间「下一轮」会排队。
+        扫描期间「下一轮」会排队。若一直停在「已排队」，检查队列 worker 是否启动
+        （<code>python ai/worker.py</code>）。
       </div>
     </div>
 
