@@ -358,7 +358,15 @@ watch(open, (v) => {
   display: inline-block; padding: 0 7px; border-radius: 999px;
   font-size: 10.5px; font-weight: 600; line-height: 18px;
 }
-.v-flip { background: var(--bad-soft); color: var(--bad-fg); }
+.v-flip {
+  background: var(--bad-soft); color: var(--bad-fg);
+  /* 结果一出来先轻轻闪两下 —— 演示视频里这一帧是钩子 */
+  animation: flip-pulse 900ms ease-out 2;
+}
+@keyframes flip-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(179, 53, 47, 0.35); }
+  100% { box-shadow: 0 0 0 7px rgba(179, 53, 47, 0); }
+}
 .v-noise { background: #eef0f2; color: var(--verdict-noise); }
 .v-stable { color: var(--verdict-stable); background: transparent; font-weight: 400; }
 .ss-ov {
