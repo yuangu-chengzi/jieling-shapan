@@ -138,6 +138,60 @@ def test_scan_starts_from_scratch():
     assert s.turns, "原状态不能被扫描改掉"
 
 
+def test_all_failed_message_carries_each_candidate():
+    """全挂的时候不能只报一句笼统的失败 —— 每条为什么失败要带出去。"""
+    client = ScanClient(fail_calls=set(range(1, 12)))
+    try:
+        sens.run_scan(client, _state(), "乙方",
+                      ["最多赔 1800 元", "最多赔 3000 元"])
+    except RuntimeError as exc:
+        text = str(exc)
+        assert "全部无效" in text, text
+        assert "1800" in text and "3000" in text, text
+    else:
+        raise AssertionError("全部失败却没报错")
+
+
+def test_sensitivity_endpoint_marks_queued():
+    """入队就写「已排队」：扫描可能要等前面的任务，前端不能一片空白。"""
+    import server
+
+    body = server.SensitivityIn.model_validate({
+        "case_id": "t_scan", "summary": "漏水",
+        "plan": [{"clause_id": "1", "text": "乙方修复漏水"}],
+        "personas": {
+            "甲方": {"name": "甲", "position": "索赔", "bottom_line": "低于一千不接受"},
+            "乙方": {"name": "乙", "position": "愿修", "bottom_line": "最多赔两千"},
+        },
+        "turns": [], "max_rounds": 4, "neg_id": "n_scan_test",
+        "party": "乙方", "values": ["最多赔一千", "最多赔三千"], "rounds": 2,
+    })
+    old_enqueue, old_publish = server.jobs.enqueue, server.prog.publish
+    calls = []
+
+    def fake_enqueue(kind, state, neg_id, params=None):
+        calls.append(("enqueue", kind, params))
+        return "j_scan_test"
+
+    def fake_publish(neg_id, scan=False, **fields):
+        calls.append(("publish", neg_id, scan, fields))
+
+    server.jobs.enqueue, server.prog.publish = fake_enqueue, fake_publish
+    try:
+        out = server.internal_jobs_sensitivity(body)
+        assert out["job_id"] == "j_scan_test"
+        assert out["values"] == ["最多赔一千", "最多赔三千"]
+        assert calls[0][0] == "enqueue" and calls[0][1] == "sensitivity"
+        pubs = [c for c in calls if c[0] == "publish"]
+        assert pubs, "没有写「已排队」进度"
+        assert pubs[0][1] == "n_scan_test"
+        assert pubs[0][2] is True, "扫描进度必须写 scan 专用的 key"
+        assert pubs[0][3]["status"] == "queued"
+        assert pubs[0][3]["total"] == 2
+    finally:
+        server.jobs.enqueue, server.prog.publish = old_enqueue, old_publish
+
+
 def test_failed_candidate_marks_table_incomplete():
     # 第 3 条底线的分析师两次输出都不合 schema：调用号 15、16
     client = ScanClient(fail_calls={15, 16})

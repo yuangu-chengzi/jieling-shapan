@@ -183,19 +183,34 @@ def _heartbeat(job_id: str, stop: threading.Event, every: float = 15.0) -> None:
 
 
 def handle(client: MaaSClient, entry_id: str, job: dict,
-           heartbeat_every: float = 15.0) -> None:
-    """执行一条任务；已经处理过的只 ack，不再跑一遍。"""
+           heartbeat_every: float | None = None) -> None:
+    """执行一条任务；已经处理过的只 ack，不再跑一遍。
+
+    `heartbeat_every` 不传用 15 秒；`main` 会按认领阈值传更短的值。
+    """
     job_id = job.get("job_id", "")
     neg_id = job.get("neg_id", "")
-    st = jobs.status(job_id) if job_id else None
+    if not job_id:
+        # 没有 job_id 就没法写结果、也没法心跳 —— 直接 ack，别让它卡在队列里
+        log.warning("任务没有 job_id，直接 ack（kind=%s / neg=%s）",
+                    job.get("kind"), job.get("neg_id"))
+        jobs.ack(entry_id)
+        return
+    st = jobs.status(job_id)
     if st and st.get("status") in ("done", "interrupted", "error"):
         log.info("任务 %s 已经处理过（%s），只 ack", job_id, st.get("status"))
         jobs.ack(entry_id)
         return
+    every = 15.0 if heartbeat_every is None else heartbeat_every
     stop = threading.Event()
-    hb = threading.Thread(target=_heartbeat,
-                          args=(job_id, stop, heartbeat_every), daemon=True)
-    hb.start()
+    hb = threading.Thread(target=_heartbeat, args=(job_id, stop, every),
+                          daemon=True)
+    try:
+        hb.start()
+    except RuntimeError as exc:  # 线程起不来时至少要说出来，不能静默失效
+        log.warning("心跳线程起不来（任务 %s）：%s；长任务可能被误认领",
+                    job_id, exc)
+        hb = None
     try:
         if job.get("kind") == "step":
             run_step(client, job)
@@ -209,6 +224,9 @@ def handle(client: MaaSClient, entry_id: str, job: dict,
         _fail(job_id, neg_id, f"{type(exc).__name__}: {exc}")
     finally:
         stop.set()
+        if hb is not None:
+            # 让心跳线程先退干净再 ack —— 日志顺序清楚，也不会多写一次
+            hb.join(timeout=1.0)
         jobs.ack(entry_id)
 
 
@@ -227,6 +245,10 @@ def main() -> int:
     claim_idle = max(5, env_int(os.environ, "JIELING_JOB_CLAIM_IDLE", 60)) * 1000
     # 心跳要明显快于认领阈值，否则「我还活着」说不清（阈值的 1/4，2–15 秒）
     heartbeat = max(2.0, min(15.0, claim_idle / 1000 / 4))
+    if os.environ.get("JIELING_JOB_CLAIM_IDLE", "").strip() and claim_idle < 10_000:
+        log.warning("认领阈值只有 %d 秒：一次模型调用就要 3–10 秒，"
+                    "只建议测试用；演示/生产别低于 10 秒",
+                    claim_idle // 1000)
     log.info("worker %s 起来了，等任务（认领阈值 %d 秒，心跳 %.1f 秒）",
              worker_id, claim_idle // 1000, heartbeat)
     try:

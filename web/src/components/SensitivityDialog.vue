@@ -73,7 +73,8 @@ const pct = computed(() => {
 
 const progressText = computed(() => {
   const p = progress.value
-  if (!p) return '正在排队…'
+  if (!p) return '正在提交…'
+  if (p.status === 'queued') return '已排队，等 worker 接单…'
   const head = p.value ? `第 ${p.i}/${p.n} 条底线「${labelOf(p.value)}」` : `第 ${p.i || 1}/${p.n || '?'} 条底线`
   if (p.phase === 'analyze') return `${head} · 分析师正在出方案`
   if (p.speaker) return `${head} · ${p.speaker} 第 ${p.round} 轮正在说`

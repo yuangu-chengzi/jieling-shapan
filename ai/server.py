@@ -854,6 +854,12 @@ def internal_jobs_sensitivity(body: SensitivityIn):
         params={"party": body.party, "values": deduped, "rounds": rounds})
     if not job_id:
         _err(503, "queue_unavailable", "任务队列不可用（Redis 未配置或连不上）")
+    # 入队就写「已排队」：扫描可能要等前面的任务，这段时间前端别是一片空白。
+    # TTL 也从入队开始算，不会因为排队久而丢进度。
+    prog.publish(body.neg_id, scan=True, status="queued", stage="sensitivity",
+                 done=0, total=len(deduped), value="", step=0,
+                 steps=rounds * max(1, state.party_count), speaker="", round=0,
+                 message="")
     return {"job_id": job_id, "party": body.party,
             "values": deduped, "rounds": rounds}
 

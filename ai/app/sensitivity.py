@@ -236,8 +236,18 @@ def run_scan(client, state: ng.NegState, party: str, values: list[str],
         })
 
     if not any(run["ok"] for run in runs):
-        msg = runs[0]["error"] or "所有底线都没跑出结果"
-        raise RuntimeError(f"敏感度扫描失败：{msg}")
+        # 全失败时把每一条的错误都带出去 —— Java 只透传 message，
+        # 现场挂掉时「到底哪条、为什么」比一句笼统的失败有用得多
+        errs = []
+        for run in runs:
+            if not run.get("error"):
+                continue
+            value = str(run.get("value") or "")
+            label = value if len(value) <= 24 else value[:24] + "…"
+            errs.append(f"{label}: {run['error']}")
+        detail = "；".join(errs) or (runs[0]["error"] or "所有底线都没跑出结果")
+        raise RuntimeError(
+            f"敏感度扫描失败（{len(runs)} 条全部无效）：{detail}")
 
     summary = summarize(runs)
     return {

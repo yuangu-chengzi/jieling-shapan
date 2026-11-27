@@ -165,6 +165,8 @@ def _recently_updated(job: dict, alive_ms: int) -> bool:
     # 已经结束的任务要让 handle 去 ack，不能当「活着」跳过
     if st.get("status") in ("done", "interrupted", "error"):
         return False
+    # `updated_at` 正常都有；只有「刚入队、还没人 set_status 就被读走」的
+    # 极小窗口才用它兜底 —— 宁可多等一会儿，也别在刚入队时抢走
     raw = st.get("updated_at") or st.get("created_at") or ""
     try:
         ts = float(raw)

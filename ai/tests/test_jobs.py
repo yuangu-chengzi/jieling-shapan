@@ -124,6 +124,20 @@ def test_claim_skips_job_with_fresh_heartbeat():
         jobs.STREAM, jobs.GROUP = old
 
 
+def test_worker_acks_job_without_id():
+    """没有 job_id 的任务：写不了结果、也心跳不了 —— 直接 ack，别卡队列。"""
+    import worker
+
+    acked = []
+    old_ack = worker.jobs.ack
+    worker.jobs.ack = lambda entry_id: acked.append(entry_id)
+    try:
+        worker.handle(None, "e_empty", {"kind": "step"})
+    finally:
+        worker.jobs.ack = old_ack
+    assert acked == ["e_empty"]
+
+
 def test_error_status_carries_message():
     if not _ok():
         print("  SKIP  未配置 Redis")
