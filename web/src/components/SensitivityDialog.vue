@@ -12,6 +12,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import { gapHint, overlapText } from '../overlap'
 import { defaultBottomLines, labelOf as shortLabel } from '../sensitivity'
 
 const props = defineProps({
@@ -89,7 +90,13 @@ const progressText = computed(() => {
 
 const ovClass = (v) =>
   v === '有' ? 'ov-ok' : v === '没有' ? 'ov-bad' : v === '需要新变量' ? 'ov-warn' : 'ov-none'
-const ovText = (v) => (v === '需要新变量' ? '要新变量' : v || '—')
+const ovText = overlapText
+
+/** 这一列（run i）里，这个争点组对应的 zopa 明细；没有就 null */
+function zopaOf(run, it) {
+  const names = it.names || [it.issue]
+  return (run?.issues || []).find((z) => names.includes(z.issue)) || null
+}
 
 // 老结果（加 judgment_flips 之前存的）只有 flips，按「有没有 from/to」分开
 const judgmentFlips = computed(() => result.value?.judgment_flips
@@ -293,6 +300,8 @@ watch(open, (v) => {
             </td>
             <td v-for="(v, i) in it.sequence" :key="i">
               <span class="ss-ov" :class="ovClass(v)">{{ ovText(v) }}</span>
+              <span v-if="v === '没有' && gapHint(zopaOf(result.runs[i], it))"
+                    class="ss-gap">{{ gapHint(zopaOf(result.runs[i], it)) }}</span>
             </td>
           </tr>
           <tr v-if="!result.issues.length">
@@ -304,10 +313,10 @@ watch(open, (v) => {
       </table>
 
       <div class="ss-legend">
-        <span class="ss-ov ov-ok">有</span> 两边有共同可接受的点
-        <span class="ss-ov ov-bad">没有</span> 两边最低 / 最高没有交集
-        <span class="ss-ov ov-warn">要新变量</span> 单靠这个争点谈不成，得加新条件（分期、第三方、替代方案）
-        <span class="ss-ov ov-none">—</span> 这次没提这个争点，不是「没有」
+        <span class="ss-ov ov-ok">有</span> 两边都愿意 —— 这个点可以直接定下来
+        <span class="ss-ov ov-bad">没有</span> 一边要的比另一边肯给的多 —— 磨这个数没用，得换办法
+        <span class="ss-ov ov-warn">换个谈法</span> 加减数字没用 —— 得加个条件（分期、第三方、换个方案）
+        <span class="ss-ov ov-none">—</span> 这一轮没谈到（不是谈崩了，是还没碰）
       </div>
 
       <el-tabs v-model="detailTab" class="ss-detail">
@@ -409,6 +418,7 @@ watch(open, (v) => {
 }
 .ss-legend .ss-ov { margin-left: 8px; }
 .ss-legend .ss-ov:first-child { margin-left: 0; }
+.ss-gap { margin-left: 4px; font-size: 10.5px; color: var(--text-3); }
 .ss-empty { color: var(--text-3); white-space: normal; }
 .ss-dup { color: var(--text-3); font-weight: 400; margin-left: 2px; }
 .ss-detail { margin-top: 2px; }

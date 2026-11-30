@@ -4,6 +4,7 @@ import {
 } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import { gapHint, overlapText } from '../overlap'
 import { LIFE_OPTIONS } from '../constants'
 import NegotiationHistoryDialog from './NegotiationHistoryDialog.vue'
 import RevisionDialog from './RevisionDialog.vue'
@@ -947,7 +948,12 @@ watch(() => streaming.value?.speech, async () => {
           <tbody>
             <tr v-for="(z, i) in rec.zopa" :key="i">
               <td>{{ z.issue }}</td><td>{{ z.a_needs }}</td><td>{{ z.b_offers }}</td>
-              <td><span :class="['ov', z.overlap === '有' ? 'ov-ok' : z.overlap === '没有' ? 'ov-bad' : 'ov-warn']">{{ z.overlap }}</span></td>
+              <td>
+                <span :class="['ov', z.overlap === '有' ? 'ov-ok' : z.overlap === '没有' ? 'ov-bad' : 'ov-warn']">
+                  {{ overlapText(z.overlap) }}
+                </span>
+                <span v-if="z.overlap === '没有' && gapHint(z)" class="ov-gap">{{ gapHint(z) }}</span>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -1343,6 +1349,7 @@ watch(() => streaming.value?.speech, async () => {
 .ov-ok { background: var(--ok-soft); color: var(--ok); }
 .ov-warn { background: var(--warn-soft); color: var(--warn); }
 .ov-bad { background: var(--bad-soft); color: var(--bad); }
+.ov-gap { margin-left: 4px; font-size: 10.5px; color: var(--text-3); }
 .unresolved { margin: 0; padding-left: 20px; font-size: 13px; color: var(--text-2); line-height: 1.8; }
 .rec-next {
   margin-top: 14px; padding: 10px 12px; background: var(--accent-soft);

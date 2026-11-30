@@ -9,6 +9,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { similar } from '../similar'
+import { gapHint, overlapText } from '../overlap'
 import ForkDialog from './ForkDialog.vue'
 
 const props = defineProps({
@@ -301,8 +302,10 @@ async function resume(b, decision) {
               <td v-for="(z, i) in row.cells" :key="i">
                 <template v-if="z">
                   <span class="fk-ov" :class="z.overlap === '有' ? 'ov-ok' : z.overlap === '没有' ? 'ov-bad' : 'ov-warn'">
-                    {{ z.overlap }}
+                    {{ overlapText(z.overlap) }}
                   </span>
+                  <span v-if="z.overlap === '没有' && gapHint(z)"
+                        class="fk-gap">{{ gapHint(z) }}</span>
                   <div class="fk-zdet">甲：{{ z.a_needs }}<br>乙：{{ z.b_offers }}</div>
                 </template>
                 <span v-else class="hint" title="不是「没有」，是这一支这一轮没谈到">这一支没提到</span>
@@ -311,9 +314,9 @@ async function resume(b, decision) {
           </tbody>
         </table>
         <div v-if="zopaRows.length" class="fk-legend">
-          <span class="fk-ov ov-ok">有</span> 两边有共同可接受的点
-          <span class="fk-ov ov-bad">没有</span> 两边最低 / 最高没有交集
-          <span class="fk-ov ov-warn">需要新变量</span> 单靠这个争点谈不成，得加新条件
+          <span class="fk-ov ov-ok">有</span> 两边都愿意 —— 这个点可以直接定下来
+          <span class="fk-ov ov-bad">没有</span> 一边要的比另一边肯给的多 —— 磨这个数没用，得换办法
+          <span class="fk-ov ov-warn">换个谈法</span> 加减数字没用 —— 得加个条件
         </div>
         <div v-else class="hint">两支都还没给出逐争点判定。</div>
       </div>
@@ -408,4 +411,5 @@ async function resume(b, decision) {
 }
 .fk-legend .fk-ov { margin-left: 8px; }
 .fk-legend .fk-ov:first-child { margin-left: 0; }
+.fk-gap { margin-left: 4px; font-size: 10.5px; color: var(--text-3); }
 </style>

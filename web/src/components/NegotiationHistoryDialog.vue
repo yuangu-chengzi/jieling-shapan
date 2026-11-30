@@ -12,6 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { similar } from '../similar'
+import { gapHint, overlapText } from '../overlap'
 
 const props = defineProps({
   caseId: { type: String, required: true },
@@ -214,14 +215,16 @@ function viewIt(n) {
                 <td v-for="n in finished" :key="n.neg_id">
                   <template v-if="cell(n, g)">
                     <span class="ov" :class="overlapCls(cell(n, g).overlap)">
-                      {{ cell(n, g).overlap }}
+                      {{ overlapText(cell(n, g).overlap) }}
                     </span>
+                    <span v-if="cell(n, g).overlap === '没有' && gapHint(cell(n, g))"
+                          class="ov-gap">{{ gapHint(cell(n, g)) }}</span>
                     <div class="ov-det">
                       甲：{{ cell(n, g).a_needs }}<br>
                       乙：{{ cell(n, g).b_offers }}
                     </div>
                   </template>
-                  <span v-else class="hint">这次没提</span>
+                  <span v-else class="hint">这一场没提到</span>
                 </td>
               </tr>
             </tbody>
@@ -306,6 +309,7 @@ function viewIt(n) {
 .ov-ok { background: var(--ok-soft); color: var(--ok-fg); border-color: var(--ok-line); }
 .ov-warn { background: var(--warn-soft); color: var(--warn-fg); border-color: var(--warn-line); }
 .ov-bad { background: var(--bad-soft); color: var(--bad-fg); border-color: var(--bad-line); }
+.ov-gap { margin-left: 4px; font-size: 10.5px; color: var(--text-3); }
 .ov-det { margin-top: 6px; color: var(--text-3); line-height: 1.6; }
 .alias { margin-top: 4px; font-size: 11px; font-weight: 400; color: var(--text-3); white-space: normal; }
 .trend { margin-top: 5px; font-size: 11px; font-weight: 600; white-space: nowrap; }
