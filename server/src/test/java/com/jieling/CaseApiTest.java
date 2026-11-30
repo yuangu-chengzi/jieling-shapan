@@ -102,6 +102,23 @@ class CaseApiTest {
     }
 
     @Test
+    @DisplayName("三方当事人的案子建不出来（编排层只支持两方）")
+    void rejectsThreeParties() throws Exception {
+        String body = """
+                {"title": "三方测试", "parties": [
+                  {"role": "甲方", "name": "甲"},
+                  {"role": "乙方", "name": "乙"},
+                  {"role": "丙方", "name": "丙"}
+                ]}
+                """;
+        mvc.perform(post("/api/cases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_argument"));
+    }
+
+    @Test
     @DisplayName("标题空着也建不出来")
     void rejectsBlankTitle() throws Exception {
         String body = "{\"title\": \"  \", " + TWO_PARTIES + "}";

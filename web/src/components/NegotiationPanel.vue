@@ -49,6 +49,15 @@ const forkSource = ref(null)
 // 敏感度扫描（P6）
 const sensitivityOpen = ref(false)
 const sensitivity = computed(() => neg.value?.sensitivity || null)
+/**
+ * 正在跑的扫描（本标签页刚启动的，或服务端登记的）。
+ *
+ * ⚠️ 扫描占着唯一的队列 worker；不挡住「下一轮 / 出推荐方案」的话，
+ *    任务会排在扫描后面，`pollJob` 120 秒后误报「这一轮等太久了」。
+ */
+const scanJobId = ref('')
+const scanning = computed(() =>
+  !!scanJobId.value || !!neg.value?.sensitivity_job_id)
 const flipCount = computed(() => {
   const s = sensitivity.value
   if (!s) return 0
@@ -63,9 +72,26 @@ const presenceCount = computed(() => {
   return (s.flips || []).filter((f) => !(f.from && f.to)).length
 })
 
+/** 扫描开始：先本地记住，别等 Java 把 job_id 写回来才挡住其它按钮。 */
+function onScanStarted(id) {
+  scanJobId.value = id || ''
+}
+
 /** 扫描跑完：结果已经由 Java 落库，把这一场的新状态换进来。 */
 function onSensitivityUpdated(next) {
+  scanJobId.value = ''
   if (next?.neg_id === neg.value?.neg_id) neg.value = next
+}
+
+/** 扫描失败 / 过期：清掉本地标记，并以服务端为准重新拉一次。 */
+async function onScanFailed() {
+  scanJobId.value = ''
+  if (!neg.value) return
+  try {
+    neg.value = await api.getNegotiation(neg.value.neg_id)
+  } catch {
+    /* 刷新失败就等下一次轮询；按钮先放开 */
+  }
 }
 
 // 进度广播（P4）：另一个标签页 / 关掉再回来，也能看到「谁正在说」
@@ -152,7 +178,7 @@ const partyCount = computed(() =>
 const roundsDone = computed(() =>
   Math.floor(turns.value.length / partyCount.value))
 const canStep = computed(() =>
-  !!neg.value && !done.value && !pending.value &&
+  !!neg.value && !done.value && !pending.value && !scanning.value &&
   roundsDone.value < neg.value.max_rounds)
 
 // ── 起点：进来先定谈哪一份方案 ──────────────────────────────────────
@@ -341,7 +367,7 @@ async function pollJob(jobId, onProgress) {
  * 不用两个人一起憋十几秒。中途失败就停在半轮，下一轮会从断的地方接着补。
  */
 async function step() {
-  if (!neg.value) return
+  if (!neg.value || scanning.value) return
   busy.value = true
   error.value = ''
   try {
@@ -463,7 +489,7 @@ async function autoFinishIfExhausted() {
 }
 
 async function finish() {
-  if (!neg.value) return
+  if (!neg.value || scanning.value) return
   busy.value = true
   error.value = ''
   try {
@@ -633,7 +659,7 @@ watch(() => streaming.value?.speech, async () => {
         <el-button :loading="busy" :disabled="!canStep" @click="stepMany(2)">
           连跑两轮
         </el-button>
-        <el-button :loading="busy" :disabled="!turns.length || done || !!pending" @click="finish">
+        <el-button :loading="busy" :disabled="!turns.length || done || !!pending || scanning" @click="finish">
           出推荐方案
         </el-button>
         <!-- 对话一滚，人设卡就跑上去了；而这个按钮正是「每轮之间」最常用的 -->
@@ -653,9 +679,9 @@ watch(() => streaming.value?.speech, async () => {
     </div>
 
     <!-- 敏感度扫描（P6）：结果或正在跑的任务 —— 点一下回到那张表 -->
-    <div v-if="neg && (sensitivity || neg.sensitivity_job_id)" class="sens-line"
+    <div v-if="neg && (sensitivity || scanning)" class="sens-line"
          @click="sensitivityOpen = true">
-      <template v-if="neg.sensitivity_job_id && !sensitivity">
+      <template v-if="scanning">
         敏感度扫描正在跑（约 1–2 分钟），点开看进度
       </template>
       <template v-else>
@@ -947,7 +973,9 @@ watch(() => streaming.value?.speech, async () => {
     <NegotiationHistoryDialog v-model="historyOpen" :case-id="caseId" @open="openHistory" />
     <ForkCompare v-model="forkCompareOpen" :source="forkSource" />
     <SensitivityDialog v-model="sensitivityOpen" :negotiation="neg"
-                       @updated="onSensitivityUpdated" />
+                       @started="onScanStarted"
+                       @updated="onSensitivityUpdated"
+                       @failed="onScanFailed" />
 
     <!-- 改人设弹窗 -->
     <el-dialog v-model="editDialog" :title="`改人设 · ${editForm.name}`" width="560px">

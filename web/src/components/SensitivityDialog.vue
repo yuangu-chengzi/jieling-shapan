@@ -18,7 +18,7 @@ const props = defineProps({
   negotiation: { type: Object, default: null },
 })
 const open = defineModel({ type: Boolean, default: false })
-const emit = defineEmits(['updated'])
+const emit = defineEmits(['updated', 'started', 'failed'])
 
 const roles = computed(() => Object.keys(props.negotiation?.personas || {}))
 const party = ref('')
@@ -138,10 +138,12 @@ async function scan() {
       ElMessage({ message: '这一场已有扫描在跑，接着看它的进度', type: 'info' })
     }
     jobId.value = res.job_id
+    emit('started', res.job_id)
     await poll(res.job_id)
   } catch (e) {
     error.value = e.message
     running.value = false
+    emit('failed')
   }
 }
 
@@ -165,6 +167,7 @@ watch(open, (v) => {
     poll(neg.sensitivity_job_id).catch((e) => {
       error.value = e.message
       running.value = false
+      emit('failed')
     })
   } else if (!result.value) {
     resetDefaults()
@@ -219,7 +222,7 @@ watch(open, (v) => {
       <el-progress :percentage="pct" :stroke-width="10" />
       <div class="ss-hint">
         任务在后台 worker 里跑，关掉这个窗口也会继续；重新打开会接着显示。
-        扫描期间「下一轮」会排队。若一直停在「已排队」，检查队列 worker 是否启动
+        扫描期间「下一轮 / 出推荐方案」会暂时不可用。若一直停在「已排队」，检查队列 worker 是否启动
         （<code>python ai/worker.py</code>）。
       </div>
     </div>

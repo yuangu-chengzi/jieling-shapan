@@ -11,6 +11,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
+import { similar } from '../similar'
 
 const props = defineProps({
   caseId: { type: String, required: true },
@@ -58,35 +59,9 @@ async function remove(n) {
 const finished = computed(() =>
   items.value.filter((x) => x.has_recommendation).slice().reverse())
 
-/**
- * 争点名的归并。
- *
- * ⚠️ 不同场次归纳出来的争点名**不一定一样** —— 实测同一件事，
- * 一场写成「修复工期与验收」，另一场写成「修复方案及验收」。
- * 不归并的话，对比表会出现两行各只有一半数据，等于没法比。
- *
- * 归并靠二字片段的重复度（不引第三方库）。**归并后把几种叫法都列出来**，
- * 免得调解员以为那是两个不同的争点。
- */
-function similar(a, b) {
-  if (a === b) return true
-  // ⚠️ 短词吞长词：二字片段对子串天然是 1.0 ——「支付方式与期限」和「期限」
-  //    会被并成一行。短的那个不到长的一半就不算（和 ai/app/sensitivity.py 同一套）。
-  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a]
-  if (shorter.length >= 2 && longer.includes(shorter)
-      && shorter.length / longer.length < 0.5) return false
-  const grams = (s) => {
-    const o = new Set()
-    for (let i = 0; i < s.length - 1; i++) o.add(s.slice(i, i + 2))
-    return o
-  }
-  const A = grams(a)
-  const B = grams(b)
-  if (!A.size || !B.size) return false
-  let hit = 0
-  for (const g of A) if (B.has(g)) hit++
-  return hit / Math.min(A.size, B.size) >= 0.3
-}
+// 争点名的归并规则在 ../similar.js —— 和敏感度扫描、分叉对比共用一套。
+// 不同场次可能把同一件事写成「修复工期与验收 / 修复方案及验收」，
+// 不归并的话对比表会出现两行各只有一半数据。
 
 const issueGroups = computed(() => {
   const groups = []

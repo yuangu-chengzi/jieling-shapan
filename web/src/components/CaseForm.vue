@@ -9,13 +9,6 @@ defineProps({
   allowRemoveParty: { type: Boolean, default: false },
 })
 
-function addParty() {
-  const n = model.value.parties.length + 1
-  model.value.parties.push({
-    role: n === 1 ? '甲方' : n === 2 ? '乙方' : `第${n}方`,
-    name: '', position: '', bottom_line: '', life_situation: [], notes: '',
-  })
-}
 function removeParty(i) {
   model.value.parties.splice(i, 1)
 }
@@ -75,9 +68,10 @@ function removeParty(i) {
       </el-form-item>
     </div>
 
-    <el-button v-if="allowRemoveParty && model.parties.length < 4" link type="primary" @click="addParty">
-      + 再加一方
-    </el-button>
+    <div class="hint" style="margin-bottom: 10px">
+      对抗预演目前只支持<b>两方</b>当事人。三方调解要先扩展编排层，
+      在那之前加进来也跑不了 —— 先按两方录，第三方的诉求写进案情或备注。
+    </div>
   </el-form>
 </template>
 

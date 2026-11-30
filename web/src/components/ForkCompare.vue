@@ -8,6 +8,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import { similar } from '../similar'
 import ForkDialog from './ForkDialog.vue'
 
 const props = defineProps({
@@ -31,12 +32,17 @@ const branchTurns = (b) => (b?.turns || []).slice(b?.fork_at || 0)
 const sharedTurns = computed(() =>
   branches.value.length ? (branches.value[0].turns || []).slice(0, branches.value[0].fork_at) : [])
 
-/** 两支唯一不同的那个人设 */
+/** 两支唯一不同的那个人设 —— 立场、底线、备注任一不同都算 */
 const roleKey = computed(() => {
   const [a, b] = branches.value
   if (!a || !b) return ''
-  return Object.keys(a.personas || {}).find((k) =>
-    (a.personas[k]?.bottom_line || '') !== (b.personas[k]?.bottom_line || '')) || ''
+  return Object.keys(a.personas || {}).find((k) => {
+    const x = a.personas[k] || {}
+    const y = b.personas[k] || {}
+    return (x.bottom_line || '') !== (y.bottom_line || '')
+      || (x.position || '') !== (y.position || '')
+      || (x.notes || '') !== (y.notes || '')
+  }) || ''
 })
 
 const canStep = (b) =>
@@ -48,16 +54,24 @@ const bothDone = computed(() =>
 
 const zopaRows = computed(() => {
   if (!bothDone.value) return []
-  const names = []
+  // 两支对同一争点的叫法可能不同（「鉴定费分摊 / 鉴定费分担」），
+  // 用和历次对比、敏感度扫描同一套归并规则，否则会出现两行各缺一半。
+  const groups = []
   for (const b of branches.value) {
     for (const z of b.recommendation.zopa || []) {
-      if (!names.includes(z.issue)) names.push(z.issue)
+      let g = groups.find((x) => similar(x.label, z.issue))
+      if (!g) {
+        g = { label: z.issue, names: [z.issue] }
+        groups.push(g)
+      } else if (!g.names.includes(z.issue)) {
+        g.names.push(z.issue)
+      }
     }
   }
-  return names.map((issue) => ({
-    issue,
+  return groups.map((g) => ({
+    issue: g.label,
     cells: branches.value.map((b) =>
-      (b.recommendation.zopa || []).find((z) => z.issue === issue) || null),
+      (b.recommendation.zopa || []).find((z) => g.names.includes(z.issue)) || null),
   }))
 })
 
@@ -103,6 +117,7 @@ async function doFinish(i) {
 }
 
 async function step(b) {
+  if (busy[b.neg_id]) return
   const i = branches.value.indexOf(b)
   busy[b.neg_id] = true
   try {
@@ -115,6 +130,7 @@ async function step(b) {
 }
 
 async function finish(b) {
+  if (busy[b.neg_id]) return
   const i = branches.value.indexOf(b)
   busy[b.neg_id] = true
   try {
@@ -128,6 +144,7 @@ async function finish(b) {
 
 /** 一支跑到终点：到轮数上限就自动出推荐方案。 */
 async function runToEnd(b) {
+  if (busy[b.neg_id]) return
   const i = branches.value.indexOf(b)
   busy[b.neg_id] = true
   try {
@@ -150,7 +167,7 @@ async function runToEnd(b) {
 async function stepBoth() {
   for (let i = 0; i < branches.value.length; i++) {
     const b = branches.value[i]
-    if (!canStep(b)) continue
+    if (!canStep(b) || busy[b.neg_id]) continue
     busy[b.neg_id] = true
     try {
       await doStep(i)
@@ -164,6 +181,7 @@ async function stepBoth() {
 }
 
 async function resume(b, decision) {
+  if (busy[b.neg_id]) return
   const i = branches.value.indexOf(b)
   busy[b.neg_id] = true
   try {
@@ -189,7 +207,7 @@ async function resume(b, decision) {
       <div class="fk-top">
         <div class="fk-note">
           同一条对话历史的前 <b>{{ branches[0].fork_at }}</b> 句 → 两条未来。
-          差别只在<b>{{ roleKey }}</b>的立场 / 底线。
+          差别只在<b>{{ roleKey || '一方' }}</b>的立场 / 底线。
           <span class="fk-shared" @click="sharedOpen = !sharedOpen">
             {{ sharedOpen ? '收起共同历史 ▴' : '看共同历史 ▾' }}
           </span>

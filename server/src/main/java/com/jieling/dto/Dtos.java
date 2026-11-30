@@ -29,10 +29,14 @@ public final class Dtos {
     public record CaseCreate(
             @NotBlank @Size(max = 80) String title,
             String summary,
-            @NotNull @Size(min = 2, max = 4) List<Party> parties
+            // ⚠️ 编排层目前只支持两方；在接口层就卡住，别等预演第一步才报错
+            @NotNull @Size(min = 2, max = 2,
+                    message = "对抗预演目前只支持两方当事人") List<Party> parties
     ) {}
 
-    public record CasePatch(String title, String summary, List<Party> parties) {}
+    public record CasePatch(String title, String summary,
+                            @Size(max = 2, message = "对抗预演目前只支持两方当事人")
+                            List<Party> parties) {}
 
     /** 让模型给某一方的底线补一个具体数字。role 指明补谁。 */
     public record BottomLineAsk(@NotBlank String role) {}

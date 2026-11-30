@@ -74,8 +74,11 @@ public class NegotiationService {
 
         // 人设从案子里的当事人初始化
         ObjectNode personas = caseService.personasOf(c);
-        if (personas.size() < 2) {
-            throw new IllegalArgumentException("至少要两方当事人");
+        // ⚠️ 编排层目前只画了两方；三方要先泛化 speaker/audit 节点。
+        //    在创建预演时就拒绝，别让它到「第一步」才由 Python 报 400。
+        if (personas.size() != 2) {
+            throw new IllegalArgumentException(
+                    "对抗预演目前只支持两方当事人（这个案子有 " + personas.size() + " 方）");
         }
 
         String id = "n_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
@@ -233,6 +236,7 @@ public class NegotiationService {
     public Map<String, Object> fork(String negId, Dtos.ForkCreate req) {
         NegotiationEntity src = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        requireTwoParties(src);
         JsonNode turnsNode = caseService.parse(src.getTurnsJson());
         if (!turnsNode.isArray()) {
             throw new IllegalArgumentException("这场预演的对话记录坏了");
@@ -324,6 +328,7 @@ public class NegotiationService {
     public Map<String, Object> startFinishJob(String negId) throws Exception {
         NegotiationEntity e = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        requireTwoParties(e);
         if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
             throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
         }
@@ -455,6 +460,7 @@ public class NegotiationService {
         synchronized (scanLocks.computeIfAbsent(negId, k -> new Object())) {
             NegotiationEntity e = repo.findById(negId)
                     .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+            requireTwoParties(e);
             if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
                 throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
             }
@@ -802,6 +808,7 @@ public class NegotiationService {
         }
         NegotiationEntity e = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        requireTwoParties(e);
         if (e.getPendingJson() == null || e.getPendingJson().isBlank()) {
             throw new IllegalArgumentException("没有待处理的越界让步");
         }
@@ -850,9 +857,19 @@ public class NegotiationService {
         return true;
     }
 
+    /** 编排层只支持两方 —— 在入口统一拦，别让 Python 到任务执行时才 400。 */
+    private void requireTwoParties(NegotiationEntity e) {
+        int n = caseService.parse(e.getPersonasJson()).size();
+        if (n != 2) {
+            throw new IllegalArgumentException(
+                    "对抗预演目前只支持两方当事人（这场有 " + n + " 方）");
+        }
+    }
+
     private NegotiationEntity loadForStep(String negId) {
         NegotiationEntity e = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        requireTwoParties(e);
         if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
             throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
         }
@@ -893,6 +910,7 @@ public class NegotiationService {
     public Map<String, Object> finish(String negId) throws Exception {
         NegotiationEntity e = repo.findById(negId)
                 .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        requireTwoParties(e);
         if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
             throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
         }

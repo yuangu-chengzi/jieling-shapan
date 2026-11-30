@@ -124,6 +124,32 @@ def test_claim_skips_job_with_fresh_heartbeat():
         jobs.STREAM, jobs.GROUP = old
 
 
+def test_redis_failure_is_retried():
+    """Redis 晚于 Python 启动时，失败不能被缓存一辈子。"""
+    import app.redisconn as rc
+
+    old_connect = rc.connect
+    old_client, old_retry = jobs._client, jobs._next_retry
+    calls = []
+
+    def flaky(env, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("Redis 还没起")
+        return "fake-client"
+
+    rc.connect = flaky
+    jobs._client, jobs._next_retry = None, 0.0
+    try:
+        assert jobs.client() is None, "第一次应该连不上"
+        jobs._next_retry = 0.0      # 模拟过了 30 秒冷却
+        assert jobs.client() == "fake-client", "第二次应该重试成功"
+        assert jobs._client == "fake-client"
+    finally:
+        rc.connect = old_connect
+        jobs._client, jobs._next_retry = old_client, old_retry
+
+
 def test_worker_acks_job_without_id():
     """没有 job_id 的任务：写不了结果、也心跳不了 —— 直接 ack，别卡队列。"""
     import worker

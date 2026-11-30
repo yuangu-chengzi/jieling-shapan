@@ -46,14 +46,18 @@ JOB_KEY = "jieling:job:{job_id}"
 TTL_SECONDS = 3600
 
 _client = None
-_client_ready = False
+#: 上次连接失败的时间点。Redis 晚于 Python 启动时，别把失败缓存一辈子。
+_next_retry = 0.0
+_RETRY_SECONDS = 30.0
 
 
 def client():
-    global _client, _client_ready
-    if _client_ready:
+    global _client, _next_retry
+    if _client is not None:
         return _client
-    _client_ready = True
+    now = time.time()
+    if now < _next_retry:
+        return None
     try:
         from .llm import load_env
         from .redisconn import connect
@@ -63,6 +67,7 @@ def client():
     except Exception as exc:  # noqa: BLE001
         log.warning("任务队列不可用（Redis 连不上）：%s", exc)
         _client = None
+        _next_retry = now + _RETRY_SECONDS
     return _client
 
 
