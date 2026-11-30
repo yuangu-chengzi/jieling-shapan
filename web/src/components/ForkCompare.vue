@@ -310,6 +310,11 @@ async function resume(b, decision) {
             </tr>
           </tbody>
         </table>
+        <div v-if="zopaRows.length" class="fk-legend">
+          <span class="fk-ov ov-ok">有</span> 两边有共同可接受的点
+          <span class="fk-ov ov-bad">没有</span> 两边最低 / 最高没有交集
+          <span class="fk-ov ov-warn">需要新变量</span> 单靠这个争点谈不成，得加新条件
+        </div>
         <div v-else class="hint">两支都还没给出逐争点判定。</div>
       </div>
     </template>
@@ -397,4 +402,10 @@ async function resume(b, decision) {
 .ov-warn { background: var(--warn-soft); color: var(--warn-fg); border-color: var(--warn-line); }
 .ov-bad { background: var(--bad-soft); color: var(--bad-fg); border-color: var(--bad-line); }
 .fk-zdet { margin-top: 4px; color: var(--text-3); line-height: 1.6; }
+.fk-legend {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  font-size: 11px; color: var(--text-3); margin-top: 8px;
+}
+.fk-legend .fk-ov { margin-left: 8px; }
+.fk-legend .fk-ov:first-child { margin-left: 0; }
 </style>

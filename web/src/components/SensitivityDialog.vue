@@ -304,10 +304,10 @@ watch(open, (v) => {
       </table>
 
       <div class="ss-legend">
-        <span class="ss-ov ov-ok">有</span> 有重合
-        <span class="ss-ov ov-bad">没有</span> 无重合
-        <span class="ss-ov ov-warn">要新变量</span> 需引入其他条件
-        <span class="ss-ov ov-none">—</span> 这次没提这个争点
+        <span class="ss-ov ov-ok">有</span> 两边有共同可接受的点
+        <span class="ss-ov ov-bad">没有</span> 两边最低 / 最高没有交集
+        <span class="ss-ov ov-warn">要新变量</span> 单靠这个争点谈不成，得加新条件（分期、第三方、替代方案）
+        <span class="ss-ov ov-none">—</span> 这次没提这个争点，不是「没有」
       </div>
 
       <el-tabs v-model="detailTab" class="ss-detail">
