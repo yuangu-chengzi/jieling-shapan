@@ -19,8 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.assistant import (_GUESS, _cn_to_int, _CITE, check_citations,
-                           strip_markdown)
+from app.assistant import (_GUESS, _cn_to_int, _CITE, answer, build_user,
+                           check_citations, strip_markdown)
 from app.rag import statutes as law_rag
 from app.rag.statutes import Statute
 
@@ -87,6 +87,68 @@ def test_direct_lookup_by_number():
     assert s is not None
     assert s.article_no == 288
     assert "相邻" in s.text
+
+
+# ── 上下文：起点方案 vs 推荐方案 ────────────────────────────────────
+
+def test_prompt_separates_negotiated_plan_and_recommendation():
+    """2026-11-30 用户实测：问「推荐方案有什么问题」，助手拿本轮预演谈的方案冒充。
+
+    提示词里必须把两份方案分开叫，并且先出起点方案、后出推荐方案。
+    """
+    text = build_user(
+        "这个推荐方案有什么问题",
+        case={"title": "漏水", "summary": "楼上漏水", "parties": []},
+        plan=[{"clause_id": "1", "text": "乙方赔偿两千"}],
+        recommendation={
+            "plan": [{"clause_id": "1", "text": "乙方赔偿一千八"}],
+            "why": "第 2 轮乙方松口",
+            "unresolved": ["道歉"],
+            "next_move": "先确认金额",
+            "caution": [{"kind": "要先确认", "message": "第1条碰到乙方底线"}],
+        },
+        sources=[],
+    )
+    assert "本轮预演谈的方案" in text
+    assert "分析师刚出的推荐方案" in text
+    assert "两千" in text and "一千八" in text
+    assert "要先确认" in text
+    assert text.index("本轮预演谈的方案") < text.index("分析师刚出的推荐方案")
+
+
+def test_prompt_says_recommendation_is_missing():
+    """没有推荐方案时，必须给它一句「还没有」，并禁止拿起点方案顶上。"""
+    text = build_user(
+        "推荐方案呢",
+        case={"title": "漏水", "summary": "", "parties": []},
+        plan=[{"clause_id": "1", "text": "起点方案"}],
+        sources=[],
+    )
+    assert "还没有" in text
+    assert "不要拿起点方案顶上" in text
+
+
+class _CaptureClient:
+    def __init__(self):
+        self.user = ""
+
+    def chat(self, system, user, **kwargs):
+        self.user = user
+        return "推荐方案第5条需要先确认一下。"
+
+
+def test_answer_includes_recommendation_and_allows_its_clause_numbers():
+    """推荐方案里的条款号不能被误报成「编造的法条」。"""
+    client = _CaptureClient()
+    out = answer(
+        client, "推荐方案第5条有问题吗",
+        case={"title": "漏水", "summary": "", "parties": []},
+        plan=[{"clause_id": "1", "text": "起点方案"}],
+        recommendation={"plan": [{"clause_id": "5", "text": "推荐条款"}]},
+    )
+    assert "分析师刚出的推荐方案" in client.user
+    assert "推荐条款" in client.user
+    assert not any("没核对上的条号" in w for w in out.warnings), out.warnings
 
 
 # ── 闸门三：预测当事人反应 ──────────────────────────────────────────

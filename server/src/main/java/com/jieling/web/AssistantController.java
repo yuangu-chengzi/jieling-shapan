@@ -79,7 +79,7 @@ public class AssistantController {
         SseEmitter emitter = new SseEmitter(120_000L);
         Thread t = new Thread(() -> {
             try {
-                service.chatStream(sessionId, req.question(), ev -> {
+                service.chatStream(sessionId, req.question(), req.negId(), ev -> {
                     try {
                         emitter.send(SseEmitter.event().data(ev, MediaType.APPLICATION_JSON));
                     } catch (Exception ex) {

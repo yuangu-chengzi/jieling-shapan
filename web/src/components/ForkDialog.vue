@@ -49,7 +49,7 @@ function fillFrom(roleKey) {
 watch(open, (v) => {
   if (!v || !props.neg) return
   error.value = ''
-  role.value = roleKeys.value.includes('乙方') ? '乙方' : roleKeys.value[0]
+  role.value = roleKeys.value[0] || roleKeys.value[1] || ''
   forkRound.value = Math.max(1, roundsDone.value)
   targetRounds.value = Math.min(12,
     Math.max(props.neg.max_rounds || 6, forkRound.value + 2))
@@ -64,11 +64,13 @@ async function submit() {
   const a = variants[0].bottom_line.trim()
   const b = variants[1].bottom_line.trim()
   if (!a || !b) {
-    error.value = '两支都要写底线 —— 这是它们唯一的差别'
+    error.value = '两支都要写底线 —— 底线是它们的底，不能空着'
     return
   }
-  if (a === b) {
-    error.value = '两支的底线一样，分叉没有意义 —— 改一个数字再开'
+  const ap = variants[0].position.trim()
+  const bp = variants[1].position.trim()
+  if (a === b && ap === bp) {
+    error.value = '两支的公开立场和底线都一样，分叉没有意义 —— 至少改一处'
     return
   }
   if (forkRound.value < 1) {

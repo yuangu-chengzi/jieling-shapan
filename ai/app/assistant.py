@@ -46,9 +46,21 @@ SYS_ASSISTANT = """你是「解铃沙盘」里的助手，服务对象是**人�
 3. **给方向** —— 预演卡住时，指出**调解员下一步可以做的一件具体事**
    （换个争点试、把某条的条件问实、先单独确认某个折中）。
 
+## 上下文里有两种方案，别搞混
+
+- 「本轮预演谈的方案」= 调解员摆上桌的**起点方案**。
+- 「分析师刚出的推荐方案」= 预演跑完后分析师写的**一份新方案**。
+
+问推荐方案时，只能用后者。如果后者写着「还没有」，就直接说「还没出推荐方案」，
+**绝对不能拿起点方案冒充，更不能凭印象编一份**。
+推荐方案也是模型写的，可能有问题；你可以指出代码标出的问题（caution）和「还没解决」，
+但不要替它重写条款。
+
 ## 绝对不能做的（做了就是错的）
 
 - **不要写方案条款。** 一句都不要。那是调解员的工作，而且预演才是检验方案的地方。
+  即使调解员问「你会怎么改 / 给个建议」，也只说方向（先确认哪一条、哪类风险、
+  先问谁），不要写出具体条款、金额或期限。
 - **不要预测当事人会不会接受。** 预演给的判断本身就不稳，你再说一遍等于加噪声。
   - ❌ 不许写：「孙某八成会打回」「他应该能接受」「对方肯定不会同意」
     「这样写他多半会松口」「估计会反对」
@@ -72,7 +84,7 @@ SYS_ASSISTANT = """你是「解铃沙盘」里的助手，服务对象是**人�
 这个界面上不渲染，星号会原样显示出来，看起来像乱码。要分句就用中文标点。
 """
 
-USER_ASSISTANT = """{case_block}{stage_block}{plan_block}{find_block}{talk_block}
+USER_ASSISTANT = """{case_block}{stage_block}{plan_block}{rec_block}{find_block}{talk_block}
 参考条文（**只能引用这里的条号**）：
 {sources}
 
@@ -151,6 +163,7 @@ def build_user(
     *,
     case: dict | None = None,
     plan: list[dict] | None = None,
+    recommendation: dict | None = None,
     findings: list[dict] | None = None,
     turns: list[dict] | None = None,
     stage: str = "",
@@ -167,11 +180,36 @@ def build_user(
         "案子", f"{case.get('title','')}。{case.get('summary','')} {parties}".strip())
     stage_block = _block("调解员现在在哪一步", stage)
     plan_block = _block(
-        "当前方案",
+        "本轮预演谈的方案（起点方案，不是推荐方案）",
         "；".join(f"第{c.get('clause_id','')}条 {c.get('text','')}"
                  for c in (plan or []) if c.get("text")))
+
+    rec = recommendation or {}
+    rec_plan = "；".join(
+        f"第{c.get('clause_id','')}条 {c.get('text','')}"
+        for c in (rec.get("plan") or []) if c.get("text"))
+    if rec_plan:
+        extras = []
+        if rec.get("why"):
+            extras.append("为什么：" + str(rec["why"]))
+        if rec.get("unresolved"):
+            extras.append("还没解决：" + "；".join(map(str, rec["unresolved"])))
+        if rec.get("next_move"):
+            extras.append("下一步：" + str(rec["next_move"]))
+        caution = "；".join(
+            f"【{f.get('kind','')}】{f.get('message','')}"
+            for f in (rec.get("caution") or []) if f.get("message"))
+        if caution:
+            extras.append("代码标出的问题：" + caution)
+        rec_block = _block(
+            "分析师刚出的推荐方案（这是另一份新方案，不是上面那份起点方案）",
+            "；".join([rec_plan] + extras))
+    else:
+        rec_block = ("分析师刚出的推荐方案：还没有。"
+                     "如果调解员问推荐方案，直接说还没出，不要拿起点方案顶上。\n")
+
     find_block = _block(
-        "方案体检已经标出来的问题",
+        "代码扫出来的问题（针对推荐方案）",
         "；".join(f"【{f.get('kind','')}】{f.get('message','')}"
                  for f in (findings or []) if f.get("message")))
     # ⚠️ 2026-11-22：原来只给「第 N 句」这个数字，助手只能答「卡在第四句」，
@@ -188,7 +226,8 @@ def build_user(
 
     return USER_ASSISTANT.format(
         case_block=case_block, stage_block=stage_block, plan_block=plan_block,
-        find_block=find_block, talk_block=talk_block, sources=src, question=question)
+        rec_block=rec_block, find_block=find_block, talk_block=talk_block,
+        sources=src, question=question)
 
 
 def check_citations(reply: str, allowed: list, plan_max: int = 0) -> list[str]:
@@ -218,6 +257,7 @@ def check_citations(reply: str, allowed: list, plan_max: int = 0) -> list[str]:
 
 def answer(client: MaaSClient, question: str, *, history: list[dict] | None = None,
            case: dict | None = None, plan: list[dict] | None = None,
+           recommendation: dict | None = None,
            findings: list[dict] | None = None, turns: list[dict] | None = None,
            stage: str = "",
            on_delta=None) -> Answer:
@@ -263,8 +303,9 @@ def answer(client: MaaSClient, question: str, *, history: list[dict] | None = No
         sources = [h.statute for h in hits if h.score >= MIN_SCORE][:4]
 
     system = SYS_ASSISTANT
-    user = build_user(question, case=case, plan=plan, findings=findings,
-                      turns=turns, stage=stage, sources=sources)
+    user = build_user(question, case=case, plan=plan,
+                      recommendation=recommendation,
+                      findings=findings, turns=turns, stage=stage, sources=sources)
 
     # 历史单独拼在 system 之后、user 之前，不塞进 user 里 ——
     # 塞进去会让「参考条文只能引用这里的」这条规则离用户的话太远。
@@ -286,9 +327,13 @@ def answer(client: MaaSClient, question: str, *, history: list[dict] | None = No
         "chapter": s.chapter,
     } for s in sources]
 
-    bad = check_citations(out.reply, sources,
-                          plan_max=max((int(c.get('clause_id', 0)) for c in (plan or [])),
-                                       default=0))
+    plan_max = 0
+    for c in list(plan or []) + list((recommendation or {}).get("plan") or []):
+        try:
+            plan_max = max(plan_max, int(c.get("clause_id", 0)))
+        except (TypeError, ValueError):
+            continue
+    bad = check_citations(out.reply, sources, plan_max=plan_max)
     if bad:
         # ⚠️ 不改写回答 —— 改了就变成我们替它编。
         # 但必须让调解员知道：这句话里的条号没核对上。

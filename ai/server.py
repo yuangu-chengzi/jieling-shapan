@@ -1109,6 +1109,8 @@ class AssistantIn(BaseModel):
     history: list[dict] = Field(default_factory=list)
     case: dict = Field(default_factory=dict)
     plan: list[ClauseIn] = Field(default_factory=list)
+    #: 分析师刚出的推荐方案（和起点方案是两份东西）。空 = 还没出
+    recommendation: dict = Field(default_factory=dict)
     findings: list[dict] = Field(default_factory=list)
     #: 最近几轮的原话。给了它，助手才能说「他第四句说的『你这不叫宽限』」，
     #: 而不是「预演卡在第四句」
@@ -1142,6 +1144,7 @@ def internal_assistant_chat(body: AssistantIn):
                 history=body.history,
                 case=body.case,
                 plan=[c.model_dump() for c in body.plan],
+                recommendation=body.recommendation,
                 findings=body.findings,
                 turns=body.turns,
                 stage=body.stage,

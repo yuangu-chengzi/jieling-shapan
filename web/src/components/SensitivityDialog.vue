@@ -41,7 +41,7 @@ const bottomLine = computed(() => persona.value?.bottom_line || '')
 
 function resetDefaults() {
   if (!party.value && roles.value.length) {
-    party.value = roles.value[1] || roles.value[0]
+    party.value = roles.value[0] || roles.value[1]
   }
   values.value = defaultBottomLines(bottomLine.value)
 }
@@ -159,7 +159,7 @@ watch(open, (v) => {
   jobId.value = neg?.sensitivity_job_id || ''
   progress.value = null
   if (!party.value && roles.value.length) {
-    party.value = roles.value[1] || roles.value[0]
+    party.value = roles.value[0] || roles.value[1]
   }
   if (neg?.sensitivity_job_id) {
     // 上次没看完的扫描还在跑：接着看，不要重开一个

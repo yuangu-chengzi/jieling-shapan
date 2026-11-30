@@ -123,8 +123,14 @@ public final class Dtos {
     /** 让助手从一段描述里整理出案子。 */
     public record CaseDraftAsk(@NotBlank @Size(max = 2000) String text) {}
 
-    /** 问助手一句话。上下文由 Java 从库里拼，前端**不用也不能**塞自己的判断进去。 */
-    public record AssistantAsk(@NotBlank @Size(max = 500) String question) {}
+    /**
+     * 问助手一句话。上下文由 Java 从库里拼，前端**不用也不能**塞自己的判断进去。
+     *
+     * <p>`negId` 是调解员当前正在看的那场预演 —— 助手要靠它区分
+     * 「本轮谈的方案」和「分析师刚出的推荐方案」。可空（主页/案子列表的助手）。
+     */
+    public record AssistantAsk(@NotBlank @Size(max = 500) String question,
+                               @Size(max = 40) String negId) {}
 
     /**
      * 查法条 / 类案。

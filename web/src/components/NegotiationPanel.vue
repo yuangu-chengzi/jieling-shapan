@@ -23,7 +23,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['revised', 'pick-plan', 'ask-options', 'write-own',
-  'started', 'reset', 'plan-saved'])
+  'started', 'reset', 'plan-saved', 'active'])
 
 const neg = ref(null)
 const busy = ref(false)
@@ -334,8 +334,10 @@ onMounted(() => {
 })
 onBeforeUnmount(stopProgressPoll)
 
-// 打开另一场 / 从历史切过来时，立刻看一次进度
-watch(() => neg.value?.neg_id, () => {
+// 打开另一场 / 从历史切过来时，立刻看一次进度，并告诉外面「现在看的是哪一场」——
+// 助手的上下文要靠它区分「本轮方案」和「推荐方案」
+watch(() => neg.value?.neg_id, (id) => {
+  emit('active', id || '')
   background.value = null
   pollProgress()
 })

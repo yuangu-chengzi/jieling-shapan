@@ -158,15 +158,17 @@ export const api = {
 
   /**
    * 问助手。流式，`onDelta(text)` 收到的是**增量片段**（不是整句）。
+   * `negId` 是调解员当前看的那场预演 —— 助手靠它拿到「推荐方案」，
+   * 不带就只能按最新一场猜（会拿起点方案冒充推荐方案）。
    * 返回最终那条（含 `sources` = 代码查出来的法条原文，和 `warnings`）。
    */
-  askAssistant: (sessionId, question, onDelta) => {
+  askAssistant: (sessionId, question, onDelta, negId = '') => {
     let final = null
     return readStream(`/assistant/sessions/${sessionId}/ask`, (ev) => {
       if (ev.type === 'delta') onDelta(ev.text)
       else if (ev.type === 'done') final = ev
       else if (ev.type === 'error') throw new Error(ev.message || '助手没有回答')
-    }, { body: JSON.stringify({ question }) }).then(() => {
+    }, { body: JSON.stringify({ question, neg_id: negId }) }).then(() => {
       if (!final) throw new Error('助手没有回答')
       return final
     })

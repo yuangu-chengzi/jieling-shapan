@@ -20,6 +20,8 @@ const props = defineProps({
   caseId: { type: String, default: null },
   /** 当前会话。**由外面管**，这样同一个案子里关掉再打开还是同一场（2026-11-24） */
   sessionId: { type: String, default: '' },
+  /** 调解员当前看的那场预演；可空（案子列表/主页的助手） */
+  negId: { type: String, default: '' },
 })
 const open = defineModel({ type: Boolean, default: false })
 // 助手抽屉里也放两个入口（2026-11-22）：原来它们挤在方案面板的标题行里，
@@ -207,7 +209,7 @@ async function send(text) {
     const final = await api.askAssistant(sid, q, (t) => {
       live.value += t
       scrollDown()
-    })
+    }, props.negId)
     live.value = ''
     messages.value.push(final)
   } catch (e) {

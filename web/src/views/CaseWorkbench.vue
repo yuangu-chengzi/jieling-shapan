@@ -44,6 +44,8 @@ const assistantOpen = ref(false)
  * 退出案子（点「← 案子列表」）就清掉，再进来是新的一场（2026-11-24 用户要求）。
  */
 const assistantSession = ref('')
+/** 调解员当前看的那场预演 —— 助手靠它找推荐方案 */
+const activeNegId = ref('')
 function backToList() {
   assistantSession.value = ''
   emit('back')
@@ -361,6 +363,7 @@ onMounted(load)
               @started="onNegStarted"
               @reset="onNegReset"
               @plan-saved="onPlanSaved"
+              @active="activeNegId = $event"
             />
           </div>
         </div>
@@ -371,7 +374,7 @@ onMounted(load)
     <PlanCheckDialog v-model="checkOpen" :case-id="caseId" :clauses="clauses" />
     <LawSearchDialog v-model="lawOpen" :case-id="caseId" :clauses="clauses"
                      :summary="detail?.summary || ''" :initial-tab="lawTab" />
-    <AssistantPanel v-model="assistantOpen" :case-id="caseId"
+    <AssistantPanel v-model="assistantOpen" :case-id="caseId" :neg-id="activeNegId"
                     v-model:session-id="assistantSession"
                     @open-check="assistantOpen = false; checkOpen = true"
                     @open-law="assistantOpen = false; lawTab = 'statutes'; lawOpen = true"

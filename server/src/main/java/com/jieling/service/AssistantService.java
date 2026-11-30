@@ -120,7 +120,7 @@ public class AssistantService {
      * 否则同一句话会被反复重问。助手那句只在成功后才落库 ——
      * 没答完的半句话存下来，下次读出来会是个残句。
      */
-    public void chatStream(String sessionId, String question,
+    public void chatStream(String sessionId, String question, String negId,
                            Consumer<Map<String, Object>> sink) throws Exception {
         AssistantSessionEntity sess = sessionRepo.findById(sessionId)
                 .orElseThrow(() -> new NotFound("没有这个会话：" + sessionId));
@@ -137,14 +137,19 @@ public class AssistantService {
                 .map(m -> Map.of("role", m.getRole(), "content", m.getContent()))
                 .toList());
         if (c != null) {
+            // 调解员当前看的是哪一场；没带 negId 才退回最新一场
+            NegotiationEntity ctx = contextNegotiation(caseId, negId);
             payload.put("case", caseBlock(c));
-            payload.put("plan", currentPlan(caseId));
-            payload.put("findings", latestFindings(caseId));
+            // 两份方案要分开给，提示词里也分开叫 —— 否则助手会拿起点方案
+            // 冒充「推荐方案」，还会嘴硬说自己看得到
+            payload.put("plan", currentPlan(ctx));
+            payload.put("recommendation", recommendation(ctx));
+            payload.put("findings", latestFindings(ctx));
             // ⚠️ 2026-11-22：原来只给「第 N 句」这个数字，助手就只能答
             // 「预演卡在第四句」—— 调解员根本不知道第四句是哪句。
             // 现在把最近几轮的**原话**一起给它，让它引用内容而不是序号。
-            payload.put("turns", recentTurns(caseId));
-            payload.put("stage", stage(caseId));
+            payload.put("turns", recentTurns(ctx));
+            payload.put("stage", stage(ctx));
         }
 
         JsonNode[] finalEvent = new JsonNode[1];
@@ -244,13 +249,55 @@ public class AssistantService {
         return block;
     }
 
-    /** 当前方案 = 最新一版。调解员手写还没存的，助手看不到 —— 这是已知的缺口。 */
-    private List<Map<String, Object>> currentPlan(String caseId) {
-        List<NegotiationEntity> negs = negotiations.findByCaseIdOrderByCreatedAtDesc(caseId);
-        String json = null;
-        if (!negs.isEmpty()) {
-            json = negs.get(0).getPlanJson();
+    /**
+     * 助手要讲的是**调解员当前正在看的那一场**。
+     *
+     * <p>前端会把 `negId` 带上来；没带（主页 / 案子列表的助手）才退回最新一场。
+     * ⚠️ 不能只按「最新一场」猜：用户可能开着旧的推荐方案在看。
+     */
+    private NegotiationEntity contextNegotiation(String caseId, String negId) {
+        if (negId != null && !negId.isBlank()) {
+            Optional<NegotiationEntity> found = negotiations.findById(negId)
+                    .filter(n -> caseId.equals(n.getCaseId()));
+            if (found.isPresent()) {
+                return found.get();
+            }
         }
+        List<NegotiationEntity> negs = negotiations.findByCaseIdOrderByCreatedAtDesc(caseId);
+        return negs.isEmpty() ? null : negs.get(0);
+    }
+
+    /** 本轮预演谈的方案（起点方案）。 */
+    private List<Map<String, Object>> currentPlan(NegotiationEntity n) {
+        return clauses(n == null ? null : n.getPlanJson());
+    }
+
+    /**
+     * 分析师刚出的推荐方案 —— 和起点方案是**两份不同的东西**。
+     *
+     * <p>⚠️ 只放 plan / why / unresolved / next_move / caution，**不放 zopa 的金额**：
+     * 接受区间是模拟出来的，助手拿它当事实说会误导人。
+     * 没有推荐方案就返回空 Map，提示词里会明确告诉它「还没有」。
+     */
+    private Map<String, Object> recommendation(NegotiationEntity n) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (n == null) {
+            return out;
+        }
+        JsonNode rec = cases.parse(n.getRecommendationJson());
+        if (rec == null || rec.isNull() || rec.isEmpty()) {
+            return out;
+        }
+        out.put("plan_label", n.getPlanLabel() == null ? "" : n.getPlanLabel());
+        out.put("plan", clauses(rec.path("plan").toString()));
+        out.put("why", rec.path("why").asText(""));
+        out.put("unresolved", texts(rec.path("unresolved")));
+        out.put("next_move", rec.path("next_move").asText(""));
+        out.put("caution", findings(rec.path("caution")));
+        return out;
+    }
+
+    private List<Map<String, Object>> clauses(String json) {
         List<Map<String, Object>> out = new ArrayList<>();
         if (json == null) {
             return out;
@@ -268,46 +315,52 @@ public class AssistantService {
         return out;
     }
 
-    /**
-     * 最近一次推荐方案里标出来的问题。
-     *
-     * <p>⚠️ 只取 `caution`（代码扫出来的四类问题），**不取接受区间和金额** ——
-     * 那些是模拟出来的，本身不稳，助手拿它们当事实说会误导人。
-     */
-    private List<Map<String, Object>> latestFindings(String caseId) {
-        for (NegotiationEntity n : negotiations.findByCaseIdOrderByCreatedAtDesc(caseId)) {
-            JsonNode rec = cases.parse(n.getRecommendationJson());
-            if (rec == null) {
-                continue;
+    private List<String> texts(JsonNode arr) {
+        List<String> out = new ArrayList<>();
+        if (arr != null && arr.isArray()) {
+            for (JsonNode x : arr) {
+                String t = x.asText("");
+                if (!t.isBlank()) {
+                    out.add(t);
+                }
             }
-            JsonNode caution = rec.path("caution");
-            if (!caution.isArray() || caution.isEmpty()) {
-                continue;
-            }
-            List<Map<String, Object>> out = new ArrayList<>();
-            for (JsonNode f : caution) {
+        }
+        return out;
+    }
+
+    private List<Map<String, Object>> findings(JsonNode arr) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (arr != null && arr.isArray()) {
+            for (JsonNode f : arr) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("kind", f.path("kind").asText(""));
                 m.put("message", f.path("message").asText(""));
                 out.add(m);
             }
-            return out;
         }
-        return List.of();
+        return out;
+    }
+
+    /** 代码扫出来的问题（推荐方案里的 caution）。没有推荐方案就是空。 */
+    private List<Map<String, Object>> latestFindings(NegotiationEntity n) {
+        if (n == null) {
+            return List.of();
+        }
+        JsonNode rec = cases.parse(n.getRecommendationJson());
+        return rec == null || rec.isNull() ? List.of() : findings(rec.path("caution"));
     }
 
     /**
-     * 最近一场预演里的原话（最多 8 句，每句截 120 字）。
+     * 这场预演最近的原话（最多 8 句，每句截 120 字）。
      *
      * <p>只给说出口的 `speech`，**不给内部状态** —— 内部立场是模拟出来的，
-     * 助手拿它当事实说会误导人（和 `latestFindings` 只取 `caution` 是同一个理由）。
+     * 助手拿它当事实说会误导人（和 recommendation 只取 caution 是同一个理由）。
      */
-    private List<Map<String, Object>> recentTurns(String caseId) {
-        List<NegotiationEntity> negs = negotiations.findByCaseIdOrderByCreatedAtDesc(caseId);
-        if (negs.isEmpty()) {
+    private List<Map<String, Object>> recentTurns(NegotiationEntity n) {
+        if (n == null) {
             return List.of();
         }
-        JsonNode arr = cases.parse(negs.get(0).getTurnsJson());
+        JsonNode arr = cases.parse(n.getTurnsJson());
         if (arr == null || !arr.isArray()) {
             return List.of();
         }
@@ -328,14 +381,14 @@ public class AssistantService {
         return out;
     }
 
-    private String stage(String caseId) {
-        List<NegotiationEntity> negs = negotiations.findByCaseIdOrderByCreatedAtDesc(caseId);
-        if (negs.isEmpty()) {
+    private String stage(NegotiationEntity n) {
+        if (n == null) {
             return "还没开始预演（在定起点方案）";
         }
-        NegotiationEntity n = negs.get(0);
         if ("done".equals(n.getStatus())) {
-            return "一场预演刚跑完，正在看推荐方案";
+            return n.getRecommendationJson() == null || n.getRecommendationJson().isBlank()
+                    ? "一场预演刚跑完，但还没出推荐方案"
+                    : "一场预演刚跑完，分析师已经出了推荐方案（下面第二份方案）";
         }
         return "预演进行中，第 " + (n.getTurnsJson() == null ? 0
                 : countTurns(n.getTurnsJson())) + " 句";
