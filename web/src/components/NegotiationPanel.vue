@@ -676,9 +676,11 @@ watch(() => streaming.value?.speech, async () => {
         <el-button size="small" :disabled="busy" @click="openEdit(roleKeys[0])">改人设</el-button>
         <!-- P5：同一条历史分两支，只改一个人设 -->
         <el-button size="small" :disabled="busy || !turns.length || !!pending"
+                   title="从当前对话分出去，改一个人的立场或底线，看另一条路怎么走"
                    @click="openForkCompare">分叉实验</el-button>
         <!-- P6：只改一条底线，跑 N 条，看结论在哪翻 -->
         <el-button size="small" :disabled="busy || !!pending"
+                   title="只改一条底线跑几条短预演，测结论稳不稳"
                    @click="sensitivityOpen = true">敏感度扫描</el-button>
         <div class="spacer" />
         <el-button v-if="historyCount" size="small" :disabled="busy" @click="historyOpen = true">

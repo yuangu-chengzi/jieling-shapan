@@ -181,6 +181,7 @@ watch(open, (v) => {
 <template>
   <el-dialog v-model="open" title="敏感度扫描" width="980px" top="4vh">
     <div class="ss-intro">
+      <span class="ss-tagline">测结论稳不稳</span>
       只改<b>一条底线</b>，从这场预演的开头重跑前
       <b>{{ result?.rounds || 2 }} 轮</b>再出一次推荐方案 ——
       看哪条底线一动，逐争点的判断就翻。
@@ -224,11 +225,6 @@ watch(open, (v) => {
     <div v-if="running" class="ss-run">
       <div class="ss-run-text">{{ progressText }}</div>
       <el-progress :percentage="pct" :stroke-width="10" />
-      <div class="ss-hint">
-        扫描在后台跑，关掉这个窗口也会继续；重新打开会接着显示。
-        扫描期间「下一轮 / 出推荐方案」会暂时不可用。
-        若一直停在这里，说明后台服务没启动（<code>python ai/worker.py</code>）。
-      </div>
     </div>
 
     <!-- 结果 -->
@@ -358,6 +354,12 @@ watch(open, (v) => {
 
 <style scoped>
 .ss-intro { font-size: 13px; line-height: 1.8; color: var(--text-2); margin-bottom: 12px; }
+.ss-tagline {
+  display: inline-block; margin-right: 6px; padding: 0 8px;
+  font-size: 11px; line-height: 18px; color: var(--accent-fg);
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  border-radius: 999px;
+}
 .ss-warn { color: var(--text-3); margin-left: 6px; }
 .ss-form { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--surface); }
 .ss-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }

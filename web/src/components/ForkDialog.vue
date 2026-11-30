@@ -106,6 +106,7 @@ async function submit() {
 <template>
   <el-dialog v-model="open" title="分叉实验" width="720px" append-to-body>
     <div class="fd-hd">
+      <span class="fd-tagline">看另一条路怎么走</span>
       同一条对话历史，只改<b>{{ role || '一方' }}</b>的公开立场或底线 ——
       两支的前 <b>{{ maxTurn }}</b> 句完全一样，之后各自往下跑。
     </div>
@@ -133,19 +134,26 @@ async function submit() {
         </el-radio-group>
       </el-form-item>
 
-      <el-form-item v-for="(v, i) in variants" :key="i" :label="`分支 ${i === 0 ? 'A' : 'B'}`">
-        <div class="fd-variant">
-          <span class="fd-label">{{ v.label }}</span>
-          <div class="fd-vfields">
-            <el-input v-model="v.position" type="textarea"
-                      :autosize="{ minRows: 1, maxRows: 2 }"
-                      placeholder="公开立场（对方能听到的）：硬气 / 软化 / 换说法" />
-            <el-input v-model="v.bottom_line" type="textarea"
-                      :autosize="{ minRows: 2, maxRows: 3 }"
-                      placeholder="私密底线：写具体数字，模型才知道停在哪儿" />
+      <div class="fd-vsection">
+        <div v-for="(v, i) in variants" :key="i" class="fd-variant">
+          <div class="fd-vhd">
+            <span class="fd-vname">分支 {{ i === 0 ? 'A' : 'B' }}</span>
+            <span class="fd-tag">{{ v.label }}</span>
+          </div>
+          <div class="fd-fields">
+            <label class="fd-field">
+              <span class="fd-field-name">公开立场</span>
+              <el-input v-model="v.position" type="textarea" :rows="2" resize="none"
+                        placeholder="对方能听到的：硬气 / 软化 / 换说法" />
+            </label>
+            <label class="fd-field">
+              <span class="fd-field-name">私密底线</span>
+              <el-input v-model="v.bottom_line" type="textarea" :rows="2" resize="none"
+                        placeholder="写具体数字，模型才知道停在哪儿" />
+            </label>
           </div>
         </div>
-      </el-form-item>
+      </div>
 
       <el-form-item label="目标轮数">
         <el-input-number v-model="targetRounds" :min="forkRound + 1" :max="12" size="small" />
@@ -168,13 +176,25 @@ async function submit() {
   font-size: 13px; line-height: 1.7; color: var(--text-2);
   background: var(--accent-soft); border-radius: 8px; padding: 10px 12px;
 }
-.fd-variant { display: flex; gap: 8px; width: 100%; align-items: flex-start; }
-.fd-label {
-  flex: 0 0 auto; width: 92px; padding-top: 8px;
-  font-size: 12px; color: var(--text-3); white-space: nowrap;
+/* 和 el-form 的 label-width 对齐；分支头一行放「分支 A + 甲方·原样」 */
+.fd-vsection { padding-left: 92px; margin-bottom: 16px; }
+.fd-variant { margin-bottom: 10px; }
+.fd-vhd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.fd-vname { font-size: 13px; font-weight: 600; color: var(--text); }
+.fd-tag {
+  font-size: 11px; color: var(--accent-fg); background: var(--accent-soft);
+  border: 1px solid var(--accent-line); border-radius: 999px;
+  padding: 0 8px; line-height: 18px;
 }
-.fd-vfields {
-  flex: 1; min-width: 0;
-  display: flex; flex-direction: column; gap: 6px;
+.fd-fields {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.fd-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fd-field-name { font-size: 11px; color: var(--text-3); }
+.fd-tagline {
+  display: inline-block; margin-right: 6px; padding: 0 8px;
+  font-size: 11px; line-height: 18px; color: var(--accent-fg);
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  border-radius: 999px;
 }
 </style>
