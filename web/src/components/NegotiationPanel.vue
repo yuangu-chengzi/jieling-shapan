@@ -891,7 +891,6 @@ watch(() => streaming.value?.speech, async () => {
                          @click="resume('accept')">
                 就这样用
               </el-button>
-              <span class="hint">就这样用，方案里会标「需当面核实」</span>
             </div>
           </div>
         </div>

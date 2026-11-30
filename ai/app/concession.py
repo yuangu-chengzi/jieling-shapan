@@ -140,7 +140,9 @@ def conflicts_bottom_line(conceded: str, bottom_line: str) -> str:
     """
     if not conceded or not bottom_line:
         return ""
-    for seg in re.split(r"[。；;！!？?\n——]+", bottom_line):
+    # ⚠️ 逗号/顿号也要拆：底线条文常写成「赔偿可以谈，但绝不书面道歉」，
+    #    不拆的话「绝不」会和「赔偿」落在同一段，把可谈的赔偿误标成破底线
+    for seg in re.split(r"[。；;！!？?\n——，,、]+", bottom_line):
         if not any(w in seg for w in _STRONG_REFUSAL):
             continue
         for topic, syns in _TOPICS.items():
