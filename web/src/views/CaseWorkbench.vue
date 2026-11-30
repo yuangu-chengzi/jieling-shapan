@@ -293,9 +293,12 @@ onMounted(load)
                     </div>
                   </template>
                   <template v-else>
-                    <span class="cond-tip-txt">没写具体数字，模型会自己编一个</span>
+                    <span class="cond-tip-txt">
+                      底线没写数字 —— AI 会按案情估一个，可能偏，建议你给个范围
+                    </span>
                     <el-button size="small" text :loading="suggestBusy === p.role"
-                               @click="askNumber(p.role)">让 AI 给个数</el-button>
+                               @click="askNumber(p.role)">AI 估一个</el-button>
+                    <el-button size="small" text @click="openEdit">自己写</el-button>
                   </template>
                 </div>
               </div>

@@ -85,7 +85,7 @@ def run_step(client: MaaSClient, job: dict) -> None:
 
     turn = state2.turns[-1] if len(state2.turns) > before else None
     if turn is None:
-        msg = state2.warnings[-1] if state2.warnings else "这一轮没产出结果"
+        msg = state2.warnings[-1] if state2.warnings else "这一轮 AI 没答上来（不是你的问题）"
         _fail(job_id, neg_id, msg)
         return
 

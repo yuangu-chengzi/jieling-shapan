@@ -244,7 +244,7 @@ public class NegotiationService {
         ArrayNode turns = (ArrayNode) turnsNode;
         int at = req.atTurn();
         if (at < 1 || at > turns.size()) {
-            throw new IllegalArgumentException("分叉点要在第 1～" + turns.size() + " 句之间");
+            throw new IllegalArgumentException("只能从已有对话里选一句来分叉（现在是第 1～" + turns.size() + " 句）");
         }
         ObjectNode personas = (ObjectNode) caseService.parse(src.getPersonasJson());
         int parties = Math.max(1, personas.size());

@@ -567,9 +567,9 @@ def internal_negotiate_step(body: NegStateIn):
     turn = state.turns[-1] if len(state.turns) > before else None
     if turn is None:
         prog.publish(body.neg_id, status="error", speaker=who, round=rnd,
-                     message=state.warnings[-1] if state.warnings else "本轮失败")
+                     message=state.warnings[-1] if state.warnings else "这一轮 AI 没答上来（不是你的问题）")
         return {"done": False, "turn": None,
-                "warning": state.warnings[-1] if state.warnings else "本轮失败"}
+                "warning": state.warnings[-1] if state.warnings else "这一轮 AI 没答上来（不是你的问题）"}
     prog.publish(body.neg_id, status="done", speaker=turn.speaker,
                  round=turn.round_no, speech=turn.speech)
     # 先写 outbox 再回 Java：万一 Java 在落库前重启，这一句还能被接回来
@@ -639,7 +639,7 @@ def internal_negotiate_step_stream(body: NegStateIn):
                 return
             turn = state2.turns[-1] if len(state2.turns) > before else None
             if turn is None:
-                msg = state2.warnings[-1] if state2.warnings else "本轮失败"
+                msg = state2.warnings[-1] if state2.warnings else "这一轮 AI 没答上来（不是你的问题）"
                 prog.publish(body.neg_id, status="error", speaker=who,
                              round=rnd, message=msg)
                 q.put({"type": "error", "message": msg})

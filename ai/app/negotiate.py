@@ -503,7 +503,7 @@ def speak(client: MaaSClient, state: NegState, *,
     turn, notes = _call(client, system, user, Turn,
                         temperature=temperature, max_tokens=700, on_delta=sink)
     if turn is None:
-        state.warnings.append(f"第{rnd}轮 {who} 输出不合 schema：{'；'.join(notes)}")
+        state.warnings.append(f"第{rnd}轮 {who} 的回答格式不对，这一轮先跳过（不是你的问题）；{'；'.join(notes)}")
         return None
 
     turn.round_no = rnd
@@ -554,7 +554,7 @@ def analyze(client: MaaSClient, state: NegState, *,
                        temperature=temperature, max_tokens=2600,
                        fix=_fix_recommendation)
     if rec is None:
-        state.warnings.append(f"分析师输出不合 schema：{'；'.join(notes)}")
+        state.warnings.append(f"分析师这次的回答格式不对，先跳过（不是你的问题）；{'；'.join(notes)}")
         return None
     # 规整过的地方要说出来 —— 那是我们替模型做的判断，不能悄悄改
     for n in notes:

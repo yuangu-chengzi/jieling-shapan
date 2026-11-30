@@ -335,14 +335,14 @@ describe('App 冒烟', () => {
     let t = w.text()
     expect(t).toContain('下一轮')          // 跑完第一轮后按钮还在
     expect(t).toContain('改人设')
-    expect(t).toContain('本次预演基于')     // 必须说清谈的是哪一版
+    expect(t).toContain('本次预演用的是')     // 必须说清谈的是哪一版
     expect(t).toContain('v1')
     expect(w.findAll('.msg').length).toBe(2)   // 第一轮已经跑完
     expect(t).toContain('第 1 轮')
     expect(t).toContain('道歉和调整时间这是必须的')   // 说出口的话
     expect(t).toContain('试探对方对赔偿的态度')       // 内部状态也显示了
     // ⭐ 让步与底线冲突时必须标出来 —— 调解员得知道这条不能当边界用
-    expect(t).toContain('与底线冲突')
+    expect(t).toContain('超出他说的底线')
 
     // 再点一次「下一轮」→ 两条，合计四条
     await w.findAll('button').find((b) => b.text().includes('下一轮')).trigger('click')
@@ -386,8 +386,8 @@ describe('App 冒烟', () => {
     expect(t).toContain('没有')          // 接受区间里「没有重合」
     expect(t).toContain('分头沟通')      // 下一步
     // ⭐ 问题条款必须标出来，而且要分清是哪一类
-    expect(t).toContain('处需要注意')
-    expect(t).toContain('要先确认')          // 分类标签，不是一句笼统的"会被打回"
+    expect(t).toContain('处会被挑')
+    expect(t).toContain('得先问清楚')          // 分类标签，不是一句笼统的"会被打回"
     expect(t).toContain('人设底线写着绝不让')
   })
 
@@ -466,7 +466,7 @@ describe('App 冒烟', () => {
     expect(t).toContain('调整后的一条')          // 新条款
     expect(t).toContain('第 1 轮甲方强调验收')   // 为什么
     // ⭐ 调完不能停在那 —— 已经用新版开了新一场，并跑了第一轮
-    expect(t).toContain('本次预演基于')
+    expect(t).toContain('本次预演用的是')
     expect(w.findAll('.msg').length).toBeGreaterThan(0)
   })
 

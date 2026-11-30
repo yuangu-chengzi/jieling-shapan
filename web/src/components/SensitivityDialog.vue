@@ -78,7 +78,8 @@ const progressText = computed(() => {
   const p = progress.value
   if (!p) return '正在提交…'
   if (p.status === 'queued') {
-    return `已排队，等 worker 接单（本次 ${p.total || '?'} 条底线）`
+    const n = p.total ? `，本次 ${p.total} 条底线` : ''
+    return `排队中，等后台开始（前面还有任务）${n}`
   }
   const head = p.value ? `第 ${p.i}/${p.n} 条底线「${labelOf(p.value)}」` : `第 ${p.i || 1}/${p.n || '?'} 条底线`
   if (p.phase === 'analyze') return `${head} · 分析师正在出方案`
@@ -95,6 +96,8 @@ const judgmentFlips = computed(() => result.value?.judgment_flips
   ?? (result.value?.flips || []).filter((f) => f.from && f.to))
 const presenceFlips = computed(() => result.value?.presence_flips
   ?? (result.value?.flips || []).filter((f) => !(f.from && f.to)))
+const failedCount = computed(() =>
+  (result.value?.runs || []).filter((r) => !r.ok).length)
 
 function stopPolling() { polling = false }
 
@@ -189,7 +192,8 @@ watch(open, (v) => {
     <el-alert v-if="result && result.complete === false" type="warning" :closable="false"
               show-icon style="margin-bottom: 10px">
       <template #title>
-        有底线没跑出结果（见下方「各条底线」），这张表不完整 —— 缺的格子不能当作「翻转」。
+        有 {{ failedCount }} 条底线没跑出结果，这张表不完整。
+        空格子不是「没有」，是「没测到」—— 别拿它当结论。
       </template>
     </el-alert>
 
@@ -221,9 +225,9 @@ watch(open, (v) => {
       <div class="ss-run-text">{{ progressText }}</div>
       <el-progress :percentage="pct" :stroke-width="10" />
       <div class="ss-hint">
-        任务在后台 worker 里跑，关掉这个窗口也会继续；重新打开会接着显示。
-        扫描期间「下一轮 / 出推荐方案」会暂时不可用。若一直停在「已排队」，检查队列 worker 是否启动
-        （<code>python ai/worker.py</code>）。
+        扫描在后台跑，关掉这个窗口也会继续；重新打开会接着显示。
+        扫描期间「下一轮 / 出推荐方案」会暂时不可用。
+        若一直停在这里，说明后台服务没启动（<code>python ai/worker.py</code>）。
       </div>
     </div>
 
@@ -231,27 +235,43 @@ watch(open, (v) => {
     <template v-if="result">
       <el-alert v-if="judgmentFlips.length" type="warning" :closable="false" show-icon>
         <template #title>
-          <b>{{ judgmentFlips.length }} 个争点的判断</b>随「{{ result.party }}」的底线翻转：
-          <span v-for="(f, i) in judgmentFlips" :key="i">
-            {{ i ? '；' : '' }}{{ f.issue }}
-            （{{ labelOf(f.flip_from) }} 起依次是
-            {{ (f.sequence || []).map(ovText).join(' → ') }}；
-            第一次变化在 {{ labelOf(f.flip_at) }}）
-          </span>
+          <b>换了底线，结论就变的有 {{ judgmentFlips.length }} 个争点</b>
         </template>
+        <div class="ss-alert-body">
+          也就是说：这几条判断不稳，不能当作「一定会这样」。
+          <template v-if="judgmentFlips[0]">
+            比如「{{ judgmentFlips[0].issue }}」—— 底线写
+            {{ labelOf(judgmentFlips[0].flip_from) }} 时 AI 说
+            {{ ovText(judgmentFlips[0].from) }}，写到
+            {{ labelOf(judgmentFlips[0].flip_at) }} 就变成
+            {{ ovText(judgmentFlips[0].to) }}。
+          </template>
+        </div>
+        <details class="ss-flip-detail">
+          <summary>展开看每一条怎么变的</summary>
+          <div v-for="(f, i) in judgmentFlips" :key="i" class="ss-flip-line">
+            {{ f.issue }}：{{ (f.sequence || []).map(ovText).join(' → ') }}
+            <span class="ss-flip-where">（第一次变化在 {{ labelOf(f.flip_at) }}）</span>
+          </div>
+        </details>
       </el-alert>
       <el-alert v-else-if="result.changed" type="info" :closable="false" show-icon>
         <template #title>
-          判断本身<b>没有翻</b>；有 {{ presenceFlips.length }} 个争点时有时无
-          （{{ presenceFlips.map((f) => f.issue).join('、') }}）——
-          这是争点集合不稳，不是判断变了。
+          <b>结论没变，但 AI 有时提到、有时没提到</b>
+          （{{ presenceFlips.map((f) => f.issue).join('、') }}）
         </template>
+        <div class="ss-alert-body">
+          不是判断变了，是模型这几轮漏写了 —— 这张表只能参考，
+          别当成「他没提就是不在意」。
+        </div>
       </el-alert>
       <el-alert v-else type="success" :closable="false" show-icon>
         <template #title>
-          在这 {{ columns.length }} 条底线之间，结论<b>没有翻</b> ——
-          说明这些判断对「{{ result.party }}」的这条底线不敏感（至少在这几条上）。
+          <b>{{ columns.length }} 条底线之间结论都一样</b>
         </template>
+        <div class="ss-alert-body">
+          「{{ result.party }}」这条底线怎么改，判断都没变 —— 相对稳，可以放心用。
+        </div>
       </el-alert>
 
       <table class="ss-table">
@@ -297,7 +317,7 @@ watch(open, (v) => {
       <el-tabs v-model="detailTab" class="ss-detail">
         <el-tab-pane v-for="(r, i) in result.runs" :key="i"
                      :name="String(i)"
-                     :label="`${columns[i]?.label || r.value}${r.ok ? '' : '（没跑出）'}`">
+                     :label="`${columns[i]?.label || r.value}${r.ok ? '' : '（这条失败）'}`">
           <div v-if="!r.ok" class="ss-run-err">{{ r.error }}</div>
           <template v-else>
             <div class="ss-detail-line"><b>下一步</b>{{ r.next_move }}</div>
@@ -396,5 +416,10 @@ watch(open, (v) => {
 .ss-detail-line b { color: var(--accent); margin-right: 6px; }
 .ss-plan { margin: 2px 0; padding-left: 18px; }
 .ss-run-err { color: var(--bad); font-size: 12px; line-height: 1.7; }
+.ss-alert-body { font-size: 12.5px; line-height: 1.75; margin-top: 4px; }
+.ss-flip-detail { margin-top: 6px; font-size: 12px; color: var(--text-2); }
+.ss-flip-detail summary { cursor: pointer; color: var(--accent); }
+.ss-flip-line { margin-top: 4px; line-height: 1.7; }
+.ss-flip-where { color: var(--text-3); }
 .ss-foot { margin-top: 10px; font-size: 11px; color: var(--text-3); line-height: 1.8; }
 </style>

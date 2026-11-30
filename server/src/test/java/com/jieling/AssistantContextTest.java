@@ -119,6 +119,6 @@ class AssistantContextTest {
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> caution = (List<Map<String, Object>>) rec.get("caution");
-        assertEquals("要先确认", caution.get(0).get("kind"));
+        assertEquals("得先问清楚", caution.get(0).get("kind"));
     }
 }

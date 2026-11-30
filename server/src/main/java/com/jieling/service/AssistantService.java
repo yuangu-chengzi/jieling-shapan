@@ -333,12 +333,23 @@ public class AssistantService {
         if (arr != null && arr.isArray()) {
             for (JsonNode f : arr) {
                 Map<String, Object> m = new LinkedHashMap<>();
-                m.put("kind", f.path("kind").asText(""));
+                // 数据里是规范名；给模型/用户的是人话（和前端同一套映射）
+                m.put("kind", displayKind(f.path("kind").asText("")));
                 m.put("message", f.path("message").asText(""));
                 out.add(m);
             }
         }
         return out;
+    }
+
+    private String displayKind(String kind) {
+        return switch (kind) {
+            case "会被打回" -> "对方会拒";
+            case "写了也没用" -> "写了不顶用";
+            case "要先确认" -> "得先问清楚";
+            case "法律表述瑕疵" -> "措辞不严谨";
+            default -> kind;
+        };
     }
 
     /** 代码扫出来的问题（推荐方案里的 caution）。没有推荐方案就是空。 */

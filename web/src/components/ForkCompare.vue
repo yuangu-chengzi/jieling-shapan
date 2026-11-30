@@ -305,7 +305,7 @@ async function resume(b, decision) {
                   </span>
                   <div class="fk-zdet">甲：{{ z.a_needs }}<br>乙：{{ z.b_offers }}</div>
                 </template>
-                <span v-else class="hint">这次没提</span>
+                <span v-else class="hint" title="不是「没有」，是这一支这一轮没谈到">这一支没提到</span>
               </td>
             </tr>
           </tbody>

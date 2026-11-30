@@ -64,13 +64,13 @@ async function submit() {
   const a = variants[0].bottom_line.trim()
   const b = variants[1].bottom_line.trim()
   if (!a || !b) {
-    error.value = '两支都要写底线 —— 底线是它们的底，不能空着'
+    error.value = '两支都得填底线，不然 AI 会自己估一个，两支就分不清了'
     return
   }
   const ap = variants[0].position.trim()
   const bp = variants[1].position.trim()
   if (a === b && ap === bp) {
-    error.value = '两支的公开立场和底线都一样，分叉没有意义 —— 至少改一处'
+    error.value = '两支改得一模一样 —— 这样分不出来。至少改一处：立场，或者底线。只改立场也可以'
     return
   }
   if (forkRound.value < 1) {
@@ -82,8 +82,10 @@ async function submit() {
     const res = await api.createFork(
       props.neg.neg_id,
       maxTurn.value,
-      variants.map((v) => ({
-        label: v.label.trim() || '未命名分支',
+      variants.map((v, i) => ({
+        // 标签是给对比表看的，由「改谁 + 原样/改后」自动生成，不让用户改 ——
+        // 改了不会影响推演，只会让两支在对比/历史里对不上号
+        label: `${role.value}·${i === 0 ? '原样' : '改后'}`,
         role: role.value,
         position: v.position.trim(),
         bottom_line: v.bottom_line.trim(),
@@ -133,8 +135,7 @@ async function submit() {
 
       <el-form-item v-for="(v, i) in variants" :key="i" :label="`分支 ${i === 0 ? 'A' : 'B'}`">
         <div class="fd-variant">
-          <el-input v-model="v.label" size="small" style="width: 150px"
-                    placeholder="这一支叫什么" />
+          <span class="fd-label">{{ v.label }}</span>
           <div class="fd-vfields">
             <el-input v-model="v.position" type="textarea"
                       :autosize="{ minRows: 1, maxRows: 2 }"
@@ -168,6 +169,10 @@ async function submit() {
   background: var(--accent-soft); border-radius: 8px; padding: 10px 12px;
 }
 .fd-variant { display: flex; gap: 8px; width: 100%; align-items: flex-start; }
+.fd-label {
+  flex: 0 0 auto; width: 92px; padding-top: 8px;
+  font-size: 12px; color: var(--text-3); white-space: nowrap;
+}
 .fd-vfields {
   flex: 1; min-width: 0;
   display: flex; flex-direction: column; gap: 6px;

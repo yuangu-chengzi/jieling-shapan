@@ -356,7 +356,7 @@ async function pollJob(jobId, onProgress) {
       if (!st.negotiation) throw new Error('任务完成了，但没拿到最新状态')
       return st.negotiation
     }
-    if (st.status === 'error') throw new Error(st.message || '这一轮没产出结果')
+    if (st.status === 'error') throw new Error(st.message || '这一轮 AI 没答上来（不是你的问题）')
     await new Promise((r) => setTimeout(r, 600))
   }
   throw new Error('这一轮等太久了，刷新页面看看（任务可能还在跑）')
@@ -427,7 +427,7 @@ async function resume(decision) {
     }
     if (decision === 'accept') {
       ElMessage({
-        message: '已接受风险：推荐方案里会一直标出这一句',
+        message: '已记下：方案里会标「需当面核实」',
         type: 'warning', duration: 7000,
       })
     }
@@ -598,6 +598,14 @@ const kindCls = (k) =>
   k === '会被打回' ? 'kind-reject'
     : k === '写了也没用' ? 'kind-useless'
       : k === '法律表述瑕疵' ? 'kind-flaw' : 'kind-confirm'
+// 数据里仍是四类的规范名；界面上换成调解员一眼懂的说法
+const KIND_TEXT = {
+  会被打回: '对方会拒',
+  写了也没用: '写了不顶用',
+  要先确认: '得先问清楚',
+  法律表述瑕疵: '措辞不严谨',
+}
+const kindText = (k) => KIND_TEXT[k] || k
 
 /** 自己改：把现在的方案抄进方案桌，退回到可编辑状态。 */
 function writeOwn() {
@@ -747,7 +755,7 @@ watch(() => streaming.value?.speech, async () => {
     <!-- ⭐ 本次预演基于哪一版方案 —— 这个不显示，用户就不知道在谈哪版 -->
     <div v-if="neg" class="snap">
       <div class="snap-hd" @click="snapshotOpen = !snapshotOpen">
-        <span class="snap-k">本次预演基于</span>
+        <span class="snap-k">本次预演用的是</span>
         <span class="snap-label">{{ snapshotLabel }}</span>
         <span class="snap-n">{{ snapshotPlan.length }} 条</span>
         <span class="snap-toggle">{{ snapshotOpen ? '收起 ▴' : '展开条款 ▾' }}</span>
@@ -829,11 +837,13 @@ watch(() => streaming.value?.speech, async () => {
                 <!-- 让步的可信度：与底线冲突的不能当对方真实边界用。
                      「换来的」保留 —— 它区分的是「真让了」和「假让了」，
                      这是这一块唯一有判断价值的信息。 -->
-                <em v-if="t.concession_risk" class="src src-bad">
-                  ⚠️ 与底线冲突（{{ t.concession_risk }}）
+                <em v-if="t.concession_risk" class="src src-bad"
+                    title="这句让步别当他真实的边界用">
+                  ⚠️ 超出他说的底线（他说过：{{ t.concession_risk }} 绝不让）
                 </em>
-                <em v-else-if="t.concession_source === '换来的'" class="src src-ok">
-                  换来的
+                <em v-else-if="t.concession_source === '换来的'" class="src src-ok"
+                    title="对方上一句给了具体条件，这条让步是换来的，可以当边界用">
+                  有对价
                 </em>
               </span>
               <span v-if="t.acceptable_if && t.acceptable_if !== '还不能'" class="inner-i">
@@ -863,22 +873,22 @@ watch(() => streaming.value?.speech, async () => {
           </div>
 
           <div class="pending-card">
-            <div class="pending-hd">⚠️ 这一句越界了</div>
+            <div class="pending-hd">⚠️ 这句话许得过头了，等你确认</div>
             <div class="pending-body">
-              {{ nameOf(pending.speaker) }} 让出了「<b>{{ pending.conceded }}</b>」，
-              撞上他底线里写明绝不让的「<b>{{ pending.topic }}</b>」。
-              这真是他愿意让的，还是角色没守住？
+              {{ nameOf(pending.speaker) }} 说了要让「<b>{{ pending.conceded }}</b>」，
+              但他之前说过「<b>{{ pending.topic }}</b> 这事绝不让」。
+              AI 可能把他写松了 —— 这句还没记进对话，你先定。
             </div>
             <div class="pending-acts">
               <el-button size="small" :loading="busy" :disabled="busy"
                          @click="resume('retry')">
-                重跑这一句（加重约束）
+                让他重说
               </el-button>
               <el-button size="small" type="primary" :loading="busy" :disabled="busy"
                          @click="resume('accept')">
-                接受风险
+                就这样用
               </el-button>
-              <span class="hint">接受后，推荐方案里会一直标出这一句</span>
+              <span class="hint">就这样用，方案里会标「需当面核实」</span>
             </div>
           </div>
         </div>
@@ -909,17 +919,17 @@ watch(() => streaming.value?.speech, async () => {
       <div v-if="rec" class="rec">
         <div class="rec-hd">
           推荐方案
-          <span class="hint" v-if="neg">基于「{{ snapshotLabel }}」</span>
+          <span class="hint" v-if="neg">用的是「{{ snapshotLabel }}」</span>
         </div>
         <!-- ⚠️ 代码扫出来的问题条款。分三类 —— 混成一类会被当成"整条写得烂"，
              而调解员明确说过：有的是写法问题，有的只是要事先确认 -->
         <div v-if="rec.caution?.length" class="caution">
           <div class="caution-hd">
-            ⚠️ 方案里有 <b>{{ rec.caution.length }}</b> 处需要注意
-            <span class="hint">（会被打回 / 写了也没用 / 要先确认 / 法律表述瑕疵）</span>
+            ⚠️ 这份方案摆上桌，有 <b>{{ rec.caution.length }}</b> 处会被挑
+            <span class="hint">（按「谁会说不行」分四类）</span>
           </div>
           <div v-for="(c, i) in rec.caution" :key="i" class="caution-item">
-            <span class="kind" :class="kindCls(c.kind)">{{ c.kind }}</span>
+            <span class="kind" :class="kindCls(c.kind)">{{ kindText(c.kind) }}</span>
             <span class="kind-msg">{{ c.message }}</span>
           </div>
         </div>

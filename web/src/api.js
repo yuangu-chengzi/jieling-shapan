@@ -213,9 +213,9 @@ export const api = {
     return readStream(`/negotiations/${negId}/step-stream`, (ev) => {
       if (ev.type === 'delta') onDelta(ev.speech)
       else if (ev.type === 'turn') final = ev
-      else if (ev.type === 'error') throw new Error(ev.message || '这一轮没产出结果')
+      else if (ev.type === 'error') throw new Error(ev.message || '这一轮 AI 没答上来（不是你的问题）')
     }).then(() => {
-      if (!final) throw new Error('这一轮没产出结果')
+      if (!final) throw new Error('这一轮 AI 没答上来（不是你的问题）')
       return final
     })
   },
