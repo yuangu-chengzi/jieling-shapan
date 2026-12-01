@@ -5,14 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jieling.domain.CaseEntity;
 import com.jieling.domain.PlanEntity;
-import com.jieling.domain.RunEntity;
 import com.jieling.dto.Dtos;
 import com.jieling.repo.AssistantRepo;
 import com.jieling.repo.CaseRepo;
 import com.jieling.repo.PlanRepo;
 import com.jieling.repo.NegotiationRepo;
-import com.jieling.repo.RunRepo;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,17 +27,15 @@ public class CaseService {
 
     private final CaseRepo cases;
     private final PlanRepo plans;
-    private final RunRepo runs;
     private final NegotiationRepo negotiations;
     private final AssistantRepo assistant;
     private final ObjectMapper mapper;
 
-    public CaseService(CaseRepo cases, PlanRepo plans, RunRepo runs,
+    public CaseService(CaseRepo cases, PlanRepo plans,
                        NegotiationRepo negotiations, AssistantRepo assistant,
                        ObjectMapper mapper) {
         this.cases = cases;
         this.plans = plans;
-        this.runs = runs;
         this.negotiations = negotiations;
         this.assistant = assistant;
         this.mapper = mapper;
@@ -62,7 +57,8 @@ public class CaseService {
         m.put("title", c.getTitle());
         m.put("summary", c.getSummary());
         m.put("parties", parse(c.getPartiesJson()));
-        m.put("run_count", runs.countByCaseId(c.getCaseId()));
+        // 旧版「逐条预演」记录已删；现在场次就是这一案跑过的多轮预演数
+        m.put("run_count", negotiations.countByCaseId(c.getCaseId()));
         m.put("created_at", c.getCreatedAt());
         m.put("updated_at", c.getUpdatedAt());
         return m;
@@ -73,8 +69,6 @@ public class CaseService {
             Map<String, Object> m = summaryOf(c);
             m.put("plans", plans.findByCaseIdOrderByVersionAsc(caseId).stream()
                     .map(this::planView).toList());
-            m.put("runs", runs.findByCaseIdOrderByCreatedAtDesc(caseId, PageRequest.of(0, 30))
-                    .stream().map(this::runView).toList());
             return m;
         });
     }
@@ -115,7 +109,6 @@ public class CaseService {
             return false;
         }
         negotiations.deleteByCaseId(caseId);
-        runs.deleteByCaseId(caseId);
         plans.deleteByCaseId(caseId);
         assistant.deleteByCaseId(caseId);
         cases.deleteById(caseId);
@@ -175,50 +168,6 @@ public class CaseService {
         m.put("clauses", parse(p.getClausesJson()));
         m.put("note", p.getNote());
         m.put("created_at", p.getCreatedAt());
-        return m;
-    }
-
-    // ── 预演记录 ────────────────────────────────────────────────────
-
-    public Optional<Map<String, Object>> run(String runId) {
-        return runs.findById(runId).map(r -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("run_id", r.getRunId());
-            m.put("case_id", r.getCaseId());
-            if (r.getPlanId() != null) {
-                m.put("plan_id", r.getPlanId());
-            }
-            m.put("clauses", parse(r.getClausesJson()));
-            m.put("status", r.getStatus());
-            if (r.getResultJson() != null) {
-                m.put("result", parse(r.getResultJson()));
-            }
-            if (r.getError() != null) {
-                m.put("error", r.getError());
-            }
-            m.put("created_at", r.getCreatedAt());
-            return m;
-        });
-    }
-
-    private Map<String, Object> runView(RunEntity r) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("run_id", r.getRunId());
-        m.put("status", r.getStatus());
-        m.put("created_at", r.getCreatedAt());
-        if (r.getPlanId() != null) {
-            m.put("plan_id", r.getPlanId());
-        }
-        JsonNode res = r.getResultJson() == null ? null : parse(r.getResultJson());
-        if (res != null && res.has("judge")) {
-            JsonNode judge = res.get("judge");
-            if (judge.has("overall")) {
-                m.put("overall", judge.get("overall").asText());
-            }
-            if (judge.has("rejection_points")) {
-                m.put("rejection_count", judge.get("rejection_points").size());
-            }
-        }
         return m;
     }
 

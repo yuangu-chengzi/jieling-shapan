@@ -174,16 +174,6 @@ export const api = {
     })
   },
 
-  // 预演
-  simulate: (caseId, plan, planId = null) =>
-    req('/simulate', json('POST', { case_id: caseId, plan, plan_id: planId })),
-  getJob: (id) => req(`/jobs/${id}`),
-  getRun: (id) => req(`/runs/${id}`),
-
-  // 单句分析
-  analyze: (caseId, party, text) =>
-    req('/analyze', json('POST', { case_id: caseId, party, text })),
-
   // ── 多轮对抗预演 ──
   // plan_id 传的是「这条方案来自哪一版」，服务端据此算出显示用的 plan_label。
   // 手写的方案没有版本，传 null 就行。
@@ -201,24 +191,6 @@ export const api = {
   jobStatus: (jobId) => req(`/negotiation-jobs/${jobId}`),
   stepNegotiation: (negId) => req(`/negotiations/${negId}/step`, { method: 'POST' }),
 
-  /**
-   * 流式跑一句。`onDelta(speech)` 收到的是**到目前为止的整句话**，不是增量。
-   * 返回值和 `stepNegotiation` 一样 —— 调用方不用改后面的逻辑。
-   *
-   * ⚠️ `delta` 里的字**还没经过校验**（格式、让步核对、底线冲突都在流结束后做），
-   * 所以它只配出现在「正在说」的气泡里，不能拿去算任何东西。
-   */
-  stepNegotiationStream: (negId, onDelta) => {
-    let final = null
-    return readStream(`/negotiations/${negId}/step-stream`, (ev) => {
-      if (ev.type === 'delta') onDelta(ev.speech)
-      else if (ev.type === 'turn') final = ev
-      else if (ev.type === 'error') throw new Error(ev.message || '这一轮 AI 没答上来（不是你的问题）')
-    }).then(() => {
-      if (!final) throw new Error('这一轮 AI 没答上来（不是你的问题）')
-      return final
-    })
-  },
   /**
    * 处理一句被拦下来的越界让步（P2）。
    * decision：accept = 接受风险 / retry = 重跑这一句（加重约束）。

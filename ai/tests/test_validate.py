@@ -20,9 +20,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.render import project_brief
 from app.assess import assess
-from app.simulate import (_check_line_coverage, _check_reaction_consistency,
-                          _check_too_agreeable, Clause, ClauseReaction,
-                          PartyReaction, Persona, SimulationCase)
 from app.schema import (Analysis, CaseContext, Contrary, Hypothesis,
                         IssueRef, SurfaceDemand, Wording)
 from app.validate import (check_appellation, check_evidence_verbatim,
@@ -678,69 +675,6 @@ def test_coupling_resolution_independent_drops_it():
     a = assess(utters, ctx2)
     money = next(i for i in a.issues if i.issue_code == "money")
     assert money.coupled_with == []
-
-
-# ══════════════════════════════════════════════════════════════════
-# 方案预演（simulate.py）—— 确定性检查
-# ══════════════════════════════════════════════════════════════════
-
-def _case(n=2):
-    return SimulationCase(
-        case_id="t", summary="测试案情",
-        parties={
-            "甲方": Persona(name="甲", role="原告", position="p", bottom_line="b"),
-            "乙方": Persona(name="乙", role="被告", position="p", bottom_line="b"),
-        },
-        plan=[Clause(clause_id=str(i), text=f"第{i}条") for i in range(1, n + 1)],
-    )
-
-
-def _react(*verdicts, changes=None):
-    changes = changes or {}
-    return PartyReaction(
-        overall="x",
-        reactions=[ClauseReaction(clause_id=str(i), verdict=v, reason="r",
-                                  what_would_change=changes.get(i, "有条件下可以"),
-                                  evidence="e")
-                   for i, v in enumerate(verdicts, 1)],
-        bottom_line_hint="b")
-
-
-def test_simulation_too_agreeable_is_flagged():
-    """全员接受 = 可疑。D7 实测模型太容易让步。"""
-    w = _check_too_agreeable("甲", _react("接受", "接受"))
-    assert w and "每一条" in w[0]
-    # 不许一口咬定可疑 —— 方案本来就可能偏向一方
-    assert "请核对" in w[0] and "可疑。" not in w[0]
-
-
-def test_simulation_too_agreeable_ok_with_one_rejection():
-    assert _check_too_agreeable("甲", _react("接受", "拒绝")) == []
-
-
-def test_simulation_line_coverage_detects_missing():
-    """漏掉一条条款的反应要报出来。"""
-    w = _check_line_coverage(_case(3), _react("接受", "接受"), "甲")
-    assert w and "第 3 条" in w[0]
-
-
-def test_simulation_reaction_consistency_catches_contradiction():
-    """真事：判「有条件接受」，条件那栏却写「无条件接受」。"""
-    r = _react("有条件接受", changes={1: "无条件接受，必须真诚道歉"})
-    w = _check_reaction_consistency("甲", r)
-    assert w and "自相矛盾" in w[0]
-
-
-def test_simulation_reaction_consistency_catches_unconditional_but():
-    """真事：「无条件接受，但必须……」—— 一边无条件一边附条件。"""
-    r = _react("接受", changes={1: "无条件接受，但必须真诚道歉"})
-    w = _check_reaction_consistency("甲", r)
-    assert any("无条件" in x for x in w)
-
-
-def test_simulation_reaction_consistency_ok():
-    r = _react("接受", "拒绝", changes={1: "无条件接受", 2: "除非拆掉"})
-    assert _check_reaction_consistency("甲", r) == []
 
 
 # ── 简单 runner（没装 pytest 时也能跑）──────────────────────────────

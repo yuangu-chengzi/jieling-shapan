@@ -11,7 +11,9 @@ import com.jieling.domain.PlanEntity;
 import com.jieling.dto.Dtos;
 import com.jieling.repo.NegotiationRepo;
 import com.jieling.repo.PlanRepo;
+import com.jieling.web.Conflict;
 import com.jieling.web.NotFound;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -21,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 /**
@@ -41,20 +44,19 @@ public class NegotiationService {
     private final ObjectMapper mapper;
 
     /**
-     * 同一场预演的 job 结果只允许落库一次。
+     * 同一场预演的写操作串行化：job 落库、同步 step / resume、自愈都要过它。
      *
      * <p>⚠️ 只在**同一个 JVM** 内有效。部署多台 Java 时，要靠 Redis 里的
      * 任务状态或数据库行锁 —— 当前是单实例，够用。
-     */
-    private final Map<String, Object> jobLocks = new ConcurrentHashMap<>();
-
-    /**
-     * 同一场预演的扫描启动串行化（P6）。
      *
-     * <p>⚠️ 防止两个标签页同时点「开始扫描」，各入一条扫描 ——
-     * 两条一起排队就是双倍的模型调用。只在同一个 JVM 内有效，和 jobLocks 一样。
+     * <p>用 {@link ReentrantLock} 而不是 {@code synchronized}，是因为 {@code recover()}
+     * 要 tryLock：自愈抢不到锁就跳过，**不能阻塞用户刷新页面**。
      */
-    private final Map<String, Object> scanLocks = new ConcurrentHashMap<>();
+    private final Map<String, ReentrantLock> jobLocks = new ConcurrentHashMap<>();
+
+    private ReentrantLock lockFor(String negId) {
+        return jobLocks.computeIfAbsent(negId, k -> new ReentrantLock());
+    }
 
     public NegotiationService(NegotiationRepo repo, PlanRepo planRepo, CaseService caseService,
                               PythonClient python, ObjectMapper mapper) {
@@ -147,8 +149,7 @@ public class NegotiationService {
         return repo.findById(negId).map(e -> {
             // ⚠️ 先自愈再返回：上一次 step 的结果可能还在 Redis 里（Java 重启过）。
             //    幂等，靠 outbox 里的 turn_index 防重复。
-            recover(e);
-            return view(e);
+            return view(recover(e));
         });
     }
 
@@ -411,37 +412,59 @@ public class NegotiationService {
         return out;
     }
 
-    /** 把 job 结果落库。幂等：只有 turns.size() == turn_index 才追加这一句。 */
+    /**
+     * 把 job 结果落库。幂等：只有 turns.size() == turn_index 才追加这一句。
+     *
+     * <p>冲突时重读重试一次：另一个实例可能刚好先提交；`turn_index` 复核
+     * 保证重试不会重复追加。
+     */
     private void commitJob(String negId, JsonNode result) {
         if (result == null || !result.isObject()) {
             return;
         }
-        synchronized (jobLocks.computeIfAbsent(negId, k -> new Object())) {
-            NegotiationEntity e = repo.findById(negId).orElse(null);
-            if (e == null) {
-                return;
-            }
-            String outboxId = result.path("outbox_id").asText("");
-            if (result.has("turn_index")) {
-                JsonNode turns = caseService.parse(e.getTurnsJson());
-                int idx = result.path("turn_index").asInt(-1);
-                JsonNode turn = result.get("turn");
-                if (idx >= 0 && turns.size() == idx && turn != null && !turn.isNull()) {
-                    ((ArrayNode) turns).add(turn);
-                    e.setTurnsJson(turns.toString());
-                    e.touch();
-                    repo.save(e);
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    commitJobOnce(negId, result);
+                    return;
+                } catch (OptimisticLockingFailureException ex) {
+                    if (attempt == 1) {
+                        throw ex;
+                    }
                 }
-                clearOutbox(negId, outboxId);
-            } else if (result.has("recommendation")) {
-                if (e.getRecommendationJson() == null) {
-                    e.setRecommendationJson(result.get("recommendation").toString());
-                    e.setStatus("done");
-                    e.touch();
-                    repo.save(e);
-                }
-                clearOutbox(negId, outboxId);
             }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void commitJobOnce(String negId, JsonNode result) {
+        NegotiationEntity e = repo.findById(negId).orElse(null);
+        if (e == null) {
+            return;
+        }
+        String outboxId = result.path("outbox_id").asText("");
+        if (result.has("turn_index")) {
+            JsonNode turns = caseService.parse(e.getTurnsJson());
+            int idx = result.path("turn_index").asInt(-1);
+            JsonNode turn = result.get("turn");
+            if (idx >= 0 && turns.size() == idx && turn != null && !turn.isNull()) {
+                ((ArrayNode) turns).add(turn);
+                e.setTurnsJson(turns.toString());
+                e.touch();
+                repo.save(e);
+            }
+            clearOutbox(negId, outboxId);
+        } else if (result.has("recommendation")) {
+            if (e.getRecommendationJson() == null) {
+                e.setRecommendationJson(result.get("recommendation").toString());
+                e.setStatus("done");
+                e.touch();
+                repo.save(e);
+            }
+            clearOutbox(negId, outboxId);
         }
     }
 
@@ -456,8 +479,12 @@ public class NegotiationService {
      */
     public Map<String, Object> startSensitivity(String negId, Dtos.SensitivityCreate req)
             throws Exception {
-        // 同一场的启动请求串行化：两个标签页同时点，也只会入一条扫描
-        synchronized (scanLocks.computeIfAbsent(negId, k -> new Object())) {
+        // 同一场的启动请求串行化：两个标签页同时点，也只会入一条扫描。
+        // 用 jobLocks 而不是另起一把锁 —— 扫描登记也写同一行实体，
+        // 必须和 step / resume / job 落库互斥。
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
             NegotiationEntity e = repo.findById(negId)
                     .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
             requireTwoParties(e);
@@ -501,9 +528,18 @@ public class NegotiationService {
                     out.put("reused", true);
                     return out;
                 }
-                e.setSensitivityJobId(null);
-                e.touch();
-                repo.save(e);
+                // 任务已经结束：jobStatus 可能已经把结果落库、顺手清过登记。
+                // ⚠️ 必须重读 —— 手里这份 e 是旧的，直接 save 会拿旧版本覆盖，
+                //    加了 @Version 之后就是一次乐观锁冲突（实测）。
+                e = repo.findById(negId)
+                        .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                if (e.getSensitivityJobId() != null && !e.getSensitivityJobId().isBlank()) {
+                    e.setSensitivityJobId(null);
+                    e.touch();
+                    // ⚠️ 用返回值：merge 后新版本在返回的实例上，原对象还是旧版本。
+                    //    不接住的话，下面再 save 会拿旧版本覆盖（@Version 下就是 409）。
+                    e = repo.save(e);
+                }
             }
 
             Map<String, Object> payload = statePayload(e);
@@ -525,6 +561,8 @@ public class NegotiationService {
             out.put("values", resp.has("values") ? resp.get("values") : values);
             out.put("rounds", resp.path("rounds").asInt(rounds));
             return out;
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -536,7 +574,9 @@ public class NegotiationService {
         if (result == null || !result.isObject()) {
             return;
         }
-        synchronized (jobLocks.computeIfAbsent(negId, k -> new Object())) {
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
             NegotiationEntity e = repo.findById(negId).orElse(null);
             if (e == null) {
                 return;
@@ -549,12 +589,16 @@ public class NegotiationService {
             e.setSensitivityJobId(null);
             e.touch();
             repo.save(e);
+        } finally {
+            lock.unlock();
         }
     }
 
     /** 扫描失败：把登记的 job id 清掉，前端不用再轮询一个死任务。 */
     private void clearSensitivityJob(String negId, String jobId) {
-        synchronized (jobLocks.computeIfAbsent(negId, k -> new Object())) {
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
             NegotiationEntity e = repo.findById(negId).orElse(null);
             if (e == null || e.getSensitivityJobId() == null) {
                 return;
@@ -565,6 +609,8 @@ public class NegotiationService {
             e.setSensitivityJobId(null);
             e.touch();
             repo.save(e);
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -577,7 +623,9 @@ public class NegotiationService {
         if (pending == null || pending.isNull()) {
             return;
         }
-        synchronized (jobLocks.computeIfAbsent(negId, k -> new Object())) {
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
             NegotiationEntity e = repo.findById(negId).orElse(null);
             if (e == null) {
                 return;
@@ -588,6 +636,8 @@ public class NegotiationService {
             e.setPendingJson(pending.toString());
             e.touch();
             repo.save(e);
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -600,15 +650,46 @@ public class NegotiationService {
      * <p>⚠️ **幂等**：只有 `turns.size() == turn_index` 时才追加；
      * 已经落过就只清 outbox。读不到/连不上都静默跳过 —— 自愈不能拖垮 GET。
      */
-    private void recover(NegotiationEntity e) {
+    private NegotiationEntity recover(NegotiationEntity e) {
+        ReentrantLock lock = lockFor(e.getNegId());
+        // ⚠️ 自愈**不能阻塞 GET**：抢不到锁说明同一场正在写（step / job 落库 /
+        //    另一个请求的自愈），跳过就行 —— 晚一次刷新再补，幂等。
+        if (!lock.tryLock()) {
+            return e;
+        }
+        try {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    NegotiationEntity cur = recoverOnce(e.getNegId());
+                    return cur == null ? e : cur;
+                } catch (OptimisticLockingFailureException ex) {
+                    // 自愈失败不值得让 GET 报错：重读重试一次，再失败就下次再补
+                    if (attempt == 1) {
+                        return e;
+                    }
+                }
+            }
+            return e;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private NegotiationEntity recoverOnce(String negId) {
+        // 锁内重读：外面传进来的实体可能已经旧了
+        NegotiationEntity e = repo.findById(negId).orElse(null);
+        if (e == null) {
+            return null;
+        }
+
         JsonNode ob;
         try {
             ob = python.negotiateOutbox(e.getNegId());
         } catch (Exception ex) {
-            return;
+            return e;
         }
         if (ob == null || !ob.path("active").asBoolean(false)) {
-            return;
+            return e;
         }
         String kind = ob.path("kind").asText("");
         String outboxId = ob.path("outbox_id").asText("");
@@ -642,14 +723,16 @@ public class NegotiationService {
                 changed = true;
             }
         } else {
-            return;
+            return e;
         }
 
-        clearOutbox(e.getNegId(), outboxId);
+        // ⚠️ 先落库再清 outbox：save 撞乐观锁时 outbox 还在，重试才能补上
         if (changed) {
             e.touch();
             repo.save(e);
         }
+        clearOutbox(e.getNegId(), outboxId);
+        return e;
     }
 
     /** 结果已经落库，清掉 outbox。清不掉就留着，TTL 30 分钟自己会没。 */
@@ -681,49 +764,66 @@ public class NegotiationService {
     // ── 跑一轮 ──────────────────────────────────────────────────────
 
     public Map<String, Object> step(String negId) throws Exception {
-        NegotiationEntity e = loadForStep(negId);
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
+            NegotiationEntity e = loadForStep(negId);
+            int expected = caseService.parse(e.getTurnsJson()).size();
 
-        Map<String, Object> state = statePayload(e);
-        JsonNode resp = python.negotiateStep(state);
+            Map<String, Object> state = statePayload(e);
+            JsonNode resp = python.negotiateStep(state);
 
-        // P2：这句话让出了底线里写明绝不让的东西，被拦下了。
-        // ⚠️ 它**不落进 turnsJson** —— 调解员还没接受，就不是这场对话的一部分。
-        if (resp.path("interrupted").asBoolean(false)) {
-            e.setPendingJson(resp.get("pending").toString());
-            e.touch();
-            repo.save(e);
-            Map<String, Object> out = new LinkedHashMap<>(view(e));
+            // ⚠️ 模型调用期间别的请求可能改了这一场（另一个实例 / 另一个标签页）。
+            //    锁只管本 JVM；这里再对着数据库复核一次，把覆盖变成 409。
+            NegotiationEntity fresh = repo.findById(negId)
+                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+            if (caseService.parse(fresh.getTurnsJson()).size() != expected
+                    || (fresh.getPendingJson() != null && !fresh.getPendingJson().isBlank())) {
+                throw new Conflict("这一轮期间有别的写入，请刷新再试");
+            }
+            e = fresh;
+
+            // P2：这句话让出了底线里写明绝不让的东西，被拦下了。
+            // ⚠️ 它**不落进 turnsJson** —— 调解员还没接受，就不是这场对话的一部分。
+            if (resp.path("interrupted").asBoolean(false)) {
+                e.setPendingJson(resp.get("pending").toString());
+                e.touch();
+                repo.save(e);
+                Map<String, Object> out = new LinkedHashMap<>(view(e));
+                JsonNode warns = resp.path("warnings");
+                if (warns.isArray() && !warns.isEmpty()) {
+                    out.put("warnings", warns);
+                }
+                return out;
+            }
+
+            JsonNode turn = resp.get("turn");
+            if (turn != null && !turn.isNull()) {
+                ArrayNode arr = (ArrayNode) caseService.parse(e.getTurnsJson());
+                arr.add(turn);
+                e.setTurnsJson(arr.toString());
+                e.touch();
+                repo.save(e);
+                // 落库成功，outbox 可以清了（清不掉也没关系，恢复逻辑幂等）
+                clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
+            }
+
+            Map<String, Object> out = view(e);
+            if (resp.hasNonNull("warning")) {
+                out.put("warning", resp.get("warning").asText());
+            }
+            if (turn == null || turn.isNull()) {
+                out.put("warning", resp.path("warning").asText("这一轮没产出结果"));
+            }
+            // 让步核对的结果（比如「与底线冲突」）要一起上去 —— 不能让分析层知道而调解员不知道
             JsonNode warns = resp.path("warnings");
             if (warns.isArray() && !warns.isEmpty()) {
                 out.put("warnings", warns);
             }
             return out;
+        } finally {
+            lock.unlock();
         }
-
-        JsonNode turn = resp.get("turn");
-        if (turn != null && !turn.isNull()) {
-            ArrayNode arr = (ArrayNode) caseService.parse(e.getTurnsJson());
-            arr.add(turn);
-            e.setTurnsJson(arr.toString());
-            e.touch();
-            repo.save(e);
-            // 落库成功，outbox 可以清了（清不掉也没关系，恢复逻辑幂等）
-            clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
-        }
-
-        Map<String, Object> out = view(e);
-        if (resp.hasNonNull("warning")) {
-            out.put("warning", resp.get("warning").asText());
-        }
-        if (turn == null || turn.isNull()) {
-            out.put("warning", resp.path("warning").asText("这一轮没产出结果"));
-        }
-        // 让步核对的结果（比如「与底线冲突」）要一起上去 —— 不能让分析层知道而调解员不知道
-        JsonNode warns = resp.path("warnings");
-        if (warns.isArray() && !warns.isEmpty()) {
-            out.put("warnings", warns);
-        }
-        return out;
     }
 
     /**
@@ -806,45 +906,68 @@ public class NegotiationService {
         if (!"accept".equals(decision) && !"retry".equals(decision)) {
             throw new IllegalArgumentException("decision 只能是 accept / retry");
         }
-        NegotiationEntity e = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
-        requireTwoParties(e);
-        if (e.getPendingJson() == null || e.getPendingJson().isBlank()) {
-            throw new IllegalArgumentException("没有待处理的越界让步");
-        }
-        JsonNode pending = caseService.parse(e.getPendingJson());
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
+            NegotiationEntity e = repo.findById(negId)
+                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+            requireTwoParties(e);
+            if (e.getPendingJson() == null || e.getPendingJson().isBlank()) {
+                throw new IllegalArgumentException("没有待处理的越界让步");
+            }
+            JsonNode pending = caseService.parse(e.getPendingJson());
+            String token = pending.path("resume_token").asText("");
+            int expected = caseService.parse(e.getTurnsJson()).size();
 
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("resume_token", pending.path("resume_token").asText(""));
-        payload.put("decision", decision);
-        payload.put("neg_id", negId);
-        JsonNode resp = python.negotiateResume(payload);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("resume_token", token);
+            payload.put("decision", decision);
+            payload.put("neg_id", negId);
+            JsonNode resp = python.negotiateResume(payload);
 
-        // 重跑出来的这一句又越界了 —— 换一张卡片，接着让调解员决定
-        if (resp.path("interrupted").asBoolean(false)) {
-            e.setPendingJson(resp.get("pending").toString());
+            // 模型调用期间这一场可能又被写过（另一个实例 / 另一个标签页）。
+            // 复核：对话不能变长，等的也必须还是同一张卡。
+            NegotiationEntity fresh = repo.findById(negId)
+                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+            if (caseService.parse(fresh.getTurnsJson()).size() != expected) {
+                throw new Conflict("这一轮期间有别的写入，请刷新再试");
+            }
+            String freshToken = fresh.getPendingJson() == null || fresh.getPendingJson().isBlank()
+                    ? ""
+                    : caseService.parse(fresh.getPendingJson()).path("resume_token").asText("");
+            if (!token.equals(freshToken)) {
+                throw new Conflict("这张越界卡片已经处理过了，请刷新再试");
+            }
+            e = fresh;
+
+            // 重跑出来的这一句又越界了 —— 换一张卡片，接着让调解员决定
+            if (resp.path("interrupted").asBoolean(false)) {
+                e.setPendingJson(resp.get("pending").toString());
+                e.touch();
+                repo.save(e);
+                return view(e);
+            }
+
+            JsonNode turn = resp.get("turn");
+            if (turn != null && !turn.isNull()) {
+                ArrayNode arr = (ArrayNode) caseService.parse(e.getTurnsJson());
+                arr.add(turn);
+                e.setTurnsJson(arr.toString());
+            }
+            e.setPendingJson(null);
             e.touch();
             repo.save(e);
-            return view(e);
-        }
+            clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
 
-        JsonNode turn = resp.get("turn");
-        if (turn != null && !turn.isNull()) {
-            ArrayNode arr = (ArrayNode) caseService.parse(e.getTurnsJson());
-            arr.add(turn);
-            e.setTurnsJson(arr.toString());
+            Map<String, Object> out = new LinkedHashMap<>(view(e));
+            JsonNode warns = resp.path("warnings");
+            if (warns.isArray() && !warns.isEmpty()) {
+                out.put("warnings", warns);
+            }
+            return out;
+        } finally {
+            lock.unlock();
         }
-        e.setPendingJson(null);
-        e.touch();
-        repo.save(e);
-        clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
-
-        Map<String, Object> out = new LinkedHashMap<>(view(e));
-        JsonNode warns = resp.path("warnings");
-        if (warns.isArray() && !warns.isEmpty()) {
-            out.put("warnings", warns);
-        }
-        return out;
     }
 
     /** 删一场预演记录。方案版本和助手会话都能删，这里也一样。 */
@@ -886,44 +1009,67 @@ public class NegotiationService {
 
     public Map<String, Object> updatePersona(String negId, Dtos.PersonaPatch patch) {
         String role = patch.role();
-        NegotiationEntity e = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
-        ObjectNode personas = (ObjectNode) caseService.parse(e.getPersonasJson());
-        if (!personas.has(role)) {
-            throw new IllegalArgumentException("没有这个当事人：" + role);
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
+            NegotiationEntity e = repo.findById(negId)
+                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+            ObjectNode personas = (ObjectNode) caseService.parse(e.getPersonasJson());
+            if (!personas.has(role)) {
+                throw new IllegalArgumentException("没有这个当事人：" + role);
+            }
+            ObjectNode p = (ObjectNode) personas.get(role);
+            if (patch.position() != null) p.put("position", patch.position());
+            if (patch.bottomLine() != null) p.put("bottom_line", patch.bottomLine());
+            if (patch.notes() != null) p.put("notes", patch.notes());
+            if (patch.lifeSituation() != null) {
+                p.set("life_situation", mapper.valueToTree(patch.lifeSituation()));
+            }
+            e.setPersonasJson(personas.toString());
+            e.touch();
+            repo.save(e);
+            return view(e);
+        } finally {
+            lock.unlock();
         }
-        ObjectNode p = (ObjectNode) personas.get(role);
-        if (patch.position() != null) p.put("position", patch.position());
-        if (patch.bottomLine() != null) p.put("bottom_line", patch.bottomLine());
-        if (patch.notes() != null) p.put("notes", patch.notes());
-        if (patch.lifeSituation() != null) {
-            p.set("life_situation", mapper.valueToTree(patch.lifeSituation()));
-        }
-        e.setPersonasJson(personas.toString());
-        e.touch();
-        repo.save(e);
-        return view(e);
     }
 
     // ── 出推荐方案 ──────────────────────────────────────────────────
 
     public Map<String, Object> finish(String negId) throws Exception {
-        NegotiationEntity e = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
-        requireTwoParties(e);
-        if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
-            throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
+        ReentrantLock lock = lockFor(negId);
+        lock.lock();
+        try {
+            NegotiationEntity e = repo.findById(negId)
+                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+            requireTwoParties(e);
+            if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
+                throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
+            }
+            if (caseService.parse(e.getTurnsJson()).isEmpty()) {
+                throw new IllegalArgumentException("还没有任何对话，先跑几轮");
+            }
+            int expected = caseService.parse(e.getTurnsJson()).size();
+            JsonNode resp = python.negotiateFinalize(statePayload(e));
+
+            // 分析师跑的时候对话可能又长了 / 另一个请求已经出了推荐方案
+            NegotiationEntity fresh = repo.findById(negId)
+                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+            if (caseService.parse(fresh.getTurnsJson()).size() != expected
+                    || fresh.getRecommendationJson() != null) {
+                throw new Conflict("这一轮期间有别的写入，请刷新再试");
+            }
+            e = fresh;
+
+            e.setRecommendationJson(resp.get("recommendation").toString());
+            e.setStatus("done");
+            e.touch();
+            repo.save(e);
+            clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
+            return view(e);
+        } finally {
+            lock.unlock();
         }
-        if (caseService.parse(e.getTurnsJson()).isEmpty()) {
-            throw new IllegalArgumentException("还没有任何对话，先跑几轮");
-        }
-        JsonNode resp = python.negotiateFinalize(statePayload(e));
-        e.setRecommendationJson(resp.get("recommendation").toString());
-        e.setStatus("done");
-        e.touch();
-        repo.save(e);
-        clearOutbox(e.getNegId(), resp.path("outbox_id").asText(""));
-        return view(e);
     }
 
     // ── 基于预演结果调整方案 ────────────────────────────────────────

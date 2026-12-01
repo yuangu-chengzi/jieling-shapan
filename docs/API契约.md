@@ -629,6 +629,10 @@ data:{"type":"done","options":[…],"warnings":[]}
 
 预演一次约 **50–60 秒**（3 次模型调用）。**必须异步**，不能做成点了转圈等。
 
+> ⚠️ **2026-12-01 已移除**：`/api/simulate`、`/api/jobs/{id}`、`/api/runs/{id}`
+> 和下面的 `/api/analyze` 随旧原型后端（`simulate.py` / `translate.py` /
+> `store.py`）一起删除。当前产品用 `/api/negotiations/*`（多轮对抗预演）。
+
 ### `POST /api/simulate`
 
 请求：
@@ -854,6 +858,8 @@ data:{"type":"done","msg_id":"am_xxx","role":"assistant","content":"…",
 
 给调解员输入一句话，看争点拆解和翻译。**约 2 次调用，10~15 秒**，同步返回。
 
+> ⚠️ **2026-12-01 已移除**：旧「把敌意翻译成在意」入口和后端一起删了。
+
 ### `POST /api/analyze`
 
 ```json
@@ -927,3 +933,4 @@ data:{"type":"done","msg_id":"am_xxx","role":"assistant","content":"…",
 | 2026-11-03 | 新增 **流式跑一轮** `step-stream`（SSE），结果与 `step` 相同 |
 | 2026-11-03 | 新增 **流式起草方案** `plan-options-stream`（SSE），写完一份推一份 |
 | 2026-11-03 | 新增 **助手**（二·六，SSE），不写方案/不猜反应/不判对错 |
+| 2026-12-01 | 移除旧原型：`/api/simulate`、`/api/jobs/{id}`、`/api/runs/{id}`、`/api/analyze`；Python 不再提供 `/api/*` |

@@ -79,7 +79,7 @@ public class NegotiationController {
     /**
      * 任务状态。done / interrupted 时会顺手把结果落库，并带回最新状态。
      *
-     * <p>⚠️ 路径不能是 `/jobs/{id}` —— 那是旧版异步预演（SimulationController）的。
+     * <p>⚠️ 路径是 `/negotiation-jobs/{id}`，和旧的异步预演区分开。
      */
     @GetMapping("/negotiation-jobs/{jobId}")
     public Map<String, Object> jobStatus(@PathVariable String jobId) throws Exception {

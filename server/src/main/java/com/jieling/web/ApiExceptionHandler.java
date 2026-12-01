@@ -2,6 +2,7 @@ package com.jieling.web;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -34,6 +35,19 @@ public class ApiExceptionHandler {
     @ExceptionHandler(NotFound.class)
     public ResponseEntity<Map<String, Object>> notFound(NotFound e) {
         return body(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
+    }
+
+    /** 同步写复核失败：这一轮读到的对话已经变了，结果不能硬写。 */
+    @ExceptionHandler(Conflict.class)
+    public ResponseEntity<Map<String, Object>> conflict(Conflict e) {
+        return body(HttpStatus.CONFLICT, "conflict", e.getMessage());
+    }
+
+    /** 乐观锁冲突：同一行的另一个写入先提交了，让前端刷新再试。 */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> optimistic(OptimisticLockingFailureException e) {
+        return body(HttpStatus.CONFLICT, "conflict",
+                "这条记录刚被别的请求改过，请刷新再试");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

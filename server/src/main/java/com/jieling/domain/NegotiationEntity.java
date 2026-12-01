@@ -18,6 +18,16 @@ public class NegotiationEntity {
     @Column(length = 40)
     private String negId;
 
+    /**
+     * 乐观锁：两个请求同时写同一场预演时，后提交的抛异常，而不是静默覆盖。
+     *
+     * <p>单实例下 {@code jobLocks} 已经串行化；这一列是换 PostgreSQL / 多实例
+     * 之前的保险。`DEFAULT 0` 让已有数据加列时不用清库。
+     */
+    @Version
+    @Column(columnDefinition = "BIGINT DEFAULT 0")
+    private long version;
+
     @Column(nullable = false, length = 40)
     private String caseId;
 

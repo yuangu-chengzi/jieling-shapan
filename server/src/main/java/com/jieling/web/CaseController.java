@@ -223,8 +223,4 @@ public class CaseController {
         return python.lawSearch(payload);
     }
 
-    @GetMapping("/runs/{runId}")
-    public Map<String, Object> getRun(@PathVariable String runId) {
-        return service.run(runId).orElseThrow(() -> new NotFound("没有这条预演记录"));
-    }
 }
