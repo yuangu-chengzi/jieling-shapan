@@ -91,6 +91,12 @@ def interrupt_enabled() -> bool:
     return v not in ("0", "false", "no", "off")
 
 
+#: 同一句最多重说几次。
+#: 模型重说也可能继续越界；没上限时调解员会一直点「重说」、
+#: 一直弹同一张卡（2026-11-30 现场反馈）。两次之后必须做决定。
+MAX_RETRIES = 2
+
+
 @dataclass
 class Pending:
     """一句被拦下来的发言 —— 还没落库，等调解员决定。"""
@@ -101,6 +107,7 @@ class Pending:
     speaker: str
     conceded: str
     turn: dict
+    retries: int = 0    # 这一句已经重说过几次（跨 run_resume 存在 checkpoint 里）
 
     def as_dict(self) -> dict:
         return {
@@ -110,6 +117,8 @@ class Pending:
             "speaker": self.speaker,
             "conceded": self.conceded,
             "turn": self.turn,
+            # 前端据此禁用「让他重说」；老数据没有这个字段时按 True 处理
+            "can_retry": self.retries < MAX_RETRIES,
         }
 
 
@@ -131,6 +140,7 @@ class GraphState(TypedDict, total=False):
     mode: str            # step（跑一句） / finalize（出推荐方案）
     turn: dict | None    # 这一轮刚生成的发言；audit 之后不再变
     retry_hint: str | None   # 「重跑这一句」时要守住的那个争点
+    retries: int             # 这一句已经重说过几次（跟着 checkpoint 一起走）
     resumed: bool            # 这次运行是从暂停里恢复的
     paused: bool             # 恢复后已经处理完这一句，图该停了
     error: str | None        # 这一句没产出（模型输出不合 schema 等）
@@ -208,7 +218,9 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None,
                     f"图上轮到 speaker_{'a' if expected == 0 else 'b'}，"
                     f"但状态里该 {neg.speaker()} 说话（第 {len(neg.turns)} 句）")
             hint = state.get("retry_hint") or ""
+            retries = int(state.get("retries") or 0)
             turn = ng.speak(client, neg, on_speech=on_speech, retry_hint=hint,
+                            last_chance=retries >= MAX_RETRIES,
                             temperature=0.7 if temperature is None else temperature)
             out = {
                 "neg": neg.to_json(),
@@ -240,6 +252,7 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None,
 
             topic = cc.conflicts_bottom_line(
                 turn.conceded, neg.personas[turn.speaker].bottom_line)
+            retries = int(state.get("retries") or 0)
             if interrupt_on_risk and topic:
                 decision = interrupt({
                     "reason": "越界让步",
@@ -247,11 +260,15 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None,
                     "speaker": turn.speaker,
                     "conceded": turn.conceded,
                     "speech": turn.speech,
+                    # 卡片要据此决定还能不能再重说
+                    "retries": retries,
                 })
                 if decision == "retry":
-                    # 不 commit：这一句作废，回到同一方重新说
+                    # 不 commit：这一句作废，回到同一方重新说。
+                    # 次数跟着 checkpoint 走 —— 重说也是同一张图接着跑。
                     return {"neg": neg.to_json(), "turn": None,
-                            "retry_hint": topic, "resumed": True}
+                            "retry_hint": topic, "resumed": True,
+                            "retries": retries + 1}
                 # accept 落到下面正常 commit
 
             ng.commit(neg, turn)
@@ -366,6 +383,7 @@ def _result(out: dict, token: str) -> tuple[ng.NegState, Pending | None]:
         speaker=str(value.get("speaker") or ""),
         conceded=str(value.get("conceded") or ""),
         turn=out.get("turn") or {},
+        retries=int(value.get("retries") or 0),
     )
 
 
@@ -423,11 +441,22 @@ def run_resume(client, token: str,
     if decision not in ("accept", "retry"):
         raise ValueError(f"不认识的决定：{decision!r}")
 
+    # ⚠️ 重说必须封顶：模型重说也未必守得住底线，没上限时调解员会一直点、
+    #    一直弹同一张卡。检查放在 pop / invoke 之前 —— 被拒之后这张卡还要能用
+    #    「就这样用」处理掉，不能连等待状态一起丢掉。
+    def _guard_retry(values: dict) -> None:
+        if decision == "retry" and int(values.get("retries") or 0) >= MAX_RETRIES:
+            raise ValueError(
+                f"这句已经重说过 {MAX_RETRIES} 次了 —— 只能就这样用，"
+                "或者点「重来」再开一场")
+
     if _checkpoint_mode() == "memory":
-        entry = _PENDING.pop(token, None)
+        entry = _PENDING.get(token)
         if entry is None:
             raise LookupError("这一句的等待已经过期，请重新跑这一轮")
         graph, cfg = entry
+        _guard_retry(graph.get_state(cfg).values)
+        _PENDING.pop(token, None)
         out = graph.invoke(Command(resume=decision), cfg)
         neg, pending = _result(out, token)
         if pending is not None:               # 重跑又越界：同一张图继续等
@@ -438,8 +467,10 @@ def run_resume(client, token: str,
     graph = build_graph(client, saver=saver)
     cfg = {"configurable": {"thread_id": token}}
     try:
-        if not graph.get_state(cfg).values:
+        values = graph.get_state(cfg).values
+        if not values:
             raise LookupError("这一句的等待已经过期，请重新跑这一轮")
+        _guard_retry(values)
         out = graph.invoke(Command(resume=decision), cfg)
         neg, pending = _result(out, token)
         if pending is None:

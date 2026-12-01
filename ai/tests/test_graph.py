@@ -168,6 +168,32 @@ def test_resume_retry_regenerates_with_constraint():
     assert s2.round_no == 0, "重跑只补这一句，不能顺手把下一句也跑了"
 
 
+def test_retry_stops_after_two():
+    """重说不能无限循环：两次之后只能接受（2026-11-30 现场反馈）。"""
+    fake = FakeClient(TURN_APOLOGY, TURN_APOLOGY, TURN_APOLOGY)
+    s, p0 = gr.run_step(fake, _state(apology=True), interrupt_on_risk=True)
+    assert p0.as_dict()["can_retry"] is True
+
+    s, p1 = gr.run_resume(None, p0.token, "retry")
+    assert p1 is not None and p1.as_dict()["can_retry"] is True
+    assert "最后一次重说" not in fake.last_system, "第一次重说不该吓唬模型"
+
+    s, p2 = gr.run_resume(None, p1.token, "retry")
+    assert p2 is not None and p2.as_dict()["can_retry"] is False
+    assert "最后一次重说" in fake.last_system, "最后一次重说要把后果说死"
+
+    try:
+        gr.run_resume(None, p2.token, "retry")
+    except ValueError as exc:
+        assert "重说过 2 次" in str(exc)
+    else:
+        raise AssertionError("第三次重说应该被拒绝")
+
+    # 被拒之后卡片还能用：接受风险，这一句照样落进对话
+    s, p3 = gr.run_resume(None, p2.token, "accept")
+    assert p3 is None and len(s.turns) == 1
+
+
 def test_resume_token_is_one_shot():
     s, pending = gr.run_step(FakeClient(TURN_APOLOGY), _state(apology=True),
                              interrupt_on_risk=True)
@@ -286,6 +312,7 @@ def test_http_step_and_resume_shapes():
         assert out["interrupted"] is True
         assert out["pending"]["topic"] == "道歉"
         assert out["pending"]["speaker"] == "甲方"
+        assert out["pending"]["can_retry"] is True
         token = out["pending"]["resume_token"]
 
         out2 = server.internal_negotiate_resume(

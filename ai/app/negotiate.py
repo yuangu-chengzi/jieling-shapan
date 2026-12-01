@@ -455,7 +455,7 @@ def _party_system(round_no: int, total: int, opener: bool) -> str:
 
 def speak(client: MaaSClient, state: NegState, *,
           temperature: float = 0.7, on_speech=None,
-          retry_hint: str = "") -> Turn | None:
+          retry_hint: str = "", last_chance: bool = False) -> Turn | None:
     """让当前该说话的那一方说一句 —— **只调模型，不把发言记进 state**。
 
     `on_speech` 不为空时走流式：每多吐几个字就回调一次**到目前为止的整句话**
@@ -463,6 +463,8 @@ def speak(client: MaaSClient, state: NegState, *,
 
     `retry_hint` 是「这一句越界了，重跑」时加重的约束（争点名，如「道歉」）。
     只在调解员选了「重跑」时由图上带进来 —— **不是给模型更多自由，是更少**。
+    `last_chance` 为真表示这是最后一次重说机会（图上按重说上限算好），
+    要把「再越界就只能记下来」说死。
 
     ⚠️ 拆出来给 LangGraph 用：`speak` 是**有模型的节点**，`commit` 是
        **没有模型的节点**。图上这一刀必须真实存在，不能只是画着好看。
@@ -485,6 +487,9 @@ def speak(client: MaaSClient, state: NegState, *,
         system += (f"\n\n⚠️ **上一句你让出了「{retry_hint}」，而这件事写在你自己的私密底线里，"
                    f"写明绝不让。** 这一轮**不许再让「{retry_hint}」** —— "
                    f"守住它，用别的方式（反问、拖延、要求对方先给条件）争取利益。")
+        if last_chance:
+            system += ("\n\n⚠️ 这已经是**最后一次重说**了：上一次重说仍然越界。"
+                       "再让一次，这句就只能按「越过底线」记下来，不会再给机会。")
     user = USER_PARTY.format(
         summary=state.summary, name=p.name, role=p.role or who,
         position=p.position, bottom_line=p.bottom_line, life=life,

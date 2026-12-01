@@ -882,8 +882,14 @@ watch(() => streaming.value?.speech, async () => {
               但他之前说过「<b>{{ pending.topic }}</b> 这事绝不让」。
               AI 可能把他写松了 —— 这句还没记进对话，你先定。
             </div>
+            <div v-if="pending.can_retry === false" class="pending-hint">
+              已经让他重说两次，还是越界 —— 这句只能就这样用；
+              不想接受，就点上面的「重来」再开一场。
+            </div>
             <div class="pending-acts">
-              <el-button size="small" :loading="busy" :disabled="busy"
+              <el-button size="small" :loading="busy"
+                         :disabled="busy || pending.can_retry === false"
+                         :title="pending.can_retry === false ? '已经重说过两次' : ''"
                          @click="resume('retry')">
                 让他重说
               </el-button>
@@ -1251,6 +1257,10 @@ watch(() => streaming.value?.speech, async () => {
 }
 .pending-hd { font-size: 13px; font-weight: 700; color: var(--warn); }
 .pending-body { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--text); }
+.pending-hint {
+  margin-top: 6px; font-size: 12px; line-height: 1.6;
+  color: var(--text-2);
+}
 .pending-acts {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 10px;
