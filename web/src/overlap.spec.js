@@ -5,14 +5,30 @@
  * 错一个差值，比不显示更糟。
  */
 import { describe, expect, it } from 'vitest'
-import { gapHint, numOf, overlapText } from './overlap'
+import { gapHint, numOf, overlapText, ovTip } from './overlap'
 
 describe('overlapText', () => {
-  it('只改显示，不改数据值', () => {
-    expect(overlapText('需要新变量')).toBe('换个谈法')
-    expect(overlapText('有')).toBe('有')
-    expect(overlapText('没有')).toBe('没有')
-    expect(overlapText('')).toBe('—')
+  it('说结论，不说「有没有」', () => {
+    expect(overlapText('有')).toBe('能谈拢')
+    expect(overlapText('没有')).toBe('谈不拢')
+    expect(overlapText('需要新变量')).toBe('要加条件')
+    expect(overlapText('')).toBe('没谈到')
+    expect(overlapText(null)).toBe('没谈到')
+  })
+})
+
+describe('ovTip', () => {
+  it('直接给两边原话，去掉括号里的证据', () => {
+    expect(ovTip({
+      a_needs: '一万元，一分不能少（第3轮）',
+      b_offers: '最多2000元（第3轮）',
+    }, '没有')).toBe('甲要：一万元，一分不能少\n乙给：最多2000元')
+  })
+
+  it('没写 / 没谈到就不出 tooltip', () => {
+    expect(ovTip(null, '有')).toBe('')
+    expect(ovTip({ a_needs: '', b_offers: '' }, '有')).toBe('')
+    expect(ovTip({ a_needs: '一万', b_offers: '两千' }, null)).toBe('')
   })
 })
 

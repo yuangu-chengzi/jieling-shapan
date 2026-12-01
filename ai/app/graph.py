@@ -93,8 +93,34 @@ def interrupt_enabled() -> bool:
 
 #: 同一句最多重说几次。
 #: 模型重说也可能继续越界；没上限时调解员会一直点「重说」、
-#: 一直弹同一张卡（2026-11-30 现场反馈）。两次之后必须做决定。
+#: 一直弹同一张卡（2026-11-30 现场反馈）。
+#: ⚠️ 最后一次（已经重说两次）**不再弹卡**：模型再越界就换成兜底发言，
+#:    保证第三次生成绝不击穿底线（2026-12-01 用户要求）。
 MAX_RETRIES = 2
+
+#: 最后一次重说仍然越界时的兜底发言。按争点给一句自然的拒绝，
+#: 由代码直接写，不再调模型 —— 这是「绝不越界」的唯一保证。
+_SAFE_SPEECH = {
+    "道歉": "道歉这事我让不了。你要真想谈，先说你那边能给什么。",
+    "赔偿": "这个数我让不了。你要真想谈，先说你那边能给什么。",
+    "拆除": "拆这事我让不了。你要真想谈，先说你那边能给什么。",
+    "书面形式": "写成书面的我让不了。你要真想谈，先说你那边能给什么。",
+}
+
+
+def _safe_turn(turn: ng.Turn, neg: ng.NegState, topic: str) -> ng.Turn:
+    """把越界的末次发言换成一句守住底线的话（纯代码，不过模型）。"""
+    p = neg.personas[turn.speaker]
+    turn.speech = _SAFE_SPEECH.get(
+        topic, f"{topic}这事我让不了。你要真想谈，先说你那边能给什么。")
+    turn.position = p.position or "守住底线"
+    turn.acceptable_if = "对方先给出具体条件"
+    turn.probing = "对方会不会换个条件"
+    turn.conceded = "无"
+    turn.concession_source = "没让"
+    turn.concession_trigger = ""
+    turn.concession_risk = ""
+    return turn
 
 
 @dataclass
@@ -219,9 +245,13 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None,
                     f"但状态里该 {neg.speaker()} 说话（第 {len(neg.turns)} 句）")
             hint = state.get("retry_hint") or ""
             retries = int(state.get("retries") or 0)
+            temp = 0.7 if temperature is None else temperature
+            if hint:
+                # 重说压低随机性：第一次 0.35，最后一次 0.2 —— 减少「换个说法又让了」
+                temp = 0.2 if retries >= MAX_RETRIES else 0.35
             turn = ng.speak(client, neg, on_speech=on_speech, retry_hint=hint,
                             last_chance=retries >= MAX_RETRIES,
-                            temperature=0.7 if temperature is None else temperature)
+                            temperature=temp)
             out = {
                 "neg": neg.to_json(),
                 "turn": turn.model_dump() if turn else None,
@@ -254,22 +284,30 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None,
                 turn.conceded, neg.personas[turn.speaker].bottom_line)
             retries = int(state.get("retries") or 0)
             if interrupt_on_risk and topic:
-                decision = interrupt({
-                    "reason": "越界让步",
-                    "topic": topic,
-                    "speaker": turn.speaker,
-                    "conceded": turn.conceded,
-                    "speech": turn.speech,
-                    # 卡片要据此决定还能不能再重说
-                    "retries": retries,
-                })
-                if decision == "retry":
-                    # 不 commit：这一句作废，回到同一方重新说。
-                    # 次数跟着 checkpoint 走 —— 重说也是同一张图接着跑。
-                    return {"neg": neg.to_json(), "turn": None,
-                            "retry_hint": topic, "resumed": True,
-                            "retries": retries + 1}
-                # accept 落到下面正常 commit
+                if retries >= MAX_RETRIES:
+                    # ⚠️ 最后一次重说仍然越界：**不弹卡**，由代码换成守住底线的一句。
+                    #    这是「第三次绝不击穿底线」的保证，不依赖模型听话。
+                    turn = _safe_turn(turn, neg, topic)
+                    neg.warnings.append(
+                        f"第{turn.round_no}轮 {turn.speaker}：重说两次仍然越界，"
+                        f"已自动换成守住「{topic}」底线的发言（不再询问）")
+                else:
+                    decision = interrupt({
+                        "reason": "越界让步",
+                        "topic": topic,
+                        "speaker": turn.speaker,
+                        "conceded": turn.conceded,
+                        "speech": turn.speech,
+                        # 卡片要据此决定还能不能再重说
+                        "retries": retries,
+                    })
+                    if decision == "retry":
+                        # 不 commit：这一句作废，回到同一方重新说。
+                        # 次数跟着 checkpoint 走 —— 重说也是同一张图接着跑。
+                        return {"neg": neg.to_json(), "turn": None,
+                                "retry_hint": topic, "resumed": True,
+                                "retries": retries + 1}
+                    # accept 落到下面正常 commit
 
             ng.commit(neg, turn)
             # ⚠️ 一次请求只出一句：commit 完就标记停下。

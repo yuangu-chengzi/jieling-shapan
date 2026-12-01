@@ -168,8 +168,8 @@ def test_resume_retry_regenerates_with_constraint():
     assert s2.round_no == 0, "重跑只补这一句，不能顺手把下一句也跑了"
 
 
-def test_retry_stops_after_two():
-    """重说不能无限循环：两次之后只能接受（2026-11-30 现场反馈）。"""
+def test_final_retry_replaces_instead_of_asking():
+    """重说两次仍越界：第三次**不弹卡**，代码换成守住底线的一句（2026-12-01）。"""
     fake = FakeClient(TURN_APOLOGY, TURN_APOLOGY, TURN_APOLOGY)
     s, p0 = gr.run_step(fake, _state(apology=True), interrupt_on_risk=True)
     assert p0.as_dict()["can_retry"] is True
@@ -179,19 +179,26 @@ def test_retry_stops_after_two():
     assert "最后一次重说" not in fake.last_system, "第一次重说不该吓唬模型"
 
     s, p2 = gr.run_resume(None, p1.token, "retry")
-    assert p2 is not None and p2.as_dict()["can_retry"] is False
+    assert p2 is None, "最后一次重说不能再弹卡"
     assert "最后一次重说" in fake.last_system, "最后一次重说要把后果说死"
+    assert len(s.turns) == 1
+    # 模型还是让了「道歉」，但落进对话的是代码兜底的那句
+    assert s.turns[0].conceded == "无"
+    assert s.turns[0].concession_risk == ""
+    assert "道歉这事我让不了" in s.turns[0].speech
+    assert any("重说两次仍然越界" in w for w in s.warnings)
 
-    try:
-        gr.run_resume(None, p2.token, "retry")
-    except ValueError as exc:
-        assert "重说过 2 次" in str(exc)
-    else:
-        raise AssertionError("第三次重说应该被拒绝")
 
-    # 被拒之后卡片还能用：接受风险，这一句照样落进对话
-    s, p3 = gr.run_resume(None, p2.token, "accept")
-    assert p3 is None and len(s.turns) == 1
+def test_final_retry_keeps_safe_model_reply():
+    """最后一次重说如果模型守住了，就正常用模型的话，不触发兜底。"""
+    fake = FakeClient(TURN_APOLOGY, TURN_APOLOGY, TURN_SAFE)
+    s, p0 = gr.run_step(fake, _state(apology=True), interrupt_on_risk=True)
+    s, p1 = gr.run_resume(None, p0.token, "retry")
+    s, p2 = gr.run_resume(None, p1.token, "retry")
+    assert p2 is None
+    assert len(s.turns) == 1
+    assert s.turns[0].speech == "道歉的事别再提了。别的都可以谈。"
+    assert not any("重说两次仍然越界" in w for w in s.warnings)
 
 
 def test_resume_token_is_one_shot():

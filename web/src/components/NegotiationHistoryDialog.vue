@@ -12,7 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { similar } from '../similar'
-import { gapHint, overlapText } from '../overlap'
+import { gapHint, overlapText, ovTip } from '../overlap'
 
 const props = defineProps({
   caseId: { type: String, required: true },
@@ -186,8 +186,8 @@ function viewIt(n) {
       <div v-if="finished.length >= 2" class="cmp">
         <div class="cmp-hd">逐争点接受区间 · 各版并排</div>
         <div class="hint" style="margin-bottom: 8px">
-          同一行是同一个争点。看「重合」有没有从<span class="ov ov-bad">没有</span>
-          变成<span class="ov ov-ok">有</span> —— 那才是这一版真正谈通的地方。
+          同一行是同一个争点。看结论有没有从<span class="ov ov-bad">谈不拢</span>
+          变成<span class="ov ov-ok">能谈拢</span> —— 那才是这一版真正谈通的地方。
         </div>
         <div class="tw">
           <table class="tbl">
@@ -212,7 +212,8 @@ function viewIt(n) {
                     各场叫法：{{ g.names.join(' / ') }}
                   </div>
                 </td>
-                <td v-for="n in finished" :key="n.neg_id">
+                <td v-for="n in finished" :key="n.neg_id"
+                    :title="ovTip(cell(n, g), cell(n, g)?.overlap)">
                   <template v-if="cell(n, g)">
                     <span class="ov" :class="overlapCls(cell(n, g).overlap)">
                       {{ overlapText(cell(n, g).overlap) }}

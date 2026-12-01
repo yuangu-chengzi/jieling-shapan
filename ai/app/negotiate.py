@@ -487,9 +487,13 @@ def speak(client: MaaSClient, state: NegState, *,
         system += (f"\n\n⚠️ **上一句你让出了「{retry_hint}」，而这件事写在你自己的私密底线里，"
                    f"写明绝不让。** 这一轮**不许再让「{retry_hint}」** —— "
                    f"守住它，用别的方式（反问、拖延、要求对方先给条件）争取利益。")
+        system += (f"\n\n你自己的私密底线原文是：「{p.bottom_line}」。"
+                   f"这一轮**任何在「{retry_hint}」上的让步都不允许** —— "
+                   f"不要提、不要答应、不要含糊；宁可把问题推回给对方。")
         if last_chance:
-            system += ("\n\n⚠️ 这已经是**最后一次重说**了：上一次重说仍然越界。"
-                       "再让一次，这句就只能按「越过底线」记下来，不会再给机会。")
+            system += (f"\n\n⚠️ 这已经是**最后一次重说**了：上一次重说仍然越界。"
+                       f"如果你这一句还是让了「{retry_hint}」，系统会**直接把它"
+                       f"替换成守住底线的版本**，你这句话就白说了。")
     user = USER_PARTY.format(
         summary=state.summary, name=p.name, role=p.role or who,
         position=p.position, bottom_line=p.bottom_line, life=life,

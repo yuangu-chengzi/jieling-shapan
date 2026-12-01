@@ -12,7 +12,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
-import { gapHint, overlapText } from '../overlap'
+import { gapHint, overlapText, ovTip } from '../overlap'
 import { defaultBottomLines, labelOf as shortLabel } from '../sensitivity'
 
 const props = defineProps({
@@ -103,6 +103,27 @@ const judgmentFlips = computed(() => result.value?.judgment_flips
   ?? (result.value?.flips || []).filter((f) => f.from && f.to))
 const presenceFlips = computed(() => result.value?.presence_flips
   ?? (result.value?.flips || []).filter((f) => !(f.from && f.to)))
+
+/**
+ * 「翻转」到底翻了什么：说清是哪条底线、从什么变成什么。
+ *
+ * ⚠️ 不写「有变成了没有」—— 换成「能谈拢 / 谈不拢」之后，
+ * 这句话才说得通：提高要价会牺牲另一种让步空间。
+ */
+function flipWhy(f) {
+  const seq = f.sequence || []
+  for (let i = 1; i < seq.length; i++) {
+    if (seq[i] === seq[i - 1]) continue
+    const from = f.flip_from ?? columns.value[i - 1]?.value ?? ''
+    const to = f.flip_at ?? columns.value[i]?.value ?? ''
+    return `底线写「${labelOf(from)}」时是「${ovText(seq[i - 1])}」，`
+      + `换成「${labelOf(to)}」就变成「${ovText(seq[i])}」—— 这条底线对它很关键`
+  }
+  if (f.from && f.to) {
+    return `底线一变，就从「${ovText(f.from)}」变成「${ovText(f.to)}」`
+  }
+  return ''
+}
 const failedCount = computed(() =>
   (result.value?.runs || []).filter((r) => !r.ok).length)
 
@@ -298,7 +319,8 @@ watch(open, (v) => {
               </span>
               <span v-else class="ss-verdict v-stable">稳定</span>
             </td>
-            <td v-for="(v, i) in it.sequence" :key="i">
+            <td v-for="(v, i) in it.sequence" :key="i"
+                :title="ovTip(zopaOf(result.runs[i], it), v)">
               <span class="ss-ov" :class="ovClass(v)">{{ ovText(v) }}</span>
               <span v-if="v === '没有' && gapHint(zopaOf(result.runs[i], it))"
                     class="ss-gap">{{ gapHint(zopaOf(result.runs[i], it)) }}</span>
@@ -312,11 +334,17 @@ watch(open, (v) => {
         </tbody>
       </table>
 
+      <div v-if="judgmentFlips.length" class="ss-flip-notes">
+        <div v-for="(f, i) in judgmentFlips" :key="i" class="ss-flip-note">
+          「{{ f.issue }}」{{ flipWhy(f) }}
+        </div>
+      </div>
+
       <div class="ss-legend">
-        <span class="ss-ov ov-ok">有</span> 两边都愿意 —— 这个点可以直接定下来
-        <span class="ss-ov ov-bad">没有</span> 一边要的比另一边肯给的多 —— 磨这个数没用，得换办法
-        <span class="ss-ov ov-warn">换个谈法</span> 加减数字没用 —— 得加个条件（分期、第三方、换个方案）
-        <span class="ss-ov ov-none">—</span> 这一轮没谈到（不是谈崩了，是还没碰）
+        <span class="ss-ov ov-ok">能谈拢</span> 这个争点在这个底线写法下，两边能对上
+        <span class="ss-ov ov-bad">谈不拢</span> 这个争点在这个底线写法下，两边对不上
+        <span class="ss-ov ov-warn">要加条件</span> 光让 / 加没用 —— 得加别的东西才能谈成
+        <span class="ss-ov ov-none">没谈到</span> 这一轮没碰这个争点 —— 不等于谈成了，也不等于谈崩了
       </div>
 
       <el-tabs v-model="detailTab" class="ss-detail">
@@ -412,6 +440,8 @@ watch(open, (v) => {
 .ov-warn { background: var(--warn-soft); color: var(--warn-fg); border-color: var(--warn-line); }
 .ov-bad { background: var(--bad-soft); color: var(--bad-fg); border-color: var(--bad-line); }
 .ov-none { background: transparent; color: var(--text-3); border-color: var(--border); }
+.ss-flip-notes { margin: 2px 0 10px; }
+.ss-flip-note { font-size: 12px; line-height: 1.75; color: var(--text-2); }
 .ss-legend {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
   font-size: 11px; color: var(--text-3); margin-bottom: 10px;

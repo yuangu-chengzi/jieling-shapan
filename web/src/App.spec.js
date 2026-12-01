@@ -383,7 +383,7 @@ describe('App 冒烟', () => {
     expect(t).toContain('推荐方案')
     expect(t).toContain('手写道歉信，不认错')
     expect(t).toContain('道歉形式')
-    expect(t).toContain('没有')          // 接受区间里「没有重合」
+    expect(t).toContain('谈不拢')        // 接受区间里「没有重合」
     expect(t).toContain('分头沟通')      // 下一步
     // ⭐ 问题条款必须标出来，而且要分清是哪一类
     expect(t).toContain('处会被挑')
