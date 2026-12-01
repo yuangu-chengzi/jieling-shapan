@@ -95,6 +95,25 @@ async function onScanFailed() {
   }
 }
 
+/**
+ * 动手前先跟服务端对一次扫描状态。
+ *
+ * ⚠️ 另一个标签页刚启动扫描时，本页的 `neg` 还是旧的；不拉这一次，
+ *    「下一轮 / 出推荐方案」就会排到扫描后面（只有一个 worker，会干等）。
+ *    拉不到就按本地状态走，真排队了 pollJob 还有超时提示兜底。
+ */
+async function syncScanState() {
+  if (!neg.value) return
+  try {
+    const fresh = await api.getNegotiation(neg.value.neg_id)
+    if (fresh?.neg_id !== neg.value.neg_id) return
+    // 只同步扫描锁，不整份覆盖：本页的对话状态可能比这趟 GET 新
+    neg.value = { ...neg.value, sensitivity_job_id: fresh.sensitivity_job_id || '' }
+  } catch {
+    /* 网络抖动不拦人 */
+  }
+}
+
 // 进度广播（P4）：另一个标签页 / 关掉再回来，也能看到「谁正在说」
 const background = ref(null)
 let progressTimer = null
@@ -376,6 +395,12 @@ async function step() {
   try {
     const need = partyCount.value - (turns.value.length % partyCount.value)
     for (let i = 0; i < need; i++) {
+      // 每句之前都对一次：一轮两句，另一页可能在中间启动扫描
+      await syncScanState()
+      if (scanning.value) {
+        ElMessage.info('另一个标签页正在跑敏感度扫描，等它跑完再接着谈')
+        return
+      }
       const before = turns.value.length
       // 先说这句话的是谁 —— 一轮里两人各一句，按已说句数取模
       const speaker = roleKeys.value[turns.value.length % partyCount.value]
@@ -496,6 +521,11 @@ async function finish() {
   busy.value = true
   error.value = ''
   try {
+    await syncScanState()
+    if (scanning.value) {
+      ElMessage.info('另一个标签页正在跑敏感度扫描，等它跑完再出推荐方案')
+      return
+    }
     const { job_id } = await api.startFinishJob(neg.value.neg_id)
     neg.value = await pollJob(job_id)
     refreshHistory()
