@@ -143,6 +143,8 @@ class Pending:
             "speaker": self.speaker,
             "conceded": self.conceded,
             "turn": self.turn,
+            # 已经重说过几次：前端据此提示「这是最后一次重说」
+            "retries": self.retries,
             # 前端据此禁用「让他重说」；老数据没有这个字段时按 True 处理
             "can_retry": self.retries < MAX_RETRIES,
         }
