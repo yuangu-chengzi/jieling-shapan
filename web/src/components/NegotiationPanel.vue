@@ -960,14 +960,17 @@ watch(() => streaming.value?.speech, async () => {
       <div v-if="rec" class="rec">
         <div class="rec-hd">
           推荐方案
-          <span class="hint" v-if="neg">用的是「{{ snapshotLabel }}」</span>
+          <span class="hint" v-if="neg">在本次预演「{{ snapshotLabel }}」的基础上新拟的</span>
         </div>
         <!-- ⚠️ 代码扫出来的问题条款。分三类 —— 混成一类会被当成"整条写得烂"，
-             而调解员明确说过：有的是写法问题，有的只是要事先确认 -->
+             而调解员明确说过：有的是写法问题，有的只是要事先确认。
+             ⚠️ 这里说的是**下面这份推荐方案**，不是上面预演用的那版 —— 必须写死，
+                否则「这份方案」会被读成本轮预演方案（2026-12-01 用户反馈）。 -->
         <div v-if="rec.caution?.length" class="caution">
           <div class="caution-hd">
-            ⚠️ 这份方案摆上桌，有 <b>{{ rec.caution.length }}</b> 处会被挑
-            <span class="hint">（按「谁会说不行」分四类）</span>
+            ⚠️ 下面这份推荐方案，摆上桌有 <b>{{ rec.caution.length }}</b> 处会被挑
+            <span class="hint">（说的是下面这份的条款，不是上面预演用的「{{ snapshotLabel }}」；
+              按「谁会说不行」分四类）</span>
           </div>
           <div v-for="(c, i) in rec.caution" :key="i" class="caution-item">
             <span class="kind" :class="kindCls(c.kind)">{{ kindText(c.kind) }}</span>
@@ -982,7 +985,7 @@ watch(() => streaming.value?.speech, async () => {
 
         <div v-if="rec.zopa?.length" class="rec-sub">逐争点接受区间</div>
         <table v-if="rec.zopa?.length" class="zopa">
-          <thead><tr><th>争点</th><th>甲方最低</th><th>乙方最多</th><th>重合</th></tr></thead>
+          <thead><tr><th>争点</th><th>甲方要的</th><th>乙方肯给的</th><th>结论</th></tr></thead>
           <tbody>
             <tr v-for="(z, i) in rec.zopa" :key="i">
               <td>{{ z.issue }}</td><td>{{ z.a_needs }}</td><td>{{ z.b_offers }}</td>
