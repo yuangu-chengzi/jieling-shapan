@@ -960,7 +960,6 @@ watch(() => streaming.value?.speech, async () => {
       <div v-if="rec" class="rec">
         <div class="rec-hd">
           推荐方案
-          <span class="hint" v-if="neg">在本次预演「{{ snapshotLabel }}」的基础上新拟的</span>
         </div>
         <!-- ⚠️ 代码扫出来的问题条款。分三类 —— 混成一类会被当成"整条写得烂"，
              而调解员明确说过：有的是写法问题，有的只是要事先确认。
@@ -969,8 +968,6 @@ watch(() => streaming.value?.speech, async () => {
         <div v-if="rec.caution?.length" class="caution">
           <div class="caution-hd">
             ⚠️ 下面这份推荐方案，摆上桌有 <b>{{ rec.caution.length }}</b> 处会被挑
-            <span class="hint">（说的是下面这份的条款，不是上面预演用的「{{ snapshotLabel }}」；
-              按「谁会说不行」分四类）</span>
           </div>
           <div v-for="(c, i) in rec.caution" :key="i" class="caution-item">
             <span class="kind" :class="kindCls(c.kind)">{{ kindText(c.kind) }}</span>
