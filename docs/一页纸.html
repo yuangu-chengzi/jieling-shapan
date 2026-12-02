@@ -1,5 +1,6 @@
-<!-- 打印版：A4 一页，已验证（794px 宽下高 961px，上限 1017px）。
-     内容与 一页纸.md 一致 —— 改内容两边都要改，别只改一个。 -->
+<!-- 打印版：A4 一页（12mm 页边距），已用 Chrome printToPDF 验过是 1 页。
+     内容与 一页纸.md 一致 —— 改内容两边都要改，别只改一个；
+     改完务必重新生成 PDF 并确认还是 1 页。 -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -7,7 +8,7 @@
 <title>解铃沙盘 · 一页纸</title>
 <style>
   /* A4 打印：210×297mm，四边 14mm。这个文件就是用来看「到底装不装得下一页」的 */
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4; margin: 12mm; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 0;
@@ -132,6 +133,9 @@
       <td>Repo 托管 + Pipeline 构建（1m22s 通过）</td></tr>
   <tr><th>应用</th>
       <td>Spring Boot 3.5 / Java 21 · FastAPI · Vue 3</td></tr>
+  <tr><th>校验</th>
+      <td><b>是编排图的边，不是模型自查</b>：每句后过 <code>audit</code>（让步核对），
+          方案后过 <code>report</code>（规则体检）</td></tr>
   <tr><th>边界</th>
       <td><b>Java 是唯一写者，Python 无状态</b>——一次推演 = 一个纯函数</td></tr>
 </table>

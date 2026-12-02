@@ -10,7 +10,7 @@ Python 这边只用现成的 `websockets`。用完就把 Chrome 关掉。
 用法：
     python scripts/shot.py <输出路径.png> [--url ...] [--wait 秒]
 
-默认流程走的是「打开案子 → 开对抗预演 → 跑 3 轮 → 截图」，
+默认流程走的是「打开案子 → 开沙盘推演 → 跑 3 轮 → 截图」，
 这就是调解员真实看到的那一屏。
 """
 
@@ -221,7 +221,7 @@ def pick_start_plan(b: "Browser") -> None:
     """把起点方案选起来。
 
     ⚠️ 2026-11-19：界面**故意不自动选中最新版本**（起点必须由调解员自己定），
-    所以脚本得自己拉开下拉框选一个 —— 不选的话「开始对抗预演」是禁用的，
+    所以脚本得自己拉开下拉框选一个 —— 不选的话「开始沙盘推演」是禁用的，
     这个脚本会卡在「等不到：方案快照条」，看起来像产品坏了。
     """
     b.ev("document.querySelector('.el-select')?.click()")
@@ -242,7 +242,7 @@ def flow_live(b: "Browser", wait_s: float) -> None:
     b.wait("!!document.querySelector('.panel-hd')", what="工作台")
     pick_start_plan(b)
     b.ev("""[...document.querySelectorAll('button')]
-        .find(x => x.innerText.includes('开始对抗预演'))?.click()""")
+        .find(x => x.innerText.includes('开始沙盘推演'))?.click()""")
     b.wait("!!document.querySelector('.chat')", what="对话区")
     b.ev("""[...document.querySelectorAll('button')]
         .find(x => x.innerText.includes('下一轮'))?.click()""")
@@ -290,7 +290,7 @@ def main() -> None:
         b.ev("document.querySelector('.case-card').click()")
         b.wait("!!document.querySelector('.panel-hd')", what="工作台")
         pick_start_plan(b)
-        b.click("开始对抗预演")
+        b.click("开始沙盘推演")
         b.wait("!!document.querySelector('.snap')", what="方案快照条")
 
         for i in range(rounds):
