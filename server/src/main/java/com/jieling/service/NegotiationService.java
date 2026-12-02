@@ -27,7 +27,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 /**
- * 多轮对抗预演。
+ * 多轮对抗推演。
  *
  * <p>⚠️ 这里**一轮一轮跑**，不是一个请求跑完整场。
  * 因为调解员要在轮次之间改人设 —— 那是产品的一部分，不是可选项。
@@ -44,7 +44,7 @@ public class NegotiationService {
     private final ObjectMapper mapper;
 
     /**
-     * 同一场预演的写操作串行化：job 落库、同步 step / resume、自愈都要过它。
+     * 同一场推演的写操作串行化：job 落库、同步 step / resume、自愈都要过它。
      *
      * <p>⚠️ 只在**同一个 JVM** 内有效。部署多台 Java 时，要靠 Redis 里的
      * 任务状态或数据库行锁 —— 当前是单实例，够用。
@@ -77,10 +77,10 @@ public class NegotiationService {
         // 人设从案子里的当事人初始化
         ObjectNode personas = caseService.personasOf(c);
         // ⚠️ 编排层目前只画了两方；三方要先泛化 speaker/audit 节点。
-        //    在创建预演时就拒绝，别让它到「第一步」才由 Python 报 400。
+        //    在创建推演时就拒绝，别让它到「第一步」才由 Python 报 400。
         if (personas.size() != 2) {
             throw new IllegalArgumentException(
-                    "对抗预演目前只支持两方当事人（这个案子有 " + personas.size() + " 方）");
+                    "对抗推演目前只支持两方当事人（这个案子有 " + personas.size() + " 方）");
         }
 
         String id = "n_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
@@ -91,7 +91,7 @@ public class NegotiationService {
 
         Map<String, Object> out = new LinkedHashMap<>(view(e));
         // 人设写得模糊时提醒一句 —— **只在开跑这一刻提醒**，别的时候是噪音。
-        // 纯规则，不调模型；Python 那边挂了也不能挡住预演。
+        // 纯规则，不调模型；Python 那边挂了也不能挡住推演。
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("parties", personas);
@@ -106,7 +106,7 @@ public class NegotiationService {
     }
 
     /**
-     * 算出「本场预演基于哪一版」，返回 {plan_id, plan_label}。
+     * 算出「本场推演基于哪一版」，返回 {plan_id, plan_label}。
      *
      * <p>⚠️ 光看 plan_id 不够：调解员可能改了条款但**还没存版本**，
      * 那时候谈的既不是 v3 也不是 v4。所以要用条款内容再核一遍。
@@ -121,7 +121,7 @@ public class NegotiationService {
         Optional<PlanEntity> found = planRepo.findById(planId)
                 .filter(p -> caseId.equals(p.getCaseId()));
         if (found.isEmpty()) {
-            // 版本被删了，但这场预演还在。不能装作什么都没发生。
+            // 版本被删了，但这场推演还在。不能装作什么都没发生。
             return new String[]{planId, "未知版本（原方案已删除）"};
         }
         PlanEntity p = found.get();
@@ -154,7 +154,7 @@ public class NegotiationService {
     }
 
     /**
-     * 这个案子跑过的所有预演，新的在前。
+     * 这个案子跑过的所有推演，新的在前。
      *
      * <p>⚠️ 连同**结论一起返回**（逐争点接受区间 / 还没解决的 / 下一步），
      * 不然「历次对比」要一场一场再拉一次，几场就是几个来回。
@@ -236,11 +236,11 @@ public class NegotiationService {
      */
     public Map<String, Object> fork(String negId, Dtos.ForkCreate req) {
         NegotiationEntity src = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
         requireTwoParties(src);
         JsonNode turnsNode = caseService.parse(src.getTurnsJson());
         if (!turnsNode.isArray()) {
-            throw new IllegalArgumentException("这场预演的对话记录坏了");
+            throw new IllegalArgumentException("这场推演的对话记录坏了");
         }
         ArrayNode turns = (ArrayNode) turnsNode;
         int at = req.atTurn();
@@ -288,7 +288,7 @@ public class NegotiationService {
         return res;
     }
 
-    /** 这场预演分出来的两支（按创建顺序）。 */
+    /** 这场推演分出来的两支（按创建顺序）。 */
     public List<Map<String, Object>> forks(String negId) {
         return repo.findByParentNegIdOrderByCreatedAtAsc(negId).stream()
                 .map(this::view).toList();
@@ -302,7 +302,7 @@ public class NegotiationService {
      */
     public Map<String, Object> progress(String negId) throws Exception {
         if (!repo.existsById(negId)) {
-            throw new NotFound("没有这场预演：" + negId);
+            throw new NotFound("没有这场推演：" + negId);
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> m = mapper.convertValue(
@@ -328,7 +328,7 @@ public class NegotiationService {
     /** 把「出推荐方案」丢进队列。 */
     public Map<String, Object> startFinishJob(String negId) throws Exception {
         NegotiationEntity e = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
         requireTwoParties(e);
         if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
             throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
@@ -473,7 +473,7 @@ public class NegotiationService {
     /**
      * 把「换 N 条底线各跑一场」丢进队列，立刻返回 job_id。
      *
-     * <p>⚠️ 扫描是**实验**：从这场预演的开头重跑前 2 轮（只改一条底线），
+     * <p>⚠️ 扫描是**实验**：从这场推演的开头重跑前 2 轮（只改一条底线），
      * 每条各出一份推荐方案。它不改这一场的对话和推荐方案 ——
      * 结果单独存 `sensitivityJson`，刷新页面还能看。
      */
@@ -486,7 +486,7 @@ public class NegotiationService {
         lock.lock();
         try {
             NegotiationEntity e = repo.findById(negId)
-                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                    .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
             requireTwoParties(e);
             if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
                 throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
@@ -532,7 +532,7 @@ public class NegotiationService {
                 // ⚠️ 必须重读 —— 手里这份 e 是旧的，直接 save 会拿旧版本覆盖，
                 //    加了 @Version 之后就是一次乐观锁冲突（实测）。
                 e = repo.findById(negId)
-                        .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                        .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
                 if (e.getSensitivityJobId() != null && !e.getSensitivityJobId().isBlank()) {
                     e.setSensitivityJobId(null);
                     e.touch();
@@ -776,7 +776,7 @@ public class NegotiationService {
             // ⚠️ 模型调用期间别的请求可能改了这一场（另一个实例 / 另一个标签页）。
             //    锁只管本 JVM；这里再对着数据库复核一次，把覆盖变成 409。
             NegotiationEntity fresh = repo.findById(negId)
-                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                    .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
             if (caseService.parse(fresh.getTurnsJson()).size() != expected
                     || (fresh.getPendingJson() != null && !fresh.getPendingJson().isBlank())) {
                 throw new Conflict("这一轮期间有别的写入，请刷新再试");
@@ -910,7 +910,7 @@ public class NegotiationService {
         lock.lock();
         try {
             NegotiationEntity e = repo.findById(negId)
-                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                    .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
             requireTwoParties(e);
             if (e.getPendingJson() == null || e.getPendingJson().isBlank()) {
                 throw new IllegalArgumentException("没有待处理的越界让步");
@@ -928,7 +928,7 @@ public class NegotiationService {
             // 模型调用期间这一场可能又被写过（另一个实例 / 另一个标签页）。
             // 复核：对话不能变长，等的也必须还是同一张卡。
             NegotiationEntity fresh = repo.findById(negId)
-                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                    .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
             if (caseService.parse(fresh.getTurnsJson()).size() != expected) {
                 throw new Conflict("这一轮期间有别的写入，请刷新再试");
             }
@@ -970,7 +970,7 @@ public class NegotiationService {
         }
     }
 
-    /** 删一场预演记录。方案版本和助手会话都能删，这里也一样。 */
+    /** 删一场推演记录。方案版本和助手会话都能删，这里也一样。 */
     @org.springframework.transaction.annotation.Transactional
     public boolean delete(String negId) {
         if (!repo.existsById(negId)) {
@@ -985,19 +985,19 @@ public class NegotiationService {
         int n = caseService.parse(e.getPersonasJson()).size();
         if (n != 2) {
             throw new IllegalArgumentException(
-                    "对抗预演目前只支持两方当事人（这场有 " + n + " 方）");
+                    "对抗推演目前只支持两方当事人（这场有 " + n + " 方）");
         }
     }
 
     private NegotiationEntity loadForStep(String negId) {
         NegotiationEntity e = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
         requireTwoParties(e);
         if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
             throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
         }
         if ("done".equals(e.getStatus())) {
-            throw new IllegalArgumentException("这场预演已经结束了");
+            throw new IllegalArgumentException("这场推演已经结束了");
         }
         if (roundsOf(e) >= e.getMaxRounds()) {
             throw new IllegalArgumentException("已经到轮数上限，请点「出推荐方案」");
@@ -1013,7 +1013,7 @@ public class NegotiationService {
         lock.lock();
         try {
             NegotiationEntity e = repo.findById(negId)
-                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                    .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
             ObjectNode personas = (ObjectNode) caseService.parse(e.getPersonasJson());
             if (!personas.has(role)) {
                 throw new IllegalArgumentException("没有这个当事人：" + role);
@@ -1041,7 +1041,7 @@ public class NegotiationService {
         lock.lock();
         try {
             NegotiationEntity e = repo.findById(negId)
-                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                    .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
             requireTwoParties(e);
             if (e.getPendingJson() != null && !e.getPendingJson().isBlank()) {
                 throw new IllegalArgumentException("还有一句越界让步等你决定，先处理它");
@@ -1054,7 +1054,7 @@ public class NegotiationService {
 
             // 分析师跑的时候对话可能又长了 / 另一个请求已经出了推荐方案
             NegotiationEntity fresh = repo.findById(negId)
-                    .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                    .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
             if (caseService.parse(fresh.getTurnsJson()).size() != expected
                     || fresh.getRecommendationJson() != null) {
                 throw new Conflict("这一轮期间有别的写入，请刷新再试");
@@ -1072,20 +1072,20 @@ public class NegotiationService {
         }
     }
 
-    // ── 基于预演结果调整方案 ────────────────────────────────────────
+    // ── 基于推演结果调整方案 ────────────────────────────────────────
 
     /**
-     * 看完这场预演，把方案往某个方向调一次，**直接存成一个新版本**。
+     * 看完这场推演，把方案往某个方向调一次，**直接存成一个新版本**。
      *
      * <p>为什么不让人再点一次「存为版本」：不存的话新方案就是个「手写方案」，
-     * 「本次预演基于 v3」那条血缘就断了 —— 而那正是这个功能的重点。
+     * 「本次推演基于 v3」那条血缘就断了 —— 而那正是这个功能的重点。
      *
-     * <p>不自动开新预演：调解员可能连调三次比一比，替他开三场是浪费。
+     * <p>不自动开新推演：调解员可能连调三次比一比，替他开三场是浪费。
      */
     public Map<String, Object> revise(String negId, String lean, String note,
                                       String base) throws Exception {
         NegotiationEntity e = repo.findById(negId)
-                .orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+                .orElseThrow(() -> new NotFound("没有这场推演：" + negId));
         if (caseService.parse(e.getTurnsJson()).isEmpty()) {
             throw new IllegalArgumentException("还没有任何对话，先跑几轮再调方案");
         }

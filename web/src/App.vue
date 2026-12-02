@@ -32,7 +32,7 @@ onMounted(async () => {
     <header class="topbar">
       <div class="brand">
         <span class="dot" />解铃沙盘
-        <small>调解方案预演</small>
+        <small>调解方案推演</small>
       </div>
       <div class="spacer" />
       <span class="model-tag">{{ model ? `模型：${model}` : '' }}</span>

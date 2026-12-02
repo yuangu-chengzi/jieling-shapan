@@ -19,13 +19,13 @@ const plans = ref([])
 const activePlan = ref(null)
 const planDirty = ref(false)
 /**
- * 方案能不能改，**跟着预演走**（2026-11-22 改）。
+ * 方案能不能改，**跟着推演走**（2026-11-22 改）。
  *
  * 之前是一个「编辑 / 完成」按钮，调解员的原话是：
- * 「你编辑了就得重新预演才生效，那我在这里改方案做什么」。
- * 对 —— 预演一开跑，这一版就锁住了，改条款没有任何意义。
+ * 「你编辑了就得重新推演才生效，那我在这里改方案做什么」。
+ * 对 —— 推演一开跑，这一版就锁住了，改条款没有任何意义。
  *
- * 所以：没开预演时一直可改，开跑之后锁死，点「重来」回到可改。
+ * 所以：没开推演时一直可改，开跑之后锁死，点「重来」回到可改。
  * 按钮本身不需要了，状态就够。
  */
 const editing = ref(true)
@@ -44,7 +44,7 @@ const assistantOpen = ref(false)
  * 退出案子（点「← 案子列表」）就清掉，再进来是新的一场（2026-11-24 用户要求）。
  */
 const assistantSession = ref('')
-/** 调解员当前看的那场预演 —— 助手靠它找推荐方案 */
+/** 调解员当前看的那场推演 —— 助手靠它找推荐方案 */
 const activeNegId = ref('')
 
 /** 当事人卡片默认只显示姓名 / 身份 / 底线；生活标签和底线提示点开才看 */
@@ -56,7 +56,7 @@ function toggleParty(role) {
   expandedParty.value = { ...expandedParty.value, [role]: !expandedParty.value[role] }
 }
 
-/** 三步进度：写方案 → 开预演 → 看推荐方案（NegotiationPanel 上报） */
+/** 三步进度：写方案 → 开推演 → 看推荐方案（NegotiationPanel 上报） */
 const negStage = ref('plan')
 function onNegStage(s) { negStage.value = s }
 const step = computed(() => {
@@ -76,7 +76,7 @@ async function load() {
   plans.value = c.plans || []
 
   // ⚠️ **不自动选中最新版本**。
-  // 自动选的话，一进案子就被默认用了某一版，顶部冒出一句「本次预演基于 v1」很莫名 ——
+  // 自动选的话，一进案子就被默认用了某一版，顶部冒出一句「本次推演基于 v1」很莫名 ——
   // 起点必须由调解员自己定。刷新时（改完案子信息）保留原来选的那个。
   const restored = keep ? plans.value.find((p) => p.plan_id === keep) : null
   if (restored) selectPlan(restored)
@@ -119,7 +119,7 @@ function removeClause(i) {
   planDirty.value = true
 }
 
-/** 选中一份 AI 起草的方案 → 填进方案桌。**不落库**，开预演时才自动存一版。 */
+/** 选中一份 AI 起草的方案 → 填进方案桌。**不落库**，开推演时才自动存一版。 */
 function pickOption(o) {
   clauses.value = o.clauses.map((c) => ({ clause_id: String(c.clause_id), text: c.text }))
   activePlan.value = null      // 已经不是任何已存版本了
@@ -129,7 +129,7 @@ function pickOption(o) {
 
 // ── 底线写模糊了：就在那一行下面提醒，并给个能改的数 ─────────────────
 //
-// 原来是一开预演就弹一串警告，用户的原话是「这种词就是写在底线」——
+// 原来是一开推演就弹一串警告，用户的原话是「这种词就是写在底线」——
 // 提示离现场太远，看到的时候已经开跑了。现在落在当事人卡片里。
 
 /** 这一方有没有「底线没写数字」的提示（规则在 Python，Java 随案子一起带过来） */
@@ -178,11 +178,11 @@ async function adoptNumber(role) {
   }
 }
 
-// ── 预演开的头/重来：方案的编辑态跟着它走 ──────────────────────────
+// ── 推演开的头/重来：方案的编辑态跟着它走 ──────────────────────────
 function onNegStarted() { editing.value = false }
 function onNegReset() { editing.value = true }
 
-/** 预演开始时服务端自动存的那一版，补进版本列表并选中它 */
+/** 推演开始时服务端自动存的那一版，补进版本列表并选中它 */
 function onPlanSaved(p) {
   const i = plans.value.findIndex((x) => x.plan_id === p.plan_id)
   if (i >= 0) plans.value[i] = p
@@ -195,13 +195,13 @@ function onPlanSaved(p) {
  * 删掉一个历史版本。
  *
  * ⚠️ 两个约束：
- * 1. **预演跑着的时候不能删** —— 这一场谈的就是它，删了左边和右边就对不上
+ * 1. **推演跑着的时候不能删** —— 这一场谈的就是它，删了左边和右边就对不上
  * 2. 删的正好是当前选中的那版时，把方案桌一起清空 ——
  *    否则左边还留着十几条条款、但已经不属于任何版本，看着像没删干净
  */
 async function deletePlan(p) {
   if (!editing.value) {
-    ElMessage.warning('预演跑着的时候不能删版本，先点「重来」')
+    ElMessage.warning('推演跑着的时候不能删版本，先点「重来」')
     return
   }
   try {
@@ -220,7 +220,7 @@ async function deletePlan(p) {
 
 /**
  * 方案调整出来了：服务端已经存好新版，这里只要刷新列表并切过去。
- * 预演还停在旧版上 —— 上面的漂移提醒会告诉用户点「重来」。
+ * 推演还停在旧版上 —— 上面的漂移提醒会告诉用户点「重来」。
  */
 function onRevised(plan) {
   const i = plans.value.findIndex((p) => p.plan_id === plan.plan_id)
@@ -273,7 +273,7 @@ onMounted(load)
         </span>
         <span class="warrow">→</span>
         <span class="wstep" :class="{ done: step > 2, active: step === 2 }">
-          <i>2</i>开预演
+          <i>2</i>开推演
         </span>
         <span class="warrow">→</span>
         <span class="wstep" :class="{ active: step === 3 }">
@@ -281,8 +281,8 @@ onMounted(load)
         </span>
       </div>
       <div class="spacer" />
-      <!-- 体检和查法条挪进助手之后，**得有个没开预演也能点开的入口** ——
-           助手原来只挂在预演工具条里，而体检的价值恰恰是「不用跑预演就能查」 -->
+      <!-- 体检和查法条挪进助手之后，**得有个没开推演也能点开的入口** ——
+           助手原来只挂在推演工具条里，而体检的价值恰恰是「不用跑推演就能查」 -->
       <el-button size="small" type="primary" plain @click="assistantOpen = true">
         解铃助手
       </el-button>
@@ -317,7 +317,7 @@ onMounted(load)
                     <el-tag v-for="t in p.life_situation" :key="t" size="small" effect="plain">{{ t }}</el-tag>
                   </div>
                   <!-- ⚠️ 底线没写具体数字时**就地问一句**（2026-11-22 用户要求）：
-                       提示放在这一行下面，而不是开预演时弹窗 —— 那时候已经晚了。 -->
+                       提示放在这一行下面，而不是开推演时弹窗 —— 那时候已经晚了。 -->
                   <div v-if="bottomHint(p.role)" class="cond-tip">
                     <template v-if="suggestions[p.role]">
                       <div class="cond-tip-hd">建议改成：</div>
@@ -356,7 +356,7 @@ onMounted(load)
               <el-option v-for="p in plans" :key="p.plan_id"
                          :label="`v${p.version}${p.note ? ' · ' + p.note : ''}`" :value="p.plan_id" />
             </el-select>
-            <!-- 编辑态跟着预演走：没开预演就能改，开跑就锁死（见 script 里 editing 的注释） -->
+            <!-- 编辑态跟着推演走：没开推演就能改，开跑就锁死（见 script 里 editing 的注释） -->
             <div class="hd-actions">
               <!-- 「AI 出方案」删掉了（2026-11-24）：起点区已经有「自动生成」，
                    同一个功能两个入口，方案区这个还容易让人以为要重来一次 -->
@@ -383,10 +383,10 @@ onMounted(load)
         <div class="panel" style="flex: 1; display: flex; flex-direction: column; min-height: 0">
           <div class="panel-hd">
             沙盘推演
-            <span class="sub">双方围绕这份方案来回谈，每轮之间你可以改人设</span>
+            <span class="sub">双方围绕这份方案来回谈，每轮之间你可以改角色设定</span>
           </div>
           <!-- ⚠️ 这里不能自己滚 —— 滚动必须交给 NegotiationPanel 内部，
-               否则「本次预演基于 v3」和「下一轮」会随着对话一起滚走 -->
+               否则「本次推演基于 v3」和「下一轮」会随着对话一起滚走 -->
           <div class="neg-host">
             <NegotiationPanel
               v-if="detail"

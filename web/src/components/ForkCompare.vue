@@ -2,7 +2,7 @@
 /**
  * 分叉实验：两支并排跑（P5）。
  *
- * ⚠️ 两支不是两次独立预演 —— 前 `fork_at` 句逐字相同，差别只在一个人设。
+ * ⚠️ 两支不是两次独立推演 —— 前 `fork_at` 句逐字相同，差别只在一个人设。
  * 所以这里**只展示分叉之后的发言**，共同历史折起来。
  */
 import { computed, reactive, ref, watch } from 'vue'
@@ -292,7 +292,7 @@ async function resume(b, decision) {
         <table v-if="zopaRows.length" class="fk-zopa">
           <thead>
             <tr>
-              <th>争点</th>
+              <th title="争点：双方谈不拢的具体事项">争点</th>
               <th v-for="b in branches" :key="b.neg_id">{{ b.branch_label }}</th>
             </tr>
           </thead>
@@ -325,7 +325,7 @@ async function resume(b, decision) {
     </template>
 
     <div v-else-if="!loading" class="fk-empty">
-      <div class="hint">这场预演还没分叉过。</div>
+      <div class="hint">这场推演还没分叉过。</div>
       <el-button type="primary" size="small" @click="forkCreateOpen = true">
         开两条分支
       </el-button>

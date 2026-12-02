@@ -113,7 +113,7 @@ async function saveEdit() {
 async function remove(c) {
   try {
     await ElMessageBox.confirm(
-      `删掉「${c.title}」？它的方案版本和预演记录会一起删掉，不能恢复。`,
+      `删掉「${c.title}」？它的方案版本和推演记录会一起删掉，不能恢复。`,
       '确认删除',
       { type: 'warning', confirmButtonText: '删掉', cancelButtonText: '算了' }
     )
@@ -137,7 +137,7 @@ onMounted(load)
     <div class="list-hd">
       <div>
         <div class="list-title">案子</div>
-        <div class="hint">每个案子可以存多个方案版本，每次预演都会记下来</div>
+        <div class="hint">每个案子可以存多个方案版本，每次推演都会记下来</div>
       </div>
       <div class="hd-btns">
         <el-button @click="assistantOpen = true">解铃助手</el-button>
@@ -157,7 +157,7 @@ onMounted(load)
         <div class="case-card-hd">
           <span class="case-card-title">{{ c.title }}</span>
           <el-tag v-if="c.run_count" size="small" type="info" effect="plain">
-            {{ c.run_count }} 次预演
+            {{ c.run_count }} 次推演
           </el-tag>
           <el-tag v-else size="small" type="info" effect="plain">还没跑过</el-tag>
         </div>

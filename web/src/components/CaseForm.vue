@@ -30,7 +30,7 @@ function removeParty(i) {
 
     <div class="hint" style="margin: 6px 0 10px">
       「底线」是你自己的判断，<b>不会给对方 agent 看到</b>，
-      但它是预演准不准的关键，别空着。
+      但它是推演准不准的关键，别空着。
     </div>
 
     <div v-for="(p, i) in model.parties" :key="i" class="party-form">
@@ -57,7 +57,7 @@ function removeParty(i) {
           v-model="p.life_situation"
           multiple filterable allow-create default-first-option
           :reserve-keyword="false"
-          placeholder="可选；也可以自己打。这些会并进人设"
+          placeholder="可选；也可以自己打。这些会并进角色设定"
           style="width: 100%"
         >
           <el-option v-for="o in LIFE_OPTIONS" :key="o" :label="o" :value="o" />

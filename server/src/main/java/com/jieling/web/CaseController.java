@@ -102,7 +102,7 @@ public class CaseController {
         return python.suggestBottomLine(service.bottomLineInput(caseId, req.role()));
     }
 
-    /** 删掉一个历史版本。预演记录自带方案快照，删了不会影响已跑过的预演。 */
+    /** 删掉一个历史版本。推演记录自带方案快照，删了不会影响已跑过的推演。 */
     @DeleteMapping("/plans/{planId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletePlan(@PathVariable String planId) {
@@ -112,7 +112,7 @@ public class CaseController {
     }
 
     /**
-     * AI 起草几份倾向不同的初始方案（预演**之前**用）。
+     * AI 起草几份倾向不同的初始方案（推演**之前**用）。
      *
      * <p>⚠️ 结果不落库 —— 这是草稿，调解员选一份填进方案桌，才走「存为版本」。
      */
@@ -190,7 +190,7 @@ public class CaseController {
      * 给一份方案做体检：哪些条款摆上桌会被打回。
      *
      * <p>⚠️ **不调模型**，走的是纯规则（`ai/app/plan_check.py`），几十毫秒。
-     * 调解员手上本来就有方案，不该非得跑完一整场预演才看得到问题。
+     * 调解员手上本来就有方案，不该非得跑完一整场推演才看得到问题。
      */
     @PostMapping("/cases/{caseId}/plan-check")
     public JsonNode planCheck(@PathVariable String caseId,
@@ -210,7 +210,7 @@ public class CaseController {
      * 案子决定了他关心什么（谈采光的案子给他端上物业费条款，等于没查）。
      *
      * <p>⚠️ {@code includeOutcome} 只在给调解员看的时候为 true。
-     * 判决结果是答案，进到模拟当事人嘴里，整场预演就废了。
+     * 判决结果是答案，进到模拟当事人嘴里，整场推演就废了。
      */
     @PostMapping("/cases/{caseId}/law-search")
     public JsonNode lawSearch(@PathVariable String caseId,

@@ -146,7 +146,7 @@ public class AssistantService {
             payload.put("recommendation", recommendation(ctx));
             payload.put("findings", latestFindings(ctx));
             // ⚠️ 2026-11-22：原来只给「第 N 句」这个数字，助手就只能答
-            // 「预演卡在第四句」—— 调解员根本不知道第四句是哪句。
+            // 「推演卡在第四句」—— 调解员根本不知道第四句是哪句。
             // 现在把最近几轮的**原话**一起给它，让它引用内容而不是序号。
             payload.put("turns", recentTurns(ctx));
             payload.put("stage", stage(ctx));
@@ -267,7 +267,7 @@ public class AssistantService {
         return negs.isEmpty() ? null : negs.get(0);
     }
 
-    /** 本轮预演谈的方案（起点方案）。 */
+    /** 本轮推演谈的方案（起点方案）。 */
     private List<Map<String, Object>> currentPlan(NegotiationEntity n) {
         return clauses(n == null ? null : n.getPlanJson());
     }
@@ -362,7 +362,7 @@ public class AssistantService {
     }
 
     /**
-     * 这场预演最近的原话（最多 8 句，每句截 120 字）。
+     * 这场推演最近的原话（最多 8 句，每句截 120 字）。
      *
      * <p>只给说出口的 `speech`，**不给内部状态** —— 内部立场是模拟出来的，
      * 助手拿它当事实说会误导人（和 recommendation 只取 caution 是同一个理由）。
@@ -394,14 +394,14 @@ public class AssistantService {
 
     private String stage(NegotiationEntity n) {
         if (n == null) {
-            return "还没开始预演（在定起点方案）";
+            return "还没开始推演（在定起点方案）";
         }
         if ("done".equals(n.getStatus())) {
             return n.getRecommendationJson() == null || n.getRecommendationJson().isBlank()
-                    ? "一场预演刚跑完，但还没出推荐方案"
-                    : "一场预演刚跑完，分析师已经出了推荐方案（下面第二份方案）";
+                    ? "一场推演刚跑完，但还没出推荐方案"
+                    : "一场推演刚跑完，分析师已经出了推荐方案（下面第二份方案）";
         }
-        return "预演进行中，第 " + (n.getTurnsJson() == null ? 0
+        return "推演进行中，第 " + (n.getTurnsJson() == null ? 0
                 : countTurns(n.getTurnsJson())) + " 句";
     }
 

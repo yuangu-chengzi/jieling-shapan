@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 多轮对抗预演。
+ * 多轮对抗推演。
  *
  * <p>⚠️ **一轮一个请求**，不是一个请求跑完整场 ——
  * 因为调解员要在轮次之间改人设，那是产品的一部分。
@@ -37,7 +37,7 @@ public class NegotiationController {
 
     @GetMapping("/negotiations/{negId}")
     public Map<String, Object> get(@PathVariable String negId) {
-        return service.get(negId).orElseThrow(() -> new NotFound("没有这场预演：" + negId));
+        return service.get(negId).orElseThrow(() -> new NotFound("没有这场推演：" + negId));
     }
 
     /** 进度广播（P4）：这一场现在跑到哪了。只读 Redis，不调模型。 */
@@ -66,7 +66,7 @@ public class NegotiationController {
      * 敏感度扫描（P6）：只改某一方的底线，跑 N 条各出一份结论，
      * 看「哪条底线一动，判断就翻」。
      *
-     * <p>⚠️ 从这场预演的开头重跑前 2 轮，不改这一场的对话；
+     * <p>⚠️ 从这场推演的开头重跑前 2 轮，不改这一场的对话；
      * 结果单独存，由 {@code GET /api/negotiation-jobs/{jobId}} 轮询拿到。
      */
     @PostMapping("/negotiations/{negId}/sensitivity")
@@ -79,7 +79,7 @@ public class NegotiationController {
     /**
      * 任务状态。done / interrupted 时会顺手把结果落库，并带回最新状态。
      *
-     * <p>⚠️ 路径是 `/negotiation-jobs/{id}`，和旧的异步预演区分开。
+     * <p>⚠️ 路径是 `/negotiation-jobs/{id}`，和旧的异步推演区分开。
      */
     @GetMapping("/negotiation-jobs/{jobId}")
     public Map<String, Object> jobStatus(@PathVariable String jobId) throws Exception {
@@ -89,7 +89,7 @@ public class NegotiationController {
     /**
      * 分叉实验（P5）：从同一条对话历史分两支，各改一个人设。
      *
-     * <p>两支是普通的预演记录，后续 step / finish 全走已有接口。
+     * <p>两支是普通的推演记录，后续 step / finish 全走已有接口。
      */
     @PostMapping("/negotiations/{negId}/forks")
     public Map<String, Object> fork(@PathVariable String negId,
@@ -174,7 +174,7 @@ public class NegotiationController {
     }
 
     /**
-     * 看完预演，把方案往某个方向调一次。
+     * 看完推演，把方案往某个方向调一次。
      *
      * <p>**会直接存成一个新版本**，响应里带回新版本和逐条改动 ——
      * 逐条改动是 Python 那边用代码 diff 出来的，不是模型自述的。
@@ -185,12 +185,12 @@ public class NegotiationController {
         return service.revise(negId, req.lean(), req.note(), req.base());
     }
 
-    /** 删掉一场预演记录。版本和会话都能删了，这个也该能（2026-11-24） */
+    /** 删掉一场推演记录。版本和会话都能删了，这个也该能（2026-11-24） */
     @DeleteMapping("/negotiations/{negId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String negId) {
         if (!service.delete(negId)) {
-            throw new NotFound("没有这场预演：" + negId);
+            throw new NotFound("没有这场推演：" + negId);
         }
     }
 

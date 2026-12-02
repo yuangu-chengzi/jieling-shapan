@@ -20,7 +20,7 @@ const props = defineProps({
   caseId: { type: String, default: null },
   /** 当前会话。**由外面管**，这样同一个案子里关掉再打开还是同一场（2026-11-24） */
   sessionId: { type: String, default: '' },
-  /** 调解员当前看的那场预演；可空（案子列表/主页的助手） */
+  /** 调解员当前看的那场推演；可空（案子列表/主页的助手） */
   negId: { type: String, default: '' },
 })
 const open = defineModel({ type: Boolean, default: false })
@@ -253,7 +253,7 @@ async function send(text) {
             </div>
           </div>
           <div class="empty-foot">
-            它不写方案、不猜当事人会怎么反应、也不判断谁对谁错 —— 那些是预演和你的工作。
+            它不写方案、不猜当事人会怎么反应、也不判断谁对谁错 —— 那些是推演和你的工作。
           </div>
         </div>
 

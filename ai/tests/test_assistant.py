@@ -92,7 +92,7 @@ def test_direct_lookup_by_number():
 # ── 上下文：起点方案 vs 推荐方案 ────────────────────────────────────
 
 def test_prompt_separates_negotiated_plan_and_recommendation():
-    """2026-11-30 用户实测：问「推荐方案有什么问题」，助手拿本轮预演谈的方案冒充。
+    """2026-11-30 用户实测：问「推荐方案有什么问题」，助手拿本轮推演谈的方案冒充。
 
     提示词里必须把两份方案分开叫，并且先出起点方案、后出推荐方案。
     """
@@ -109,11 +109,11 @@ def test_prompt_separates_negotiated_plan_and_recommendation():
         },
         sources=[],
     )
-    assert "本轮预演谈的方案" in text
+    assert "本轮推演谈的方案" in text
     assert "分析师刚出的推荐方案" in text
     assert "两千" in text and "一千八" in text
     assert "要先确认" in text
-    assert text.index("本轮预演谈的方案") < text.index("分析师刚出的推荐方案")
+    assert text.index("本轮推演谈的方案") < text.index("分析师刚出的推荐方案")
 
 
 def test_prompt_says_recommendation_is_missing():

@@ -22,7 +22,7 @@ import java.util.function.Consumer;
  * <p>边界：Python **无状态**，一次调用一个纯函数，不碰业务表。
  * 这里只发请求、读响应，不做任何业务判断。
  *
- * <p>预演用**流式**读 —— Python 每完成一步推一行 NDJSON，
+ * <p>推演用**流式**读 —— Python 每完成一步推一行 NDJSON，
  * 我们转发给前端，用户就不用干等 30 秒。
  */
 @Component
@@ -50,7 +50,7 @@ public class PythonClient {
         this.timeoutSeconds = timeoutSeconds;
     }
 
-    /** 跑一轮对抗预演。状态整个发过去，拿回下一轮。 */
+    /** 跑一轮对抗推演。状态整个发过去，拿回下一轮。 */
     public JsonNode negotiateStep(Object body) throws IOException, InterruptedException {
         return postJson("/internal/negotiate/step", body);
     }
@@ -60,7 +60,7 @@ public class PythonClient {
         return postJson("/internal/negotiate/resume", body);
     }
 
-    /** 读一场预演的进度（P4 进度广播）。**不调模型**，只读 Redis。 */
+    /** 读一场推演的进度（P4 进度广播）。**不调模型**，只读 Redis。 */
     public JsonNode negotiateProgress(String negId) throws IOException, InterruptedException {
         // 短超时：前端每 1.5 秒轮询，不能让一次卡住 3 分钟
         return getJson("/internal/negotiate/progress/"
@@ -104,7 +104,7 @@ public class PythonClient {
         return postJson("/internal/negotiate/finalize", body);
     }
 
-    /** 看完预演，把方案往某个方向调。 */
+    /** 看完推演，把方案往某个方向调。 */
     public JsonNode negotiateRevise(Object body) throws IOException, InterruptedException {
         return postJson("/internal/negotiate/revise", body);
     }
@@ -166,7 +166,7 @@ public class PythonClient {
     }
 
     /**
-     * 跑一轮对抗预演，边生成边收。
+     * 跑一轮对抗推演，边生成边收。
      *
      * <p>事件：{@code delta}（目前为止的整句话，不是增量）/ {@code turn} / {@code error}。
      * 调用方必须**只把 `turn` 当作结果** —— {@code delta} 是模型正在写什么，
@@ -174,7 +174,7 @@ public class PythonClient {
      */
     public void streamNegotiateStep(Object body, Consumer<JsonNode> onEvent)
             throws IOException, InterruptedException {
-        streamNdjson("/internal/negotiate/step-stream", body, onEvent, "预演下一轮");
+        streamNdjson("/internal/negotiate/step-stream", body, onEvent, "推演下一轮");
     }
 
     /**

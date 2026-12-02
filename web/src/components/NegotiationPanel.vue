@@ -170,7 +170,7 @@ function stopProgressPoll() {
   }
 }
 
-// 历次预演
+// 历次推演
 const historyOpen = ref(false)
 const historyCount = ref(0)
 /** 看的是历史记录（不是刚开的那一场）—— 只影响提示文案，不影响能不能接着跑 */
@@ -190,7 +190,7 @@ const roleKeys = computed(() => Object.keys(personas.value))
 const rec = computed(() => neg.value?.recommendation || null)
 const done = computed(() => neg.value?.status === 'done')
 
-// 工作台顶部的三步进度：没开预演 / 正在谈 / 已出推荐方案
+// 工作台顶部的三步进度：没开推演 / 正在谈 / 已出推荐方案
 watch(
   [() => neg.value?.neg_id, () => !!rec.value],
   () => emit('stage', !neg.value ? 'plan' : rec.value ? 'done' : 'neg'),
@@ -246,7 +246,7 @@ const nextSpeaker = computed(() => {
 })
 
 /**
- * 左侧改了方案，但本场预演谈的还是旧的那份 —— 必须说出来。
+ * 左侧改了方案，但本场推演谈的还是旧的那份 —— 必须说出来。
  *
  * 这正是用户提的那个 bug：有四个版本，却不知道对话在谈哪一版。
  * 光显示版本号还不够，「切了版本/改了条款但没重开」才是最迷惑的情况。
@@ -255,10 +255,10 @@ const drift = computed(() => {
   if (!neg.value || historyView.value) return ''
   const label = snapshotLabel.value
   if ((neg.value.plan_id || null) !== (props.planId || null)) {
-    return `左边已经切到别的方案版本了，本场预演谈的仍是「${label}」。要谈新版请点「重来」再开一场。`
+    return `左边已经切到别的方案版本了，本场推演谈的仍是「${label}」。要谈新版请点「重来」再开一场。`
   }
   if (sig(neg.value.plan) !== sig(props.clauses)) {
-    return `左边的条款改过了，本场预演谈的仍是「${label}」。改动要生效请点「重来」再开一场。`
+    return `左边的条款改过了，本场推演谈的仍是「${label}」。改动要生效请点「重来」再开一场。`
   }
   return ''
 })
@@ -284,7 +284,7 @@ const hasInner = (t) => !!t.probing || hasConcession(t) ||
   (!!t.acceptable_if && t.acceptable_if !== '还不能')
 
 /**
- * 开一场预演。
+ * 开一场推演。
  *
  * `clauses` / `planId` 可以显式传 —— 方案调整完要立刻用**新版**开下一场，
  * 那时候 props 还没刷新，不能读 props。
@@ -330,7 +330,7 @@ async function start(clauses = props.clauses, planId = props.planId) {
   }
 }
 
-// ── 历次预演 ────────────────────────────────────────────────────────
+// ── 历次推演 ────────────────────────────────────────────────────────
 
 async function refreshHistory() {
   try {
@@ -342,7 +342,7 @@ async function refreshHistory() {
 }
 
 /**
- * 打开一场历史预演。
+ * 打开一场历史推演。
  *
  * ⚠️ 这不是只读的：如果那一场没跑完，接着跑、改人设都作用在它上面 ——
  * 那是合理的（「上次跑到一半，接着来」）。只有漂移提示会被压掉，
@@ -564,7 +564,7 @@ function openEdit(role) {
   if (!role) return
   if (pending.value) {
     // 改写人设会让「重跑」用哪一版底线变得说不清，先处理完这一句
-    ElMessage.warning('先处理完这一句越界让步，再改人设')
+    ElMessage.warning('先处理完这一句越界让步，再改角色设定')
     return
   }
   fillForm(role)
@@ -582,7 +582,7 @@ async function saveEdit() {
       life_situation: editForm.life_situation,
     })
     editDialog.value = false
-    ElMessage.success('人设已更新，下一轮生效')
+    ElMessage.success('角色设定已更新，下一轮生效')
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
@@ -591,13 +591,13 @@ async function saveEdit() {
 }
 
 /**
- * 看完预演，把方案往某个方向调。
+ * 看完推演，把方案往某个方向调。
  *
  * ⚠️ 服务端会**直接存成一个新版本** —— 这里不设「保存」按钮。
  *    存完通知外面刷新方案列表并切到新版，全靠它自己。
  */
 /**
- * 看完预演调方案。
+ * 看完推演调方案。
  *
  * ⚠️ 2026-11-24 用户反馈：「出完推荐方案后跑下一轮是三个选项，可好像和推荐方案无关了」。
  * 对 —— 原来三个方向都是拿**本场那版**做基准，推荐方案白出了。
@@ -618,7 +618,7 @@ async function revise(lean, base = 'recommendation') {
     // ⚠️ 2026-11-24：**不在这里开下一场**。
     // 原来这里 start() + step()，而 start() 自己也会跑第一轮 ——
     // 用户看到的是「弹窗还没关，下一场已经连跑两轮了」。
-    // 等他在弹窗里点「用这版开始预演」，再开始（start 自动跑一轮）。
+    // 等他在弹窗里点「用这版开始推演」，再开始（start 自动跑一轮）。
   } catch (e) {
     error.value = e.message
   } finally {
@@ -698,7 +698,7 @@ watch(() => streaming.value?.speech, async () => {
         <span class="hint">（一轮 = 双方各说一句）</span>
         <div class="spacer" />
         <el-button v-if="historyCount" size="small" @click="historyOpen = true">
-          历次预演（{{ historyCount }}）
+          历次推演（{{ historyCount }}）
         </el-button>
         <el-button type="primary" :loading="busy" :disabled="!hasStart" @click="start()">
           开始沙盘推演
@@ -720,18 +720,18 @@ watch(() => streaming.value?.speech, async () => {
           出推荐方案
         </el-button>
         <!-- 对话一滚，人设卡就跑上去了；而这个按钮正是「每轮之间」最常用的 -->
-        <el-button size="small" :disabled="busy" @click="openEdit(roleKeys[0])">改人设</el-button>
+        <el-button size="small" :disabled="busy" @click="openEdit(roleKeys[0])">改角色设定</el-button>
         <!-- P5：同一条历史分两支，只改一个人设 -->
         <el-button size="small" :disabled="busy || !turns.length || !!pending"
                    title="从当前对话分出去，改一个人的立场或底线，看另一条路怎么走"
                    @click="openForkCompare">分叉实验</el-button>
         <!-- P6：只改一条底线，跑 N 条，看结论在哪翻 -->
         <el-button size="small" :disabled="busy || !!pending"
-                   title="只改一条底线跑几条短预演，测结论稳不稳"
+                   title="只改一条底线跑几条短推演，测结论稳不稳"
                    @click="sensitivityOpen = true">敏感度扫描</el-button>
         <div class="spacer" />
         <el-button v-if="historyCount" size="small" :disabled="busy" @click="historyOpen = true">
-          历次预演（{{ historyCount }}）
+          历次推演（{{ historyCount }}）
         </el-button>
         <el-button size="small" :disabled="busy" @click="reset">重来</el-button>
       </template>
@@ -756,7 +756,7 @@ watch(() => streaming.value?.speech, async () => {
               style="margin: 0 14px 10px">
       <template #title>
         正在看历史记录「{{ snapshotLabel }}」（第 {{ roundsDone }} / {{ neg.max_rounds }} 轮）。
-        接着跑、改人设都会作用在<b>这一场</b>上。
+        接着跑、改角色设定都会作用在<b>这一场</b>上。
       </template>
     </el-alert>
 
@@ -764,7 +764,7 @@ watch(() => streaming.value?.speech, async () => {
          不这样的话，用户一进来就被默认用了某个版本，顶部冒出「基于 v1」会很莫名。 -->
     <div v-if="!neg" class="start">
       <div class="start-hd">
-        <template v-if="hasStart">本次预演围绕这份方案</template>
+        <template v-if="hasStart">本次推演围绕这份方案</template>
         <template v-else>先定这次要谈的方案</template>
       </div>
 
@@ -801,10 +801,10 @@ watch(() => streaming.value?.speech, async () => {
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon
               style="margin: 0 14px 10px" />
 
-    <!-- ⭐ 本次预演基于哪一版方案 —— 这个不显示，用户就不知道在谈哪版 -->
+    <!-- ⭐ 本次推演基于哪一版方案 —— 这个不显示，用户就不知道在谈哪版 -->
     <div v-if="neg" class="snap">
       <div class="snap-hd" @click="snapshotOpen = !snapshotOpen">
-        <span class="snap-k">本次预演用的是</span>
+        <span class="snap-k">本次推演用的是</span>
         <span class="snap-label">{{ snapshotLabel }}</span>
         <span class="snap-n">{{ snapshotPlan.length }} 条</span>
         <span class="snap-toggle">{{ snapshotOpen ? '收起 ▴' : '展开条款 ▾' }}</span>
@@ -979,8 +979,8 @@ watch(() => streaming.value?.speech, async () => {
         </div>
         <!-- ⚠️ 代码扫出来的问题条款。分三类 —— 混成一类会被当成"整条写得烂"，
              而调解员明确说过：有的是写法问题，有的只是要事先确认。
-             ⚠️ 这里说的是**下面这份推荐方案**，不是上面预演用的那版 —— 必须写死，
-                否则「这份方案」会被读成本轮预演方案（2026-12-01 用户反馈）。 -->
+             ⚠️ 这里说的是**下面这份推荐方案**，不是上面推演用的那版 —— 必须写死，
+                否则「这份方案」会被读成本轮推演方案（2026-12-01 用户反馈）。 -->
         <div v-if="rec.caution?.length" class="caution">
           <div class="caution-hd">
             ⚠️ 下面这份推荐方案，摆上桌有 <b>{{ rec.caution.length }}</b> 处会被挑
@@ -998,7 +998,7 @@ watch(() => streaming.value?.speech, async () => {
 
         <div v-if="rec.zopa?.length" class="rec-sub">逐争点接受区间</div>
         <table v-if="rec.zopa?.length" class="zopa">
-          <thead><tr><th>争点</th><th>甲方要的</th><th>乙方肯给的</th><th>结论</th></tr></thead>
+          <thead><tr><th title="争点：双方谈不拢的具体事项">争点</th><th>甲方要的</th><th>乙方肯给的</th><th>结论</th></tr></thead>
           <tbody>
             <tr v-for="(z, i) in rec.zopa" :key="i">
               <td>{{ z.issue }}</td><td>{{ z.a_needs }}</td><td>{{ z.b_offers }}</td>
@@ -1052,7 +1052,7 @@ watch(() => streaming.value?.speech, async () => {
                        @failed="onScanFailed" />
 
     <!-- 改人设弹窗 -->
-    <el-dialog v-model="editDialog" :title="`改人设 · ${editForm.name}`" width="560px">
+    <el-dialog v-model="editDialog" :title="`改角色设定 · ${editForm.name}`" width="560px">
       <el-form label-width="80px">
         <el-form-item label="改谁">
           <el-radio-group :model-value="editForm.role" @update:model-value="fillForm">
@@ -1095,7 +1095,7 @@ watch(() => streaming.value?.speech, async () => {
 
 <style scoped>
 /* 顶栏和方案版本条固定，只有下面这块滚。
-   否则对话一长，「本次预演基于 v3」和「下一轮」都跟着滚走了。 */
+   否则对话一长，「本次推演基于 v3」和「下一轮」都跟着滚走了。 */
 .neg { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .neg-bar {
   display: flex; align-items: center; gap: 10px;
@@ -1236,7 +1236,7 @@ watch(() => streaming.value?.speech, async () => {
 }
 .chat-tail { height: 1px; }
 
-/* 新气泡轻轻落下来 —— 200ms 足够让人看见「又一句」，又不会拖慢预演节奏 */
+/* 新气泡轻轻落下来 —— 200ms 足够让人看见「又一句」，又不会拖慢推演节奏 */
 @keyframes msg-in {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }

@@ -68,7 +68,7 @@ async function readStream(path, onEvent, options = {}) {
       try {
         ev = JSON.parse(data)
       } catch {
-        continue   // 心跳、注释、半包 —— 丢掉就行，不值得让整场预演失败
+        continue   // 心跳、注释、半包 —— 丢掉就行，不值得让整场推演失败
       }
       // ⚠️ 解析的 try 只管解析。onEvent 要放在外面 ——
       // 它里面抛的错（比如后端推来的 error 事件）必须能传出去，
@@ -158,7 +158,7 @@ export const api = {
 
   /**
    * 问助手。流式，`onDelta(text)` 收到的是**增量片段**（不是整句）。
-   * `negId` 是调解员当前看的那场预演 —— 助手靠它拿到「推荐方案」，
+   * `negId` 是调解员当前看的那场推演 —— 助手靠它拿到「推荐方案」，
    * 不带就只能按最新一场猜（会拿起点方案冒充推荐方案）。
    * 返回最终那条（含 `sources` = 代码查出来的法条原文，和 `warnings`）。
    */
@@ -187,14 +187,14 @@ export const api = {
   // 丢一句进 Redis，立刻返回 job_id；worker 独立跑，Java 重启也不影响。
   startStepJob: (negId) => req(`/negotiations/${negId}/jobs/step`, { method: 'POST' }),
   startFinishJob: (negId) => req(`/negotiations/${negId}/jobs/finish`, { method: 'POST' }),
-  // 注意：不能用 /jobs/{id} —— 那是旧版异步预演的接口
+  // 注意：不能用 /jobs/{id} —— 那是旧版异步推演的接口
   jobStatus: (jobId) => req(`/negotiation-jobs/${jobId}`),
   stepNegotiation: (negId) => req(`/negotiations/${negId}/step`, { method: 'POST' }),
 
   /**
    * 处理一句被拦下来的越界让步（P2）。
    * decision：accept = 接受风险 / retry = 重跑这一句（加重约束）。
-   * 返回同样是一场预演的完整状态；`pending` 还在就是重跑又越界了。
+   * 返回同样是一场推演的完整状态；`pending` 还在就是重跑又越界了。
    */
   resumeNegotiation: (negId, decision) =>
     req(`/negotiations/${negId}/resume`, json('POST', { decision })),
@@ -220,7 +220,7 @@ export const api = {
   listNegotiations: (caseId) => req(`/cases/${caseId}/negotiations`),
   deleteNegotiation: (negId) => req(`/negotiations/${negId}`, { method: 'DELETE' }),
 
-  // 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b
+  // 看完推演，把方案往某个方向调。lean: toward_a / balanced / toward_b
   // ⚠️ 服务端会**直接存成一个新版本**，返回里带新版本 + 逐条改动（代码 diff 的）
   revisePlan: (negId, lean, note = '', base = 'plan') =>
     req(`/negotiations/${negId}/revise`, json('POST', { lean, note, base })),

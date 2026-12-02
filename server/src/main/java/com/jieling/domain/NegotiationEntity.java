@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 /**
- * 一场多轮对抗预演。
+ * 一场多轮对抗推演。
  *
  * <p>状态全部存这里（Java 是唯一写者）：方案、双方人设、对话轮次、推荐方案。
  * 人设在过程中可以被调解员改动，改动直接覆盖 personasJson —— 下一轮生效。
@@ -19,7 +19,7 @@ public class NegotiationEntity {
     private String negId;
 
     /**
-     * 乐观锁：两个请求同时写同一场预演时，后提交的抛异常，而不是静默覆盖。
+     * 乐观锁：两个请求同时写同一场推演时，后提交的抛异常，而不是静默覆盖。
      *
      * <p>单实例下 {@code jobLocks} 已经串行化；这一列是换 PostgreSQL / 多实例
      * 之前的保险。`DEFAULT 0` 让已有数据加列时不用清库。
@@ -44,7 +44,7 @@ public class NegotiationEntity {
      * 这份方案来自哪个版本；调解员手写的没有版本，就是 null。
      *
      * <p>⚠️ 只有 planJson 是不够的 —— 案子里可能已经存了 v1..v4，
-     * 界面上必须能说清「本场预演谈的是哪一版」。
+     * 界面上必须能说清「本场推演谈的是哪一版」。
      */
     @Column(length = 40)
     private String planId;
@@ -76,7 +76,7 @@ public class NegotiationEntity {
     /**
      * 分叉实验（P5）：这一场是从哪一场的哪个位置分出来的。
      *
-     * <p>`parentNegId` 为空 = 正常的一场预演。分叉出来的两场，前 `forkAt` 句
+     * <p>`parentNegId` 为空 = 正常的一场推演。分叉出来的两场，前 `forkAt` 句
      * 和父场完全一样（同一条对话历史），之后各自跑。
      */
     @Column(length = 40)

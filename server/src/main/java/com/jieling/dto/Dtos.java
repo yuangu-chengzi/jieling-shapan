@@ -29,13 +29,13 @@ public final class Dtos {
     public record CaseCreate(
             @NotBlank @Size(max = 80) String title,
             String summary,
-            // ⚠️ 编排层目前只支持两方；在接口层就卡住，别等预演第一步才报错
+            // ⚠️ 编排层目前只支持两方；在接口层就卡住，别等推演第一步才报错
             @NotNull @Size(min = 2, max = 2,
-                    message = "对抗预演目前只支持两方当事人") List<Party> parties
+                    message = "对抗推演目前只支持两方当事人") List<Party> parties
     ) {}
 
     public record CasePatch(String title, String summary,
-                            @Size(max = 2, message = "对抗预演目前只支持两方当事人")
+                            @Size(max = 2, message = "对抗推演目前只支持两方当事人")
                             List<Party> parties) {}
 
     /** 让模型给某一方的底线补一个具体数字。role 指明补谁。 */
@@ -88,7 +88,7 @@ public final class Dtos {
     ) {}
 
     /**
-     * 敏感度扫描（P6）：把某一方的底线换 N 条，各跑一场短预演。
+     * 敏感度扫描（P6）：把某一方的底线换 N 条，各跑一场短推演。
      *
      * <p>`values` 是**完整的底线文本**，不是单个数字 ——
      * 模型读的是整句话，改数字和改措辞都算「改底线」。
@@ -114,7 +114,7 @@ public final class Dtos {
     /**
      * 问助手一句话。上下文由 Java 从库里拼，前端**不用也不能**塞自己的判断进去。
      *
-     * <p>`negId` 是调解员当前正在看的那场预演 —— 助手要靠它区分
+     * <p>`negId` 是调解员当前正在看的那场推演 —— 助手要靠它区分
      * 「本轮谈的方案」和「分析师刚出的推荐方案」。可空（主页/案子列表的助手）。
      */
     public record AssistantAsk(@NotBlank @Size(max = 500) String question,
@@ -125,14 +125,14 @@ public final class Dtos {
      *
      * <p>{@code includeOutcome} 决定类案里要不要带上判决结果。
      * <b>给调解员看可以，绝不能出现在喂给模拟当事人的内容里</b> ——
-     * 当事人照着判项讨价还价，预演就不再是预演了（项目定义 §5.3）。
+     * 当事人照着判项讨价还价，推演就不再是推演了（项目定义 §5.3）。
      */
     public record LawSearch(@NotBlank @Size(max = 500) String query,
                             Integer topK,
                             Boolean includeOutcome) {}
 
     /**
-     * 看完预演，把方案往某个方向调。lean: toward_a / balanced / toward_b
+     * 看完推演，把方案往某个方向调。lean: toward_a / balanced / toward_b
      *
      * <p>`base`：以谁为起点 —— `plan`（本场谈的那一版）或
      * `recommendation`（分析师刚给的推荐方案）。

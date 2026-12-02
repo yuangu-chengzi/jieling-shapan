@@ -57,7 +57,7 @@ public class CaseService {
         m.put("title", c.getTitle());
         m.put("summary", c.getSummary());
         m.put("parties", parse(c.getPartiesJson()));
-        // 旧版「逐条预演」记录已删；现在场次就是这一案跑过的多轮预演数
+        // 旧版「逐条推演」记录已删；现在场次就是这一案跑过的多轮推演数
         m.put("run_count", negotiations.countByCaseId(c.getCaseId()));
         m.put("created_at", c.getCreatedAt());
         m.put("updated_at", c.getUpdatedAt());
@@ -141,8 +141,8 @@ public class CaseService {
     /**
      * 删掉一个方案版本。
      *
-     * <p>预演记录里存了**当时那一版方案的内容快照**（`NegotiationEntity.planJson`），
-     * 所以删版本不会把历史预演弄空 —— 它们本来就不依赖这张表。
+     * <p>推演记录里存了**当时那一版方案的内容快照**（`NegotiationEntity.planJson`），
+     * 所以删版本不会把历史推演弄空 —— 它们本来就不依赖这张表。
      */
     @Transactional
     public boolean deletePlan(String planId) {
@@ -200,7 +200,7 @@ public class CaseService {
     /**
      * 当事人的设定，按 role 做键：{@code {"甲方": {...}, "乙方": {...}}}。
      *
-     * <p>预演和方案起草都从这里取 —— 两处各写一份，迟早对不上。
+     * <p>推演和方案起草都从这里取 —— 两处各写一份，迟早对不上。
      */
     public ObjectNode personasOf(CaseEntity c) {
         ObjectNode personas = mapper.createObjectNode();
@@ -233,7 +233,7 @@ public class CaseService {
         return m;
     }
 
-    /** 给预演服务用：把一个案子的实体整理成 Python 需要的输入。 */
+    /** 给推演服务用：把一个案子的实体整理成 Python 需要的输入。 */
     public Map<String, Object> simulationInput(CaseEntity c, List<Dtos.Clause> clauseList) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("case_id", c.getCaseId());

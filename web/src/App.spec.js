@@ -61,7 +61,7 @@ const TURN = {
   probing: '试探对方对赔偿的态度',
 }
 
-/** 两场跑完的预演：同一争点从「没有重合」变成「有」—— 对比表要看得出来的就是这件事 */
+/** 两场跑完的推演：同一争点从「没有重合」变成「有」—— 对比表要看得出来的就是这件事 */
 const HISTORY = [
   {
     neg_id: 'n_2', plan_label: 'v2', status: 'done', round_no: 4, max_rounds: 4,
@@ -96,7 +96,7 @@ const FINISHED_NEG = {
     // ⚠️ 代码扫出来的「这条是推演出来的折中，当事人没答应过」
     caution: [
       { clause_id: '2', kind: '要先确认',
-        message: '第 2 条里出现了「道歉」，而「赵某（乙方）」的人设底线写着绝不让' },
+        message: '第 2 条里出现了「道歉」，而「赵某（乙方）」的角色设定里写着绝不让' },
     ],
   },
 }
@@ -147,7 +147,7 @@ function mockFetch() {
                       message: '「物业公司须在7日内修复」这一句，是给协议外面的人派的活。' }] },
           { name: '撞法律强制规定', hint: '消防通道、违建这类法律不允许协商折中', ok: true,
             items: [] },
-          { name: '撞当事人底线', hint: '条款碰到了人设里写死不退的那条', ok: false,
+          { name: '撞当事人底线', hint: '条款碰到了角色设定里写死不退的那条', ok: false,
             items: [{ clause_id: '3', message: '第3条出现了「道歉」，而底线写着绝不让。' }] },
         ],
       })
@@ -279,7 +279,7 @@ async function openCase(w) {
   await flushPromises()
 }
 
-/** 选 v1 作为起点，再开一场预演。现在没这一步是开不了的 —— 起点必须自己定。 */
+/** 选 v1 作为起点，再开一场推演。现在没这一步是开不了的 —— 起点必须自己定。 */
 async function startNeg(w) {
   await w.find('.ver').trigger('click')
   await flushPromises()
@@ -319,23 +319,23 @@ describe('App 冒烟', () => {
     expect(t).not.toContain('party_a')
   })
 
-  it('选好起点后条款出现，开一场预演并跑一轮', async () => {
+  it('选好起点后条款出现，开一场推演并跑一轮', async () => {
     const w = await mountApp()
     await openCase(w)
 
     await w.find('.ver').trigger('click')     // 选 v1
     await flushPromises()
-    expect(w.text()).toContain('本次预演围绕这份方案')
+    expect(w.text()).toContain('本次推演围绕这份方案')
     expect(w.text()).toContain('九点前结束练琴')   // 选完才看得到条款
 
     await w.findAll('button').find((b) => b.text().includes('开始沙盘推演')).trigger('click')
     for (let i = 0; i < 4; i++) await flushPromises()
 
-    // ⭐ 2026-11-22：点开预演就直接跑第一轮，不用再点一次「下一轮」
+    // ⭐ 2026-11-22：点开推演就直接跑第一轮，不用再点一次「下一轮」
     let t = w.text()
     expect(t).toContain('下一轮')          // 跑完第一轮后按钮还在
-    expect(t).toContain('改人设')
-    expect(t).toContain('本次预演用的是')     // 必须说清谈的是哪一版
+    expect(t).toContain('改角色设定')
+    expect(t).toContain('本次推演用的是')     // 必须说清谈的是哪一版
     expect(t).toContain('v1')
     expect(w.findAll('.msg').length).toBe(2)   // 第一轮已经跑完
     expect(t).toContain('第 1 轮')
@@ -350,11 +350,11 @@ describe('App 冒烟', () => {
     expect(w.findAll('.msg').length).toBe(4)
   })
 
-  it('预演开着的时候条款锁死，改不了（要改先重来）', async () => {
+  it('推演开着的时候条款锁死，改不了（要改先重来）', async () => {
     const w = await mountApp()
     await openCase(w)
 
-    // 没开预演时能改
+    // 没开推演时能改
     await w.find('.ver').trigger('click')
     await flushPromises()
     expect(w.find('.clause textarea').exists()).toBe(true)
@@ -362,8 +362,8 @@ describe('App 冒烟', () => {
     await w.findAll('button').find((b) => b.text().includes('开始沙盘推演')).trigger('click')
     for (let i = 0; i < 4; i++) await flushPromises()
 
-    // ⭐ 2026-11-22：预演一开跑就锁住 —— 调解员的原话是
-    // 「你编辑了就得重新预演才生效，那我在这里改方案做什么」
+    // ⭐ 2026-11-22：推演一开跑就锁住 —— 调解员的原话是
+    // 「你编辑了就得重新推演才生效，那我在这里改方案做什么」
     expect(w.find('.clause textarea').exists()).toBe(false)
     expect(w.text()).not.toContain('存为版本')
   })
@@ -388,10 +388,10 @@ describe('App 冒烟', () => {
     // ⭐ 问题条款必须标出来，而且要分清是哪一类
     expect(t).toContain('处会被挑')
     expect(t).toContain('得先问清楚')          // 分类标签，不是一句笼统的"会被打回"
-    expect(t).toContain('人设底线写着绝不让')
+    expect(t).toContain('角色设定里写着绝不让')
   })
 
-  it('方案体检：不用跑预演，直接扫出会打回的条款', async () => {
+  it('方案体检：不用跑推演，直接扫出会打回的条款', async () => {
     const w = await mountApp()
     await openCase(w)
 
@@ -441,10 +441,10 @@ describe('App 冒烟', () => {
     await flushPromises()
 
     expect(w.text()).toContain('偏甲的一条')          // 默认选中第一份
-    // 「未保存」那行删掉了 —— 开预演时会自动存一版，草稿这个概念没有了
+    // 「未保存」那行删掉了 —— 开推演时会自动存一版，草稿这个概念没有了
   })
 
-  it('看完预演能往某一方调方案，改动逐条列出，并直接开下一场', async () => {
+  it('看完推演能往某一方调方案，改动逐条列出，并直接开下一场', async () => {
     const w = await mountApp()
     await openCase(w)
     await startNeg(w)
@@ -466,15 +466,15 @@ describe('App 冒烟', () => {
     expect(t).toContain('调整后的一条')          // 新条款
     expect(t).toContain('第 1 轮甲方强调验收')   // 为什么
     // ⭐ 调完不能停在那 —— 已经用新版开了新一场，并跑了第一轮
-    expect(t).toContain('本次预演用的是')
+    expect(t).toContain('本次推演用的是')
     expect(w.findAll('.msg').length).toBeGreaterThan(0)
   })
 
-  it('历次预演：两版的接受区间并排放，看得出哪一条谈通了', async () => {
+  it('历次推演：两版的接受区间并排放，看得出哪一条谈通了', async () => {
     const w = await mountApp()
     await openCase(w)
 
-    await w.findAll('button').find((b) => b.text().includes('历次预演')).trigger('click')
+    await w.findAll('button').find((b) => b.text().includes('历次推演')).trigger('click')
     await flushPromises()
 
     const t = w.text()

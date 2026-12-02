@@ -3,7 +3,7 @@
  * 分叉实验的入口弹窗（P5）。
  *
  * 同一条对话历史，改一个人的底线，分成两支往下跑 ——
- * 比较的是「同一个过去下的两个未来」，不是两次独立预演。
+ * 比较的是「同一个过去下的两个未来」，不是两次独立推演。
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'

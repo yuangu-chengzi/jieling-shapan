@@ -2,9 +2,9 @@
 /**
  * 敏感度扫描（P6）：只改一个人的底线，跑 N 条，看结论在哪一格翻。
  *
- * ⚠️ 扫描是**实验**，不是这一场的对话 —— 它从这场预演的开头重跑前 2 轮，
+ * ⚠️ 扫描是**实验**，不是这一场的对话 —— 它从这场推演的开头重跑前 2 轮，
  * 每条底线各跑一场 + 出一次推荐方案。跑完不改这一场，
- * 结果单独存在预演上（`sensitivity`），刷新还能看。
+ * 结果单独存在推演上（`sensitivity`），刷新还能看。
  *
  * ⚠️ 一条底线约 15–25 秒，四条就是一两分钟。任务在 Python worker 里跑，
  * 关掉页面也继续；重新打开会按 `sensitivity_job_id` 接着轮询。
@@ -210,7 +210,7 @@ watch(open, (v) => {
   <el-dialog v-model="open" title="敏感度扫描" width="980px" top="4vh">
     <div class="ss-intro">
       <span class="ss-tagline">测结论稳不稳</span>
-      只改<b>一条底线</b>，从这场预演的开头重跑前
+      只改<b>一条底线</b>，从这场推演的开头重跑前
       <b>{{ result?.rounds || 2 }} 轮</b>再出一次推荐方案 ——
       看哪条底线一动，逐争点的判断就翻。
       <span class="ss-warn">扫描不改这一场的对话；一条底线约 15–25 秒。</span>
@@ -301,7 +301,7 @@ watch(open, (v) => {
       <table class="ss-table">
         <thead>
           <tr>
-            <th class="ss-issue">争点</th>
+            <th class="ss-issue" title="争点：双方谈不拢的具体事项">争点</th>
             <th class="ss-judge">判断</th>
             <th v-for="c in columns" :key="c.index" :title="c.value">
               {{ c.label }}<span v-if="c.dup" class="ss-dup">#{{ c.index + 1 }}</span>

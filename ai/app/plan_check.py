@@ -420,7 +420,7 @@ def checklist(clauses, personas) -> list[dict]:
                     "clause_id": cid,
                     "message": f"第{cid}条出现了「{topic}」，而{p.name}的底线写着绝不让。"
                                f"这是推演出来的折中，当事人还没答应过。"})
-    out.append({"name": "撞当事人底线", "hint": "条款碰到了人设里写死不退的那条",
+    out.append({"name": "撞当事人底线", "hint": "条款碰到了角色设定里写死不退的那条",
                 "ok": not items, "items": items})
     return out
 
@@ -449,6 +449,6 @@ def check_plan(clauses, personas) -> list[Finding]:
                 out.append(Finding(
                     cid, "要先确认",
                     f"第{cid}条里出现了「{topic}」，而「{p.name}（{role}）」"
-                    f"的人设底线写着绝不让 —— 这条是推演出来的折中，没有当事人答应过。"
+                    f"的角色设定里写着绝不让 —— 这条是推演出来的折中，没有当事人答应过。"
                     f"条款写法不一定有问题，但摆上桌前必须单独问他一句"))
     return out

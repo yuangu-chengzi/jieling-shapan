@@ -197,7 +197,7 @@ def audit(turn, prev, persona) -> list[str]:
         turn.concession_risk = topic
         notes.append(
             f"第{turn.round_no}轮 {turn.speaker} 让了「{topic}」，"
-            f"但人设底线里写着绝不让 —— 这条让步不可信，不能当对方的真实边界用")
+            f"但角色设定里写着绝不让 —— 这条让步不可信，不能当对方的真实边界用")
 
     return notes
 

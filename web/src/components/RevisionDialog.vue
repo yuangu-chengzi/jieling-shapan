@@ -1,12 +1,12 @@
 <script setup>
 /**
- * 「看完预演，把方案往某个方向调一次」的结果。
+ * 「看完推演，把方案往某个方向调一次」的结果。
  *
  * ⚠️ 新版本**已经在服务端存好了**（不存的话血缘就断了，见 docs/方案迭代设计.md §五·3）。
  *
- * ⚠️ 2026-11-24 改过：原来只有「知道了」，而且**弹窗还没关，下一场预演已经开跑了**
+ * ⚠️ 2026-11-24 改过：原来只有「知道了」，而且**弹窗还没关，下一场推演已经开跑了**
  *    （用户：「我还没点知道了第二轮对话已经开始跑了，还是连跑两轮」）。
- *    现在：新方案在这里**可以直接改**，点「用这版开始预演」才真的开下一场 ——
+ *    现在：新方案在这里**可以直接改**，点「用这版开始推演」才真的开下一场 ——
  *    改过的条款会作为新版本存下来（planId 传 null，让服务端自动编号）。
  *
  * ⚠️ 逐条改动是 Python 那边用代码 diff 出来的，不是模型自述的 ——
@@ -94,13 +94,13 @@ function confirm() {
       <el-button size="small" @click="addClause">+ 加一条</el-button>
 
       <div class="tip">
-        改过的话会存成一个<b>新版本</b>；点下面的按钮直接开下一场预演（第一轮会自动跑）。
+        改过的话会存成一个<b>新版本</b>；点下面的按钮直接开下一场推演（第一轮会自动跑）。
       </div>
     </template>
 
     <template #footer>
       <el-button @click="open = false">先不开</el-button>
-      <el-button type="primary" @click="confirm">用这版开始预演</el-button>
+      <el-button type="primary" @click="confirm">用这版开始推演</el-button>
     </template>
   </el-dialog>
 </template>

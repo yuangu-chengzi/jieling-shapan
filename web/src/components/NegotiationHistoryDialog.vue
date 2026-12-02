@@ -1,6 +1,6 @@
 <script setup>
 /**
- * 这个案子跑过的历次预演，以及**逐争点的对比**。
+ * 这个案子跑过的历次推演，以及**逐争点的对比**。
  *
  * 为什么需要它：方案迭代了一圈（v1 → v2 → v3），最该回答的问题是
  * 「这一版到底好没好」。光看最新一版看不出来 —— 得把每一版
@@ -39,10 +39,10 @@ async function load() {
   }
 }
 
-/** 删一场。删之前问一句 —— 预演记录删了就找不回来了 */
+/** 删一场。删之前问一句 —— 推演记录删了就找不回来了 */
 async function remove(n) {
   try {
-    await ElMessageBox.confirm('删掉这一场预演记录？删了就找不回来了。', '确认删除',
+    await ElMessageBox.confirm('删掉这一场推演记录？删了就找不回来了。', '确认删除',
       { type: 'warning', confirmButtonText: '删掉', cancelButtonText: '算了' })
   } catch {
     return
@@ -162,7 +162,7 @@ function viewIt(n) {
 </script>
 
 <template>
-  <el-dialog v-model="open" title="历次预演" width="900px">
+  <el-dialog v-model="open" title="历次推演" width="900px">
     <div v-if="loading" class="hint">正在读…</div>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
 
@@ -193,7 +193,7 @@ function viewIt(n) {
           <table class="tbl">
             <thead>
               <tr>
-                <th class="th-issue">争点</th>
+                <th class="th-issue" title="争点：双方谈不拢的具体事项">争点</th>
                 <th v-for="n in finished" :key="n.neg_id">{{ n.plan_label }}</th>
               </tr>
             </thead>
@@ -256,12 +256,12 @@ function viewIt(n) {
       </div>
 
       <div v-else class="hint" style="margin-top: 16px">
-        至少要有<b>两场跑完的</b>预演才比得出来。现在
+        至少要有<b>两场跑完的</b>推演才比得出来。现在
         {{ finished.length }} 场有结论。
       </div>
     </template>
 
-    <div v-else-if="!loading" class="hint">这个案子还没跑过预演。</div>
+    <div v-else-if="!loading" class="hint">这个案子还没跑过推演。</div>
 
     <template #footer>
       <el-button @click="open = false">关闭</el-button>
