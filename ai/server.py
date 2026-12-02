@@ -104,7 +104,7 @@ class ClauseIn(BaseModel):
     text: str
 
 
-# ── 内部接口：多轮对抗预演（给 Java 调）────────────────────────────
+# ── 内部接口：多轮对抗推演（给 Java 调）────────────────────────────
 
 class NegPersona(BaseModel):
     name: str
@@ -138,7 +138,7 @@ class NegStateIn(BaseModel):
     personas: dict[str, NegPersona]
     turns: list[NegTurn] = Field(default_factory=list)
     max_rounds: int = 6
-    #: 这一场预演的 id —— 只用于进度广播（P4），不参与推演
+    #: 这一场推演的 id —— 只用于进度广播（P4），不参与推演
     neg_id: str = ""
 
 
@@ -387,7 +387,7 @@ def internal_negotiate_finalize(body: NegStateIn):
 
 @app.get("/internal/negotiate/progress/{neg_id}")
 def internal_negotiate_progress(neg_id: str):
-    """这一场预演现在跑到哪了（P4 进度广播）。
+    """这一场推演现在跑到哪了（P4 进度广播）。
 
     `active=true` 表示还有一步在跑（或停在越界让步上等人决定）。
     Redis 里没有记录就返回 `active=false` —— 前端据此停止轮询。
@@ -446,7 +446,7 @@ def internal_jobs_finalize(body: NegStateIn):
 
 
 class SensitivityIn(NegStateIn):
-    """敏感度扫描（P6）：把某一方的底线换 N 条，跑 N 场短预演。
+    """敏感度扫描（P6）：把某一方的底线换 N 条，跑 N 场短推演。
 
     ⚠️ `values` 是**完整的底线文本**，不是单个数字 ——
        模型读的是整句话，改数字和改措辞都算「改底线」。
@@ -461,7 +461,7 @@ class SensitivityIn(NegStateIn):
 def internal_jobs_sensitivity(body: SensitivityIn):
     """把一次敏感度扫描丢进队列。
 
-    扫描是**实验**：从这场预演的开头重跑前 `rounds` 轮（默认 2），
+    扫描是**实验**：从这场推演的开头重跑前 `rounds` 轮（默认 2），
     每条底线各跑一场 + 出一次推荐方案。不写业务表，结果由 Java 落库。
     """
     state = _to_state(body)
@@ -516,7 +516,7 @@ def internal_job_status(job_id: str):
         except json.JSONDecodeError:
             out["message"] = "任务结果损坏"
     if status in ("queued", "running") and data.get("neg_id"):
-        # 扫描有自己的一把进度 key —— 不能和「本场预演走到哪」混在一起
+        # 扫描有自己的一把进度 key —— 不能和「本场推演走到哪」混在一起
         p = prog.get(data["neg_id"], scan=(kind == "sensitivity"))
         if p:
             out["progress"] = p
@@ -612,7 +612,7 @@ class PersonaCheckIn(BaseModel):
 def internal_persona_check(body: PersonaCheckIn):
     """人设检查：底线写得太模糊时提醒一句。**不调模型**，纯规则。
 
-    只在**开预演之前**调 —— 那时候提醒才有用。
+    只在**开推演之前**调 —— 那时候提醒才有用。
     """
     hits = pcheck.check({k: v.model_dump() for k, v in body.parties.items()})
     return {"hints": [h.as_dict() for h in hits]}
@@ -646,7 +646,7 @@ class PlanCheckIn(BaseModel):
 def internal_plan_check(body: PlanCheckIn):
     """给一份方案做「体检」—— **不调模型，几十毫秒就回来**。
 
-    调解员手上本来就有方案，不该非得跑完一整场预演（两分钟）才看得到问题。
+    调解员手上本来就有方案，不该非得跑完一整场推演（两分钟）才看得到问题。
     这些规则是纯代码的，随时能查。
     """
     personas = {k: ng.Persona(**v.model_dump()) for k, v in body.parties.items()}
@@ -664,7 +664,7 @@ class LawSearchIn(BaseModel):
     issue_codes: list[str] | None = None
     top_k: int = 5
     #: 类案里的判项要不要一起返回。**给调解员看可以，给模拟的当事人看不行** ——
-    #: 当事人照着判项讨价还价，预演结果就不可信了（项目文档 §5.3）。
+    #: 当事人照着判项讨价还价，推演结果就不可信了（项目文档 §5.3）。
     include_outcome: bool = False
 
 
@@ -740,7 +740,7 @@ class AssistantIn(BaseModel):
     recommendation: dict = Field(default_factory=dict)
     findings: list[dict] = Field(default_factory=list)
     #: 最近几轮的原话。给了它，助手才能说「他第四句说的『你这不叫宽限』」，
-    #: 而不是「预演卡在第四句」
+    #: 而不是「推演卡在第四句」
     turns: list[dict] = Field(default_factory=list)
     stage: str = ""
 
@@ -806,7 +806,7 @@ class ReviseIn(NegStateIn):
 
 @app.post("/internal/negotiate/revise")
 def internal_negotiate_revise(body: ReviseIn):
-    """看完预演，把方案往某个方向调一次。
+    """看完推演，把方案往某个方向调一次。
 
     `changed` 由 Python 这边的代码逐条 diff 出来，不是模型自述的 ——
     模型只负责写新条款和说明为什么。

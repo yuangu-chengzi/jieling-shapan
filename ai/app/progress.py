@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""预演进度广播（P4）—— 关掉页面再回来，还知道「谁正在说」。
+"""推演进度广播（P4）—— 关掉页面再回来，还知道「谁正在说」。
 
 ## 为什么在 Redis 里
 
@@ -18,7 +18,7 @@
 
 - **不是业务真相**：进度只是「屏幕正在显示什么」，落库仍然走 Java。
 - TTL 600 秒，自己会过期；不需要清理任务。
-- Redis 不可用时**静默跳过** —— 进度是锦上添花，不能拖垮预演。
+- Redis 不可用时**静默跳过** —— 进度是锦上添花，不能拖垮推演。
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import time
 log = logging.getLogger(__name__)
 
 KEY = "jieling:progress:{neg_id}"
-#: 敏感度扫描（P6）单独一把 key —— 它和「本场预演走到哪」是两件事。
+#: 敏感度扫描（P6）单独一把 key —— 它和「本场推演走到哪」是两件事。
 #: 写同一个 key 的话，扫描一开，主面板会误以为有一步在跑。
 SCAN_KEY = "jieling:progress:scan:{neg_id}"
 TTL_SECONDS = 600
@@ -65,7 +65,7 @@ def _key(neg_id: str, scan: bool = False) -> str:
 def publish(neg_id: str, scan: bool = False, **fields) -> None:
     """写一次进度。`neg_id` 为空或 Redis 不可用时静默跳过。
 
-    `scan=True` 写扫描专用的 key（P6），和本场预演的进度互不覆盖。
+    `scan=True` 写扫描专用的 key（P6），和本场推演的进度互不覆盖。
     """
     if not neg_id:
         return

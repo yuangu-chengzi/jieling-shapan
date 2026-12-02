@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-多轮对抗预演。
+多轮对抗推演。
 
 ## 和旧版（simulate.py）的根本区别
 
@@ -92,7 +92,7 @@ class ZopaItem(BaseModel):
 
 
 class Recommendation(BaseModel):
-    """整场预演的结论 —— 给调解员看的东西。"""
+    """整场推演的结论 —— 给调解员看的东西。"""
 
     plan: list[Clause] = Field(description="推荐方案，逐条")
     why: str = Field(description="为什么这么改，要指回对话里的哪一句")
@@ -283,7 +283,7 @@ USER_PARTY = """案情：
 }}"""
 
 
-SYS_ANALYST = """你是这次预演的分析师。你读完了整场对话，**包括双方没说出口的东西**。
+SYS_ANALYST = """你是这次推演的分析师。你读完了整场对话，**包括双方没说出口的东西**。
 
 你不是裁判，不判谁对谁错。你的任务是根据这场对话，给调解员一份**能直接用的东西**：
 
@@ -366,7 +366,7 @@ def _norm_overlap(value) -> str:
     """把「有重合」「部分有」「需要引入新变量」这类近乎对的写法拉回三态。
 
     ⚠️ 为什么要有这个兜底：实测里模型写了三态以外的词，
-    pydantic 直接判整份结果不合 schema —— **一场跑了两分钟的预演，
+    pydantic 直接判整份结果不合 schema —— **一场跑了两分钟的推演，
     推荐方案就这么没了**，调解员只能重跑。
 
     ⚠️ 但**认不出来就返回空字符串**，让它照常失败重试 ——
@@ -628,7 +628,7 @@ def update_persona(state: NegState, role: str, **changes) -> None:
 
 
 def render(state: NegState) -> str:
-    lines = [f"# 对抗预演 · {state.case_id}", ""]
+    lines = [f"# 对抗推演 · {state.case_id}", ""]
 
     lines += ["## 方案", ""]
     for c in state.plan:

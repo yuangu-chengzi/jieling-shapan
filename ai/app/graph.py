@@ -215,7 +215,7 @@ def build_graph(client, on_speech=None, interrupt_on_risk=None, saver=None,
     默认开 —— 设 `JIELING_INTERRUPT_ON_RISK=0` 退回只标记不拦。
 
     `temperature` 只给敏感度扫描用（P6）：把发言温度压到 0.2，
-    让差异尽量来自「改了一条底线」而不是模型即兴发挥。None = 预演默认 0.7。
+    让差异尽量来自「改了一条底线」而不是模型即兴发挥。None = 推演默认 0.7。
 
     `saver` 不传就用 InMemorySaver（只活在这次调用里）。
     """
@@ -437,7 +437,7 @@ def run_step(client, state: ng.NegState, *, on_speech=None,
     **还没 commit**，等调解员调 `run_resume` 决定。
 
     `thread_id` 就是 `resume_token` —— SQLite 模式下 Python 重启后还能找回这张图。
-    `temperature` 仅供敏感度扫描压低随机性，预演不传。
+    `temperature` 仅供敏感度扫描压低随机性，推演不传。
 
     `saver` 也只给扫描用：扫描**永远不会暂停**（拦停是关的），没必要每一步
     开一次 SQLite 连接。传一个 `InMemorySaver` 进去，整个扫描共用一份。

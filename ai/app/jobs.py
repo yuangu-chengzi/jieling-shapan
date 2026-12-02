@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""预演任务队列（P4 完整版）—— Java 把 step / finalize 丢进 Redis，独立 worker 执行。
+"""推演任务队列（P4 完整版）—— Java 把 step / finalize 丢进 Redis，独立 worker 执行。
 
 ## 和同步调用的区别
 
@@ -91,7 +91,7 @@ def enqueue(kind: str, state: dict, neg_id: str,
     """丢一个任务进队列，返回 job_id；Redis 不可用返回空串。
 
     `params` 给「一步」之外的任务用（敏感度扫描要带 party / values）。
-    和 `state` 分开，免得把扫描参数混进预演快照。
+    和 `state` 分开，免得把扫描参数混进推演快照。
     """
     c = client()
     if c is None or not neg_id:
