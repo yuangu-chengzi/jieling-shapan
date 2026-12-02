@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import uuid
 from pathlib import Path
 
@@ -55,6 +56,46 @@ def test_enqueue_read_finish_ack():
             c.delete(stream)
             if job_id:
                 c.delete(jobs.JOB_KEY.format(job_id=job_id))
+        jobs.STREAM, jobs.GROUP = old
+
+
+def test_sensitivity_and_step_can_queue_together():
+    """扫描和「下一轮」同时入队：两条都要在，不能互相覆盖。"""
+    if not _ok():
+        print("  SKIP  未配置 Redis")
+        return
+    old = (jobs.STREAM, jobs.GROUP)
+    suffix = uuid.uuid4().hex[:6]
+    jobs.STREAM, jobs.GROUP = f"jieling:test:race:{suffix}", f"cg-{suffix}"
+    ids: dict[str, str] = {}
+    try:
+        def enqueue(kind):
+            ids[kind] = jobs.enqueue(kind, {"kind": kind}, "n_test_" + suffix)
+
+        threads = [threading.Thread(target=enqueue, args=(k,))
+                   for k in ("sensitivity", "step")]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        assert len(set(ids.values())) == 2, ids
+        assert jobs.status(ids["sensitivity"])["status"] == "queued"
+        assert jobs.status(ids["step"])["status"] == "queued"
+
+        kinds = []
+        for _ in range(2):
+            item = jobs.read_job("tester", block_ms=100)
+            assert item is not None, "两条任务应该都能读到"
+            kinds.append(item[1]["kind"])
+            jobs.ack(item[0])
+        assert set(kinds) == {"sensitivity", "step"}, kinds
+    finally:
+        c = jobs.client()
+        if c is not None:
+            c.delete(jobs.STREAM)
+            for jid in ids.values():
+                c.delete(jobs.JOB_KEY.format(job_id=jid))
         jobs.STREAM, jobs.GROUP = old
 
 
