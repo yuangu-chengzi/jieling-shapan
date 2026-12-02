@@ -1,4 +1,4 @@
-<!-- 打印版：A4 一页（10mm 页边距），已用 Chrome printToPDF 验过是 1 页。
+<!-- 打印版：A4 一页（7.5mm 页边距），已用 Chrome printToPDF 验过是 1 页。
      内容与 一页纸.md 一致 —— 改内容两边都要改，别只改一个；
      改完务必重新生成 PDF 并确认还是 1 页。 -->
 <!DOCTYPE html>
@@ -7,13 +7,13 @@
 <meta charset="utf-8">
 <title>解铃沙盘 · 一页纸</title>
 <style>
-  /* A4 打印：210×297mm，四边 14mm。这个文件就是用来看「到底装不装得下一页」的 */
-  @page { size: A4; margin: 10mm; }
+  /* A4 打印：210×297mm，四边 7.5mm。这个文件就是用来看「到底装不装得下一页」的 */
+  @page { size: A4; margin: 7.5mm; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 0;
     font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-    font-size: 8.9pt; line-height: 1.5; color: #1b1b1b;
+    font-size: 8.3pt; line-height: 1.4; color: #1b1b1b;
   }
   h1 { font-size: 20pt; margin: 0 0 1mm; letter-spacing: .5px; }
   .sub { font-size: 11pt; color: #555; margin-bottom: 2.5mm; }
@@ -22,7 +22,7 @@
     padding: 1.8mm 3mm; margin: 0 0 2.4mm; font-size: 9.5pt;
   }
   h2 {
-    font-size: 10.2pt; margin: 2.6mm 0 1.2mm;
+    font-size: 10pt; margin: 2.2mm 0 1mm;
     padding-bottom: .8mm; border-bottom: 1px solid #ddd;
   }
   p { margin: 0 0 1.1mm; }
@@ -31,7 +31,7 @@
     background: #fafafa; border: 1px solid #e6e6e6; border-radius: 2mm;
     padding: 2mm 3mm; white-space: pre; margin: 0 0 2mm; line-height: 1.5;
   }
-  table { width: 100%; border-collapse: collapse; margin: 0 0 1.6mm; font-size: 8.4pt; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 1.4mm; font-size: 8pt; }
   th, td { border: 1px solid #ddd; padding: 1.1mm 2mm; text-align: left; vertical-align: top; }
   th { background: #f2f2f2; font-weight: 600; }
   .ok { color: #17723a; font-weight: 600; }
@@ -51,7 +51,7 @@
 <body>
 
 <h1>解铃沙盘</h1>
-<div class="sub">给人民调解员的对抗性预演台</div>
+<div class="sub">给人民调解员的沙盘推演台</div>
 
 <div class="lede">
   把调解方案摆上桌，让代表双方的 AI 当事人先吵一遍，
@@ -59,14 +59,18 @@
 </div>
 
 <h2>问题</h2>
-<p>调解员的活儿，难的往往不在劝人，而在<em>提方案</em>。一个方案提出来，两边都摇头，
-双方关系就崩一次——试错的代价是真的，而且由当事人承担。
-现在没有工具能在上桌之前告诉他：这份方案会被哪一方、因为哪一句话顶回来。</p>
+<p>想一下这一幕：调解员做了三周，方案上桌十分钟就崩了——甲方说「道歉就免了吧，钱我全赔」，乙方当场翻脸。<br>
+不是方案不好，是没人提前告诉他：<em>「道歉」这两个字，是对方的硬线。</em></p>
+
+<h2>和直接问大模型有什么不同</h2>
+<p>直接问大模型，它只会说「双方都有让步空间，建议继续沟通」——听起来对，落不到桌上。<br>
+这里能说：<em>差 8000，磨这个数没用，换成分期</em>；这句话不是模型说的，是<em>代码按你的底线算出来的</em>。</p>
 
 <h2>做法</h2>
-<div class="flow">定起点方案 → 双方 AI 当事人多轮对抗（一轮 = 双方各说一句）
-    → 方案体检 → 推荐方案 + 逐争点接受区间
-    → 按结果调方案 → 自动存新版 → 再预演 → 历次并排对比</div>
+<div class="flow">扫方案（几十毫秒，不花钱）→ 双方 AI 多轮推演（每轮约 2 分钟）
+    → 推荐方案 + 逐争点区间；按结果调 → 存新版 → 再推演 → 历次并排</div>
+<p><em>为什么是这个顺序：</em>先扫（几十毫秒）→ 再吵（每次要模型，两分钟）
+→ 最后才出推荐方案。<em>贵的放后面，便宜的放前面，用户随时能停。</em></p>
 
 <p><em>① 打回点识别</em>（纯规则，几十毫秒，不调模型）——从方案里扫出四类问题，
 分类维度是<em>谁在拒绝</em>：</p>
@@ -90,8 +94,9 @@
 <p><em>③ 让步分可信度</em>——模型说「换来的」不算数，代码去对方上一句里找有没有具体条件。</p>
 
 <h2>验证到哪一步了</h2>
+<p>这个项目只写「有验证动作」的东西。没跑的、跑了一半的、结论不硬的，都明写在这里。</p>
 <table>
-  <tr><th style="width:22%">能力</th><th style="width:17%">状态</th><th>依据</th></tr>
+  <tr><th style="width:22%">能力</th><th style="width:19%">状态</th><th>依据</th></tr>
   <tr>
     <td><em>打回点识别</em></td>
     <td class="ok">过了留出测试</td>
@@ -99,34 +104,19 @@
   </tr>
   <tr>
     <td>争点识别</td>
-    <td class="warn">打平</td>
-    <td>召回 0.929 vs 基线 0.869，但 F1 低 0.033（14 案，噪声范围内）</td>
+    <td class="warn">没超过基线，但也没掉下来</td>
+    <td>召回 0.929 vs 基线 0.869，F1 低 0.033（14 个案子，分不出高下）</td>
   </tr>
   <tr>
     <td>结论稳定性</td>
-    <td class="warn">结构稳；价值有改善</td>
+    <td class="warn">结构 100%；价值 3/4</td>
     <td>3 案 × 3 次：结构判断 100% 一致；4 个价值争点按「能不能谈成」二分，
-        3 个 100% 一致（旧数据 3 个全 67%）；推荐条款相似度 77–98%（旧 17–84%）</td>
-  </tr>
-  <tr>
-    <td>AI 助手</td>
-    <td>🎁 辅助功能，不列入核心结论</td>
-    <td>讲功能、指方向、查法条；主动划边界：不写方案、不猜反应、不判对错。
-        锦上添花，未做真人验证</td>
+        3 个 100%（旧数据 3 个全 67%）；推荐条款相似度 77–98%（旧 17–84%）</td>
   </tr>
 </table>
 <p class="note"><b>表里没有对应验证动作的，都还不算数。</b>
 上一个把「设计」写成「已完成」的项目，最后被评委问穿了。<br>
 稳定性按「能不能谈成」二分口径；具体金额、期限、道歉形式仍只作单次参考。</p>
-
-<h2>两条必须说清的负面事实</h2>
-<div class="warnbox">
-<ol>
-  <li><b>模型会照着人设做；人设写得模糊，它就自己编一个。</b>实测：底线有具体数字的，让步只占 33%；写「甚至不要都行」的占 83%，四轮把赔偿从 2000 让到 0。<b>不是模型乱来，是人设没给下限。</b>开跑前现在会提示补数字；补上后重跑，<b>「让到零」从 5/8 次变成 0/9 次</b>。</li>
-  <li><b>接受区间建立在「当事人报出的底线是真的」这个假设上</b>，
-      而评审中的原话是「说不谈钱只要说法的人反而要警惕」。</li>
-</ol>
-</div>
 
 <h2>技术</h2>
 <table>
@@ -143,10 +133,22 @@
       <td><b>Java 是唯一写者，Python 无状态</b>——一次推演 = 一个纯函数</td></tr>
 </table>
 
+<h2>两条必须说清的边界</h2>
+<div class="warnbox">
+<ol>
+  <li><b>模型会照着人设做；人设写得模糊，它就自己编一个。</b>实测：底线有具体数字的，让步只占 33%；写「甚至不要都行」的占 83%，四轮把赔偿从 2000 让到 0。<b>不是模型乱来，是人设没给下限。</b>开跑前现在会提示补数字；补上后重跑，<b>「让到零」从 5/8 次变成 0/9 次</b>。</li>
+  <li><b>接受区间建立在「当事人报出的底线是真的」这个假设上</b>，
+      而评审中的原话是「说不谈钱只要说法的人反而要警惕」。</li>
+</ol>
+</div>
+
+<h2>不知道从哪下手就走这边</h2>
+<p>法条能查、术语能问、下一步往哪走能问。它<em>不写方案、不猜当事人会怎么反应、
+也不判断谁对谁错</em>——那些是推演和你的工作。</p>
+
 <div class="foot">
-  代码：github.com/yuangu-chengzi/jieling-shapan（MIT）·
-  判决语料不在许可范围内，见 NOTICE ·
-  验证细节与复现命令见 docs/解铃沙盘-项目定义.md §六
+  代码：github.com/yuangu-chengzi/jieling-shapan（MIT）· 判决语料见 NOTICE · 细节见 docs/解铃沙盘-项目定义.md §六<br>
+  助手层未做真人测试；它只回答「怎么用」，不产出结论，不影响上面的验证结论。
 </div>
 
 </body>
