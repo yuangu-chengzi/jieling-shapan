@@ -74,7 +74,7 @@ class FakeClient:
         self.last_system = ""
 
     def chat(self, system, user, *, temperature=0.3, max_tokens=1200,
-             on_delta=None, on_reasoning=None, thinking=None):
+             on_delta=None, on_reasoning=None, thinking=None, retries=None):
         self.last_system = system
         return self.replies.pop(0)
 

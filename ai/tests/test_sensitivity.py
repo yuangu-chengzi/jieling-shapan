@@ -61,7 +61,7 @@ class ScanClient:
         self.temperatures: list[float] = []
 
     def chat(self, system, user, *, temperature=0.3, max_tokens=1200,
-             on_delta=None, on_reasoning=None, thinking=None):
+             on_delta=None, on_reasoning=None, thinking=None, retries=None):
         self.calls += 1
         self.temperatures.append(temperature)
         if self.calls in self.fail_calls:

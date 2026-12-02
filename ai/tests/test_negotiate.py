@@ -54,9 +54,30 @@ class FakeClient:
         self.calls = 0
 
     def chat(self, system, user, *, temperature=0.3, max_tokens=1200,
-             on_delta=None, on_reasoning=None, thinking=None):
+             on_delta=None, on_reasoning=None, thinking=None, retries=None):
         self.calls += 1
         return self.replies.pop(0)
+
+
+class RecordingClient(FakeClient):
+    """记下每次 chat 拿到的重试预算 —— 用来验两层重试没有叠加。"""
+
+    def __init__(self, *replies: str):
+        super().__init__(*replies)
+        self.retries: list[int | None] = []
+
+    def chat(self, system, user, **kwargs):
+        self.retries.append(kwargs.get("retries"))
+        return super().chat(system, user, **kwargs)
+
+
+def test_format_retry_disables_transport_retry():
+    """格式重试的第二遍不再让 chat 重试 429：最坏 4 + 1 = 5 次，不是 8 次。"""
+    fake = RecordingClient("不是 JSON", TURN_JSON)
+    turn, notes = ng._call(fake, "s", "u", ng.Turn,
+                           temperature=0.3, max_tokens=100)
+    assert turn is not None and notes == []
+    assert fake.retries == [None, 0], fake.retries
 
 
 def _state() -> ng.NegState:

@@ -13,6 +13,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { gapHint, overlapText, ovTip } from '../overlap'
+import { pollJob as pollJobStatus } from '../jobPoll'
 import { defaultBottomLines, labelOf as shortLabel } from '../sensitivity'
 
 const props = defineProps({
@@ -132,22 +133,25 @@ function stopPolling() { polling = false }
 async function poll(id) {
   polling = true
   try {
-    for (let i = 0; i < 400 && alive && polling; i++) {
-      const st = await api.jobStatus(id)
-      if (!alive) return
-      if (st.progress) progress.value = st.progress
-      if (st.negotiation) emit('updated', st.negotiation)
-      if (st.status === 'done') {
-        result.value = st.result || st.negotiation?.sensitivity || null
-        if (!result.value) throw new Error('扫描完成了，但没拿到结果')
-        detailTab.value = '0'
-        progress.value = null
-        return
-      }
-      if (st.status === 'error') throw new Error(st.message || '扫描失败')
-      await new Promise((r) => setTimeout(r, 1200))
-    }
-    if (alive && polling) throw new Error('扫描等了太久，刷新看看（任务可能还在跑）')
+    const st = await pollJobStatus(id, {
+      intervalMs: 1200,
+      // 一条底线 15–25 秒，4 条 + 分析师；8 分钟是上限
+      timeoutMs: 8 * 60 * 1000,
+      shouldContinue: () => alive && polling,
+      onStatus: (s) => {
+        if (!alive) return
+        if (s.progress) progress.value = s.progress
+        if (s.negotiation) emit('updated', s.negotiation)
+      },
+      errorText: '扫描失败',
+      timeoutText: '扫描等了太久，刷新看看（任务可能还在跑）',
+    })
+    if (st === null) return          // 关窗 / 停止轮询
+    if (st.status !== 'done') throw new Error('扫描没有完成')
+    result.value = st.result || st.negotiation?.sensitivity || null
+    if (!result.value) throw new Error('扫描完成了，但没拿到结果')
+    detailTab.value = '0'
+    progress.value = null
   } finally {
     polling = false
     running.value = false

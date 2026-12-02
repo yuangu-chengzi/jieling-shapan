@@ -152,8 +152,11 @@ class MaaSClient:
 
     def chat(self, system: str, user: str, *, temperature: float = 0.3,
              max_tokens: int = 1200, on_delta=None, on_reasoning=None,
-             thinking: bool | None = None) -> str:
+             thinking: bool | None = None, retries: int | None = None) -> str:
         """调一次模型。
+
+        `retries` 是**这一层**允许的 429 重试次数；None = 默认 MAX_RETRIES。
+        上层的格式重试会传 0 —— 两层各重试一遍，最坏会变成 8 次调用。
 
         `on_delta` 不为空时走**流式**：每收到一小段文本就回调一次，最后返回全文。
         **返回值和流式与否无关** —— 上层拿到的永远是完整字符串，
@@ -207,8 +210,9 @@ class MaaSClient:
         # ⚠️ 速率用令牌桶，**并发用信号量** —— 两个管的是不同的事：
         #    令牌桶保证「每秒最多发起 1 次」，信号量保证「同一时刻最多 1 个在飞」。
         #    进程内有效；跨进程的发起速率仍然由 Redis 桶兜底。
+        budget = MAX_RETRIES if retries is None else max(0, int(retries))
         with self._inflight:
-            for attempt in range(MAX_RETRIES + 1):
+            for attempt in range(budget + 1):
                 self._pace()
                 self.calls += 1
                 try:
@@ -219,8 +223,10 @@ class MaaSClient:
                     return payload["choices"][0]["message"]["content"].strip()
                 except urllib.error.HTTPError as exc:
                     detail = exc.read()[:300].decode("utf-8", "replace")
-                    if exc.code == 429 and attempt < MAX_RETRIES:
+                    if exc.code == 429 and attempt < budget:
                         self.retries += 1
+                        log.info("模型 429，第 %d 次重试（%.1fs 后）",
+                                 attempt + 1, 1.5 * (attempt + 1))
                         time.sleep(1.5 * (attempt + 1))
                         continue
                     raise LLMError(f"HTTP {exc.code}: {detail}") from exc

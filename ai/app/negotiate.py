@@ -30,6 +30,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -39,6 +40,8 @@ from . import concession as cc
 from . import plan_check as pc
 from .llm import LLMError, MaaSClient, parse_json
 from .streamjson import SpeechExtractor
+
+log = logging.getLogger(__name__)
 
 Role = Literal["甲方", "乙方"]
 
@@ -411,14 +414,19 @@ def _call(client: MaaSClient, system: str, user: str, model_cls,
     last = ""
     for attempt in range(2):
         # 流式只在第一遍开：格式不对要重出时，再流一遍会让用户看见两句话
+        # 第二遍不再让 chat 自己重试 429：两层各重试一遍 = 最坏 8 次调用。
+        # 第一遍用默认预算（429 最多 3 次），第二遍只留 1 次机会。
         raw = client.chat(system, prompt, temperature=temperature,
                           max_tokens=max_tokens,
-                          on_delta=on_delta if attempt == 0 else None)
+                          on_delta=on_delta if attempt == 0 else None,
+                          retries=None if attempt == 0 else 0)
         try:
             data = parse_json(raw)
         except json.JSONDecodeError as exc:
             last = f"JSON 解析失败：{exc}"
             if attempt == 0:
+                log.warning("模型 JSON 解析失败，重试一次（%s）：%s",
+                            model_cls.__name__, last)
                 prompt = (user + f"\n\n⚠️ 上一次输出有格式问题：{last}\n"
                                  "请严格按上面的 JSON 结构重出，只输出 JSON。")
             continue
@@ -431,8 +439,11 @@ def _call(client: MaaSClient, system: str, user: str, model_cls,
             last = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
                              for e in exc.errors())
         if attempt == 0:
+            log.warning("模型输出不合 schema，重试一次（%s）：%s",
+                        model_cls.__name__, last)
             prompt = (user + f"\n\n⚠️ 上一次输出有格式问题：{last}\n"
                              "请严格按上面的 JSON 结构重出，只输出 JSON。")
+    log.warning("模型输出两次都不合 schema（%s）：%s", model_cls.__name__, last)
     return None, [last]
 
 

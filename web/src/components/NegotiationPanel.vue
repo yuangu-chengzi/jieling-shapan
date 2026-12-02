@@ -5,6 +5,7 @@ import {
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { gapHint, overlapText } from '../overlap'
+import { pollJob as pollJobStatus } from '../jobPoll'
 import { LIFE_OPTIONS } from '../constants'
 import NegotiationHistoryDialog from './NegotiationHistoryDialog.vue'
 import RevisionDialog from './RevisionDialog.vue'
@@ -383,17 +384,15 @@ watch(() => neg.value?.neg_id, (id) => {
  * Java 中途重启，worker 照样跑完，结果在 Redis 里等下一次轮询。
  */
 async function pollJob(jobId, onProgress) {
-  for (let i = 0; i < 200; i++) {
-    const st = await api.jobStatus(jobId)
-    if (st.progress && onProgress) onProgress(st.progress)
-    if (st.status === 'done' || st.status === 'interrupted') {
-      if (!st.negotiation) throw new Error('任务完成了，但没拿到最新状态')
-      return st.negotiation
-    }
-    if (st.status === 'error') throw new Error(st.message || '这一轮 AI 没答上来（不是你的问题）')
-    await new Promise((r) => setTimeout(r, 600))
-  }
-  throw new Error('这一轮等太久了，刷新页面看看（任务可能还在跑）')
+  const st = await pollJobStatus(jobId, {
+    intervalMs: 600,
+    timeoutMs: 120000,          // 一句约 7–15 秒；2 分钟足够覆盖一次排队
+    onStatus: (s) => { if (s.progress && onProgress) onProgress(s.progress) },
+    errorText: '这一轮 AI 没答上来（不是你的问题）',
+    timeoutText: '这一轮等太久了，刷新页面看看（任务可能还在跑）',
+  })
+  if (!st?.negotiation) throw new Error('任务完成了，但没拿到最新状态')
+  return st.negotiation
 }
 
 /**
