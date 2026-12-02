@@ -104,6 +104,8 @@ const FINISHED_NEG = {
 let patchCalls = []
 let stepCount = 0
 let jobStore = {}
+/** 最近一次 createNegotiation 返回的那场 —— 后续 job 结果要沿用它的 plan/plan_id */
+let currentNeg = EMPTY_NEG
 
 function mockFetch() {
   return vi.fn(async (url, opts = {}) => {
@@ -114,6 +116,14 @@ function mockFetch() {
     if (method === 'PATCH' && u.includes('/personas')) {
       return ok({ ...EMPTY_NEG, personas: { ...EMPTY_NEG.personas,
         乙方: { ...EMPTY_NEG.personas.乙方, bottom_line: '改过了' } } })
+    }
+    // 开推演时自动存的那一版
+    if (u.includes('/cases/c_1/plans') && method === 'POST') {
+      const body = JSON.parse(opts.body || '{}')
+      return ok({
+        plan_id: 'p_rec', version: 2, note: body.note || '',
+        clauses: (body.clauses || []).map((c) => ({ ...c })),
+      }, 201)
     }
     if (method === 'PATCH') {
       patchCalls.push({ url: u, body: JSON.parse(opts.body) })
@@ -200,7 +210,14 @@ function mockFetch() {
     if (u.endsWith('/negotiations') && method === 'POST') {
       stepCount = 0
       jobStore = {}
-      return ok(EMPTY_NEG, 201)
+      const body = JSON.parse(opts.body || '{}')
+      currentNeg = {
+        ...EMPTY_NEG,
+        plan: body.plan || EMPTY_NEG.plan,
+        plan_id: body.plan_id || null,
+        plan_label: body.plan_id ? 'v1' : 'v2',
+      }
+      return ok(currentNeg, 201)
     }
     if (/\/negotiations\/n_\d+$/.test(u) && method === 'GET') return ok(FINISHED_NEG)
 
@@ -211,7 +228,7 @@ function mockFetch() {
         ...TURN, round_no: Math.floor(i / 2) + 1,
       }))
       const id = 'j_step_' + stepCount
-      jobStore[id] = { ...EMPTY_NEG, round_no: Math.ceil(stepCount / 2), turns }
+      jobStore[id] = { ...currentNeg, round_no: Math.ceil(stepCount / 2), turns }
       return ok({ job_id: id })
     }
     if (u.includes('/negotiations/n_1/jobs/finish') && method === 'POST') {
@@ -233,7 +250,7 @@ function mockFetch() {
       const turns = Array.from({ length: stepCount }, (_, i) => ({
         ...TURN, round_no: Math.floor(i / 2) + 1,
       }))
-      const payload = { type: 'turn', ...EMPTY_NEG, round_no: Math.ceil(stepCount / 2), turns }
+      const payload = { type: 'turn', ...currentNeg, round_no: Math.ceil(stepCount / 2), turns }
       const sse = [
         { type: 'delta', speech: '先说半句' },
         payload,
@@ -257,7 +274,7 @@ function mockFetch() {
       const turns = Array.from({ length: stepCount }, (_, i) => ({
         ...TURN, round_no: Math.floor(i / 2) + 1,
       }))
-      return ok({ ...EMPTY_NEG, round_no: Math.ceil(stepCount / 2), turns })
+      return ok({ ...currentNeg, round_no: Math.ceil(stepCount / 2), turns })
     }
     if (u.includes('/negotiations/n_1/finish')) return ok(FINISHED_NEG)
     if (/\/api\/cases\/c_1$/.test(u)) return ok(CASE_DETAIL)
@@ -389,6 +406,27 @@ describe('App 冒烟', () => {
     expect(t).toContain('处会被挑')
     expect(t).toContain('得先问清楚')          // 分类标签，不是一句笼统的"会被打回"
     expect(t).toContain('角色设定里写着绝不让')
+  })
+
+  it('按推荐方案开下一场后，不再提示左边条款改过', async () => {
+    const w = await mountApp()
+    await openCase(w)
+    await startNeg(w)
+
+    await w.findAll('button').find((b) => b.text().includes('下一轮')).trigger('click')
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text().includes('出推荐方案')).trigger('click')
+    await flushPromises()
+
+    await w.findAll('button').find((b) => b.text().includes('直接按推荐方案再跑一场')).trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    const t = w.text()
+    // 左边已经切到推荐方案存成的新版，不应该再提示「条款改过了 / 切了版本」
+    expect(t).not.toContain('左边已经切到别的方案版本了')
+    expect(t).not.toContain('左边的条款改过了')
+    expect(t).toContain('本次推演用的是')
   })
 
   it('方案体检：不用跑推演，直接扫出会打回的条款', async () => {

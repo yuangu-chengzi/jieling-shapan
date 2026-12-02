@@ -187,8 +187,10 @@ function onPlanSaved(p) {
   const i = plans.value.findIndex((x) => x.plan_id === p.plan_id)
   if (i >= 0) plans.value[i] = p
   else plans.value.push(p)
-  activePlan.value = p
-  planDirty.value = false
+  // ⚠️ 条款也要一起切过去，不能只换 activePlan。
+  //    用推荐方案开下一场时，store 里存的是**推荐方案**，左边还停在旧版，
+  //    「左边条款改过了」的提示会一直挂着（用户实测 2026-12-02）。
+  selectPlan(p)
 }
 
 /**

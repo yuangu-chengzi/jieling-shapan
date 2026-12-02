@@ -253,7 +253,8 @@ const nextSpeaker = computed(() => {
  * 光显示版本号还不够，「切了版本/改了条款但没重开」才是最迷惑的情况。
  */
 const drift = computed(() => {
-  if (!neg.value || historyView.value) return ''
+  // busy 期间正在存版本 / 开新场，左右暂时对不上是正常的，别闪提示
+  if (!neg.value || historyView.value || busy.value) return ''
   const label = snapshotLabel.value
   if ((neg.value.plan_id || null) !== (props.planId || null)) {
     return `左边已经切到别的方案版本了，本场推演谈的仍是「${label}」。要谈新版请点「重来」再开一场。`
