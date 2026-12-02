@@ -279,7 +279,7 @@ async function resume(b, decision) {
             <ol class="fk-plan">
               <li v-for="c in b.recommendation.plan" :key="c.clause_id">{{ c.text }}</li>
             </ol>
-            <div class="fk-next"><b>下一步</b>{{ b.recommendation.next_move }}</div>
+            <div class="fk-next"><b>AI 建议怎么推</b>{{ b.recommendation.next_move }}</div>
           </div>
           <div v-else-if="b.status === 'done'" class="hint">这一支结束了。</div>
         </div>
@@ -309,7 +309,7 @@ async function resume(b, decision) {
                         class="fk-gap">{{ gapHint(z) }}</span>
                   <div class="fk-zdet">甲：{{ z.a_needs }}<br>乙：{{ z.b_offers }}</div>
                 </template>
-                <span v-else class="hint" title="不是「谈不拢」，是这一支这一轮没谈到">这一支没提到</span>
+                <span v-else class="hint" title="不是「谈不拢」，是这一支这一轮没谈到">这一支没谈到</span>
               </td>
             </tr>
           </tbody>
@@ -318,7 +318,7 @@ async function resume(b, decision) {
           <span class="fk-ov ov-ok">能谈拢</span> 这个争点两支能对上
           <span class="fk-ov ov-bad">谈不拢</span> 这个争点两支对不上
           <span class="fk-ov ov-warn">要加条件</span> 光让 / 加没用 —— 得加别的东西
-          <span class="hint">这一支没提到</span> 这一轮没碰这个争点，不是谈崩了
+          <span class="hint">这一支没谈到</span> 这一轮没碰这个争点，不是谈崩了
         </div>
         <div v-else class="hint">两支都还没给出逐争点判定。</div>
       </div>

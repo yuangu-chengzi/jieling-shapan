@@ -69,7 +69,7 @@ function removeParty(i) {
     </div>
 
     <div class="hint" style="margin-bottom: 10px">
-      对抗预演目前只支持<b>两方</b>当事人。三方调解要先扩展编排层，
+      沙盘推演目前只支持<b>两方</b>当事人。三方调解要先扩展编排层，
       在那之前加进来也跑不了 —— 先按两方录，第三方的诉求写进案情或备注。
     </div>
   </el-form>

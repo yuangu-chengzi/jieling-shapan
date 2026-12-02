@@ -174,7 +174,7 @@ export const api = {
     })
   },
 
-  // ── 多轮对抗预演 ──
+  // ── 多轮沙盘推演 ──
   // plan_id 传的是「这条方案来自哪一版」，服务端据此算出显示用的 plan_label。
   // 手写的方案没有版本，传 null 就行。
   createNegotiation: (caseId, plan, maxRounds = 6, planId = null) =>

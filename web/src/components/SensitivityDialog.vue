@@ -353,9 +353,9 @@ watch(open, (v) => {
                      :label="`${columns[i]?.label || r.value}${r.ok ? '' : '（这条失败）'}`">
           <div v-if="!r.ok" class="ss-run-err">{{ r.error }}</div>
           <template v-else>
-            <div class="ss-detail-line"><b>下一步</b>{{ r.next_move }}</div>
+            <div class="ss-detail-line"><b>AI 建议怎么推</b>{{ r.next_move }}</div>
             <div v-if="r.unresolved?.length" class="ss-detail-line">
-              <b>还没解决</b>{{ r.unresolved.join('；') }}
+              <b>还没谈成</b>{{ r.unresolved.join('；') }}
             </div>
             <div class="ss-detail-line"><b>推荐方案</b>
               <ol class="ss-plan">

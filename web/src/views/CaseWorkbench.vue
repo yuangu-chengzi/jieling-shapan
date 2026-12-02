@@ -46,6 +46,24 @@ const assistantOpen = ref(false)
 const assistantSession = ref('')
 /** 调解员当前看的那场预演 —— 助手靠它找推荐方案 */
 const activeNegId = ref('')
+
+/** 当事人卡片默认只显示姓名 / 身份 / 底线；生活标签和底线提示点开才看 */
+const expandedParty = ref({})
+function hasPartyMore(p) {
+  return !!(p.life_situation?.length || bottomHint(p.role))
+}
+function toggleParty(role) {
+  expandedParty.value = { ...expandedParty.value, [role]: !expandedParty.value[role] }
+}
+
+/** 三步进度：写方案 → 开预演 → 看推荐方案（NegotiationPanel 上报） */
+const negStage = ref('plan')
+function onNegStage(s) { negStage.value = s }
+const step = computed(() => {
+  if (!clauses.value.length) return 1
+  return negStage.value === 'done' ? 3 : 2
+})
+
 function backToList() {
   assistantSession.value = ''
   emit('back')
@@ -83,7 +101,7 @@ function onWriteOwn(fromClauses) {
   activePlan.value = null
   planDirty.value = true
   editing.value = true
-  ElMessage.success('方案桌已就绪，写完点右边的「开始对抗预演」')
+  ElMessage.success('方案桌已就绪，写完点右边的「开始沙盘推演」')
 }
 
 function onEditText(i, text) {
@@ -106,7 +124,7 @@ function pickOption(o) {
   clauses.value = o.clauses.map((c) => ({ clause_id: String(c.clause_id), text: c.text }))
   activePlan.value = null      // 已经不是任何已存版本了
   planDirty.value = true
-  ElMessage.success(`已填入「${o.label}」，可以直接改，点「开始对抗预演」时自动存一版`)
+  ElMessage.success(`已填入「${o.label}」，可以直接改，点「开始沙盘推演」时自动存一版`)
 }
 
 // ── 底线写模糊了：就在那一行下面提醒，并给个能改的数 ─────────────────
@@ -249,6 +267,19 @@ onMounted(load)
     <div class="wb-hd">
       <el-button link @click="backToList">← 案子列表</el-button>
       <span class="wb-title">{{ detail?.title }}</span>
+      <div class="wb-steps" aria-label="进度">
+        <span class="wstep" :class="{ done: step > 1, active: step === 1 }">
+          <i>1</i>写方案
+        </span>
+        <span class="warrow">→</span>
+        <span class="wstep" :class="{ done: step > 2, active: step === 2 }">
+          <i>2</i>开预演
+        </span>
+        <span class="warrow">→</span>
+        <span class="wstep" :class="{ active: step === 3 }">
+          <i>3</i>看推荐方案
+        </span>
+      </div>
       <div class="spacer" />
       <!-- 体检和查法条挪进助手之后，**得有个没开预演也能点开的入口** ——
            助手原来只挂在预演工具条里，而体检的价值恰恰是「不用跑预演就能查」 -->
@@ -274,33 +305,39 @@ onMounted(load)
               <div class="party-body">
                 <div class="party-name">{{ p.name }}</div>
                 <div class="party-pos">{{ p.position }}</div>
-                <div v-if="p.life_situation?.length" class="life-tags">
-                  <el-tag v-for="t in p.life_situation" :key="t" size="small" effect="plain">{{ t }}</el-tag>
-                </div>
                 <div v-if="p.bottom_line" class="cond">
                   <b>底线：</b>{{ p.bottom_line }}
                 </div>
-                <!-- ⚠️ 底线没写具体数字时**就地问一句**（2026-11-22 用户要求）：
-                     提示放在这一行下面，而不是开预演时弹窗 —— 那时候已经晚了。 -->
-                <div v-if="bottomHint(p.role)" class="cond-tip">
-                  <template v-if="suggestions[p.role]">
-                    <div class="cond-tip-hd">建议改成：</div>
-                    <div class="cond-tip-num">{{ suggestions[p.role].suggestion }}</div>
-                    <div class="cond-tip-why">{{ suggestions[p.role].why }}</div>
-                    <div class="cond-tip-act">
-                      <el-button size="small" type="primary" @click="adoptNumber(p.role)">采用</el-button>
-                      <el-button size="small" text @click="dismiss(p.role)">不要</el-button>
-                    </div>
-                  </template>
-                  <template v-else>
-                    <span class="cond-tip-txt">
-                      底线没写数字 —— AI 会按案情估一个，可能偏，建议你给个范围
-                    </span>
-                    <el-button size="small" text :loading="suggestBusy === p.role"
-                               @click="askNumber(p.role)">AI 估一个</el-button>
-                    <el-button size="small" text @click="openEdit">自己写</el-button>
-                  </template>
-                </div>
+                <button v-if="hasPartyMore(p)" class="party-more" type="button"
+                        @click="toggleParty(p.role)">
+                  {{ expandedParty[p.role] ? '收起' : '展开生活 / 提示' }}
+                </button>
+                <template v-if="expandedParty[p.role]">
+                  <div v-if="p.life_situation?.length" class="life-tags">
+                    <el-tag v-for="t in p.life_situation" :key="t" size="small" effect="plain">{{ t }}</el-tag>
+                  </div>
+                  <!-- ⚠️ 底线没写具体数字时**就地问一句**（2026-11-22 用户要求）：
+                       提示放在这一行下面，而不是开预演时弹窗 —— 那时候已经晚了。 -->
+                  <div v-if="bottomHint(p.role)" class="cond-tip">
+                    <template v-if="suggestions[p.role]">
+                      <div class="cond-tip-hd">建议改成：</div>
+                      <div class="cond-tip-num">{{ suggestions[p.role].suggestion }}</div>
+                      <div class="cond-tip-why">{{ suggestions[p.role].why }}</div>
+                      <div class="cond-tip-act">
+                        <el-button size="small" type="primary" @click="adoptNumber(p.role)">采用</el-button>
+                        <el-button size="small" text @click="dismiss(p.role)">不要</el-button>
+                      </div>
+                    </template>
+                    <template v-else>
+                      <span class="cond-tip-txt">
+                        底线没写数字 —— AI 会按案情估一个，可能偏，建议你给个范围
+                      </span>
+                      <el-button size="small" text :loading="suggestBusy === p.role"
+                                 @click="askNumber(p.role)">AI 估一个</el-button>
+                      <el-button size="small" text @click="openEdit">自己写</el-button>
+                    </template>
+                  </div>
+                </template>
               </div>
             </div>
           </div>
@@ -335,17 +372,17 @@ onMounted(load)
               @remove="removeClause(i)"
             />
             <div v-if="!clauses.length" class="hint">
-              还没有方案 —— 在右边「对抗预演」里点「自动生成」或「手动生成」
+              还没有方案 —— 在右边「沙盘推演」里点「自动生成」或「手动生成」
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 右：对抗预演 -->
+      <!-- 右：沙盘推演 -->
       <section class="col col-main">
         <div class="panel" style="flex: 1; display: flex; flex-direction: column; min-height: 0">
           <div class="panel-hd">
-            对抗预演
+            沙盘推演
             <span class="sub">双方围绕这份方案来回谈，每轮之间你可以改人设</span>
           </div>
           <!-- ⚠️ 这里不能自己滚 —— 滚动必须交给 NegotiationPanel 内部，
@@ -367,6 +404,7 @@ onMounted(load)
               @reset="onNegReset"
               @plan-saved="onPlanSaved"
               @active="activeNegId = $event"
+              @stage="onNegStage"
             />
           </div>
         </div>
@@ -404,12 +442,31 @@ onMounted(load)
   font-family: var(--font-serif);
   font-weight: 600; font-size: 17px; letter-spacing: 0.3px;
 }
+.wb-steps {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 12px; color: var(--text-3);
+}
+.wstep {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+}
+.wstep i {
+  font-style: normal; width: 16px; height: 16px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--border); color: var(--text-3);
+  font-size: 10px; font-weight: 600;
+}
+.wstep.active { background: var(--accent-soft); color: var(--accent-fg); font-weight: 600; }
+.wstep.active i { background: var(--accent); color: #fff; }
+.wstep.done { color: var(--text-2); }
+.wstep.done i { background: var(--ok-soft); color: var(--ok-fg); }
+.warrow { color: var(--border); }
 .spacer { flex: 1; }
 .board2 {
   flex: 1; display: grid; grid-template-columns: 340px minmax(0, 1fr);
   gap: 14px; padding: 14px; overflow: hidden; min-height: 0;
 }
-.col { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
+.col { display: flex; flex-direction: column; gap: 24px; overflow-y: auto; min-height: 0; }
 .col-main { overflow: hidden; }
 .neg-host { flex: 1; min-height: 0; display: flex; }
 .life-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
@@ -417,6 +474,7 @@ onMounted(load)
 @media (max-width: 1100px) {
   .board2 { grid-template-columns: 1fr; overflow-y: auto; }
   .col { overflow: visible; }
+  .wb-steps { display: none; }
 }
 
 </style>

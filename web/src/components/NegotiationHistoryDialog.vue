@@ -225,15 +225,15 @@ function viewIt(n) {
                       乙：{{ cell(n, g).b_offers }}
                     </div>
                   </template>
-                  <span v-else class="hint">这一场没提到</span>
+                  <span v-else class="hint">这一场没谈到</span>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <!-- 还没解决的 -->
-        <div class="cmp-hd" style="margin-top: 18px">还没解决的</div>
+        <!-- 还没谈成的 -->
+        <div class="cmp-hd" style="margin-top: 18px">还没谈成的</div>
         <table class="tbl">
           <thead>
             <tr>

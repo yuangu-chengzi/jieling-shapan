@@ -283,7 +283,7 @@ async function openCase(w) {
 async function startNeg(w) {
   await w.find('.ver').trigger('click')
   await flushPromises()
-  await w.findAll('button').find((b) => b.text().includes('开始对抗预演')).trigger('click')
+  await w.findAll('button').find((b) => b.text().includes('开始沙盘推演')).trigger('click')
   await flushPromises()
 }
 
@@ -307,14 +307,14 @@ describe('App 冒烟', () => {
     const t = w.text()
     expect(t).toContain('楼下要求道歉')       // 案情
     expect(t).toContain('孙某')               // 当事人
-    expect(t).toContain('对抗预演')
+    expect(t).toContain('沙盘推演')
     // ⭐ 回归：一进来不能已经默认选了某一版
     expect(t).toContain('先定这次要谈的方案')
     expect(t).toContain('自动生成')
     expect(t).toContain('手动生成')
     expect(t).toContain('已经存过的版本')     // v1 摆在这里等人点
     expect(t).not.toContain('九点前结束练琴') // 还没选，条款不该出现
-    const startBtn = w.findAll('.neg-bar button').find((b) => b.text().includes('开始对抗预演'))
+    const startBtn = w.findAll('.neg-bar button').find((b) => b.text().includes('开始沙盘推演'))
     expect(startBtn.attributes('disabled')).toBeDefined()
     expect(t).not.toContain('party_a')
   })
@@ -328,7 +328,7 @@ describe('App 冒烟', () => {
     expect(w.text()).toContain('本次预演围绕这份方案')
     expect(w.text()).toContain('九点前结束练琴')   // 选完才看得到条款
 
-    await w.findAll('button').find((b) => b.text().includes('开始对抗预演')).trigger('click')
+    await w.findAll('button').find((b) => b.text().includes('开始沙盘推演')).trigger('click')
     for (let i = 0; i < 4; i++) await flushPromises()
 
     // ⭐ 2026-11-22：点开预演就直接跑第一轮，不用再点一次「下一轮」
@@ -359,7 +359,7 @@ describe('App 冒烟', () => {
     await flushPromises()
     expect(w.find('.clause textarea').exists()).toBe(true)
 
-    await w.findAll('button').find((b) => b.text().includes('开始对抗预演')).trigger('click')
+    await w.findAll('button').find((b) => b.text().includes('开始沙盘推演')).trigger('click')
     for (let i = 0; i < 4; i++) await flushPromises()
 
     // ⭐ 2026-11-22：预演一开跑就锁住 —— 调解员的原话是

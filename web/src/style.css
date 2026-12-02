@@ -52,8 +52,13 @@
   --radius-sm: 6px;
   --radius-lg: 12px;
   --shadow: 0 1px 2px rgba(20, 25, 35, 0.04), 0 4px 16px rgba(20, 25, 35, 0.06);
-  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC",
-    STSong, SimSun, serif;
+  /* ⚠️ 不打包思源宋体（全量 24MB）。优先用系统已装的 Noto Serif SC；
+     Windows 没装时退到 Office 常带的华文宋体（STSong / STZhongsong），
+     最后才交给系统 serif —— 不再显式指定 SimSun（小字号下发虚）。
+     Linux 的 Noto Serif CJK SC / Adobe 的 Source Han Serif 也一起兜底。 */
+  --font-serif: "Noto Serif SC", "Noto Serif CJK SC",
+    "Source Han Serif SC", "Source Han Serif CN", "Songti SC",
+    STSong, STZhongsong, serif;
 }
 
 /* ── Element Plus 降级为「行为来源」：只借交互，视觉听 token ──────
@@ -210,6 +215,11 @@ body {
 .party-body { flex: 1; min-width: 0; }
 .party-name { font-weight: 600; margin-bottom: 2px; }
 .party-pos { color: var(--text-3); font-size: 12px; line-height: 1.6; }
+.party-more {
+  margin-top: 6px; padding: 0; border: 0; background: none;
+  color: var(--accent); font-size: 12px; font-family: inherit; cursor: pointer;
+}
+.party-more:hover { text-decoration: underline; }
 
 /* ── 条款卡 ── */
 .clause {

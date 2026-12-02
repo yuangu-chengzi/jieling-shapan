@@ -24,7 +24,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['revised', 'pick-plan', 'ask-options', 'write-own',
-  'started', 'reset', 'plan-saved', 'active'])
+  'started', 'reset', 'plan-saved', 'active', 'stage'])
 
 const neg = ref(null)
 const busy = ref(false)
@@ -189,6 +189,13 @@ const personas = computed(() => neg.value?.personas || {})
 const roleKeys = computed(() => Object.keys(personas.value))
 const rec = computed(() => neg.value?.recommendation || null)
 const done = computed(() => neg.value?.status === 'done')
+
+// 工作台顶部的三步进度：没开预演 / 正在谈 / 已出推荐方案
+watch(
+  [() => neg.value?.neg_id, () => !!rec.value],
+  () => emit('stage', !neg.value ? 'plan' : rec.value ? 'done' : 'neg'),
+  { immediate: true },
+)
 /** 一句被「越界让步」拦下来的发言，等调解员决定（P2） */
 const pending = computed(() => neg.value?.pending || null)
 
@@ -200,6 +207,13 @@ const roundsDone = computed(() =>
 const canStep = computed(() =>
   !!neg.value && !done.value && !pending.value && !scanning.value &&
   roundsDone.value < neg.value.max_rounds)
+const remainingRounds = computed(() => {
+  if (!neg.value) return 0
+  return Math.max(0, neg.value.max_rounds - roundsDone.value)
+})
+/** 一句约 7–10 秒，一轮两句；按 20 秒/轮估，宁可说多不说少 */
+const etaText = computed(() =>
+  remainingRounds.value ? `约还需 ${remainingRounds.value * 20} 秒` : '')
 
 // ── 起点：进来先定谈哪一份方案 ──────────────────────────────────────
 
@@ -285,7 +299,7 @@ async function start(clauses = props.clauses, planId = props.planId) {
   error.value = ''
   try {
     // ── 开跑之前先把这一版存下来 ──────────────────────────────────
-    // 调解员的原话：「你点了开始对抗预演这一版自动保存，不需要草稿这个东西了」。
+    // 调解员的原话：「你点了开始沙盘推演这一版自动保存，不需要草稿这个东西了」。
     // 所以「存为版本」按钮没了，改成在这里存 —— 只存真正被拿去谈的那一版，
     // 免得版本列表里堆一堆没跑过的草稿。
     if (props.planDirty || !planId) {
@@ -305,7 +319,7 @@ async function start(clauses = props.clauses, planId = props.planId) {
     historyView.value = false
     refreshHistory()
     // ── 开跑就直接跑第一轮 ────────────────────────────────────────
-    // 原来点了「开始对抗预演」还要再点一次「下一轮」才能看到第一句话 ——
+    // 原来点了「开始沙盘推演」还要再点一次「下一轮」才能看到第一句话 ——
     // 多这一下没有任何信息量（2026-11-22 用户指出）。
     busy.value = false
     await step()
@@ -687,18 +701,20 @@ watch(() => streaming.value?.speech, async () => {
           历次预演（{{ historyCount }}）
         </el-button>
         <el-button type="primary" :loading="busy" :disabled="!hasStart" @click="start()">
-          开始对抗预演
+          开始沙盘推演
         </el-button>
       </template>
       <template v-else>
         <span class="hint">
           第 {{ roundsDone }} / {{ neg.max_rounds }} 轮
+          <template v-if="etaText">· {{ etaText }}</template>
         </span>
         <el-button type="primary" :loading="busy" :disabled="!canStep" @click="step">
           下一轮（双方各一句）
         </el-button>
-        <el-button :loading="busy" :disabled="!canStep" @click="stepMany(2)">
-          连跑两轮
+        <el-button :loading="busy" :disabled="!canStep"
+                   @click="stepMany(remainingRounds)">
+          跑完剩余
         </el-button>
         <el-button :loading="busy" :disabled="!turns.length || done || !!pending || scanning" @click="finish">
           出推荐方案
@@ -760,7 +776,7 @@ watch(() => streaming.value?.speech, async () => {
         </ol>
       </div>
       <div v-else class="hint" style="margin-bottom: 10px">
-        对抗预演是围绕<b>一份具体的方案</b>进行的。先选好谈哪一份，再开演：
+        沙盘推演是围绕<b>一份具体的方案</b>进行的。先选好谈哪一份，再开演：
       </div>
 
       <div class="start-ways">
@@ -996,12 +1012,12 @@ watch(() => streaming.value?.speech, async () => {
           </tbody>
         </table>
 
-        <div v-if="rec.unresolved?.length" class="rec-sub">还没解决的</div>
+        <div v-if="rec.unresolved?.length" class="rec-sub">还没谈成的</div>
         <ul v-if="rec.unresolved?.length" class="unresolved">
           <li v-for="(u, i) in rec.unresolved" :key="i">{{ u }}</li>
         </ul>
 
-        <div class="rec-next"><b>下一步</b> {{ rec.next_move }}</div>
+        <div class="rec-next"><b>AI 建议怎么推</b> {{ rec.next_move }}</div>
 
         <!-- ⭐ 汇报完了，接下来是「拿这版再推一步」-->
         <div class="rec-adj">
@@ -1344,10 +1360,13 @@ watch(() => streaming.value?.speech, async () => {
 .src-bad { background: var(--bad-soft); color: var(--bad-fg); border: 1px solid var(--bad-line); font-weight: 600; }
 
 /* ── 推荐方案 ── */
+/* 全页唯一「下重笔」的地方：顶部一层很浅的墨蓝，让它压过其它面板 */
 .rec {
   margin: 14px; padding: 14px;
-  background: var(--panel); border: 1px solid var(--accent-line);
+  background: linear-gradient(180deg, var(--accent-soft), var(--panel) 140px);
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius);
+  box-shadow: 0 2px 12px rgba(44, 92, 134, 0.10);
 }
 .rec-hd {
   font-family: var(--font-serif);
