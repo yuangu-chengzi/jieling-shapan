@@ -80,6 +80,30 @@ def test_two_workers_share_one_quota():
         a.client.delete(KEY)
 
 
+def test_limiter_is_recreated_after_initial_failure():
+    """首次连不上 Redis 不能永久降级 —— 后起 Redis 时要能接上。"""
+    class Fake:
+        def acquire(self, timeout=0):
+            return 0
+
+    calls = []
+
+    def factory():
+        calls.append(1)
+        return Fake() if len(calls) >= 2 else None
+
+    c = MaaSClient("http://example.invalid", "k", "m",
+                   min_interval=0, limiter=None, limiter_factory=factory)
+    c._pace()
+    assert c.limiter is None, "第一次连不上，先退回进程内节流"
+    assert c._limiter_next_try > time.time(), "要等 30 秒再试"
+
+    c._limiter_next_try = 0          # 模拟 30 秒过去
+    c._pace()
+    assert c.limiter is not None, "第二次应该接上 Redis 令牌桶"
+    assert len(calls) == 2
+
+
 def test_fallback_when_redis_is_down():
     """Redis 挂了就退回进程内节流，主流程不能停。"""
     class Down:

@@ -131,8 +131,8 @@ class SensitivityTest {
                         .content("{\"party\": \"乙方\", \"values\": [\"一千\", \"两千\"]}"))
                 .andExpect(status().isOk());
 
-        when(python.jobStatus(eq("j_exp1"))).thenThrow(new java.io.IOException(
-                "Python 调用失败（HTTP 404）：{\"detail\": {\"error\": {\"code\": \"no_job\"}}}"));
+        when(python.jobStatus(eq("j_exp1"))).thenThrow(new com.jieling.client.PythonHttpException(
+                404, "Python 调用失败（HTTP 404）：{\"detail\": {\"error\": {\"code\": \"no_job\"}}}"));
 
         mvc.perform(get("/api/negotiation-jobs/j_exp1"))
                 .andExpect(status().isOk())

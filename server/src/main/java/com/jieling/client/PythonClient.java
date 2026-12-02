@@ -146,7 +146,8 @@ public class PythonClient {
                 .build();
         HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (resp.statusCode() / 100 != 2) {
-            throw new IOException("Python 调用失败（HTTP " + resp.statusCode() + "）：" + resp.body());
+            throw new PythonHttpException(resp.statusCode(),
+                    "Python 调用失败（HTTP " + resp.statusCode() + "）：" + resp.body());
         }
         return mapper.readTree(resp.body());
     }
@@ -160,7 +161,8 @@ public class PythonClient {
                 .build();
         HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (resp.statusCode() / 100 != 2) {
-            throw new IOException("Python 调用失败（HTTP " + resp.statusCode() + "）：" + resp.body());
+            throw new PythonHttpException(resp.statusCode(),
+                    "Python 调用失败（HTTP " + resp.statusCode() + "）：" + resp.body());
         }
         return mapper.readTree(resp.body());
     }
@@ -216,7 +218,8 @@ public class PythonClient {
         if (resp.statusCode() / 100 != 2) {
             // 把 Python 的返回体一起带出来 —— 只说 "HTTP 422" 没法查
             String detail = resp.body().collect(java.util.stream.Collectors.joining("\n"));
-            throw new IOException("Python " + what + "失败（HTTP " + resp.statusCode() + "）：" + detail);
+            throw new PythonHttpException(resp.statusCode(),
+                    "Python " + what + "失败（HTTP " + resp.statusCode() + "）：" + detail);
         }
         resp.body().forEach(line -> {
             if (line == null || line.isBlank()) {

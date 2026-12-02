@@ -57,7 +57,7 @@ def load_env(path: str | os.PathLike | None = None) -> dict[str, str]:
 class MaaSClient:
     def __init__(self, base_url: str, api_key: str, model: str,
                  min_interval: float = DEFAULT_MIN_INTERVAL, timeout: int = 120,
-                 thinking: bool = False, limiter=None):
+                 thinking: bool = False, limiter=None, limiter_factory=None):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -65,6 +65,10 @@ class MaaSClient:
         self.timeout = timeout
         #: 跨进程共享的令牌桶（P4）。None = 退回下面的进程内节流。
         self.limiter = limiter
+        #: 首次连不上 Redis 时的重试入口 —— 不能永久退回进程内节流，
+        #: 否则双 worker 会各自按 1 次/秒发，合计 2 次/秒撞 429。
+        self._limiter_factory = limiter_factory
+        self._limiter_next_try = 0.0
         self._limiter_down_until = 0.0
         #: 全局「先想再写」开关。**2026-11-19 起默认关。**
         #:
@@ -92,10 +96,14 @@ class MaaSClient:
         if missing:
             raise LLMError(f".env 缺少配置：{', '.join(missing)}")
         think = (env.get("JIELING_THINKING") or "0").strip().lower()
+
+        def make_limiter():
+            from .ratelimit import limiter_from_env
+            return limiter_from_env(env)
+
         limiter = None
         try:
-            from .ratelimit import limiter_from_env
-            limiter = limiter_from_env(env)
+            limiter = make_limiter()
         except Exception as exc:  # noqa: BLE001
             # 限流是保护，不是主流程 —— Redis 挂了也要能继续跑（单 worker 够用）
             log.warning("Redis 令牌桶初始化失败，退回进程内节流：%s", exc)
@@ -105,9 +113,25 @@ class MaaSClient:
             model=env.get("JIELING_MODEL_PARTY") or "deepseek-v4.1-flash-1017",
             thinking=think in ("1", "true", "yes", "on"),
             limiter=limiter,
+            limiter_factory=make_limiter,
         )
 
     def _pace(self) -> None:
+        # 首次没连上 Redis（limiter=None）：每 30 秒再建一次。
+        # 不能永久退回进程内节流 —— 后起 Redis 时双 worker 会各发各的。
+        if self.limiter is None and self._limiter_factory is not None:
+            now = time.time()
+            if now >= self._limiter_next_try:
+                self._limiter_next_try = now + 30
+                try:
+                    self.limiter = self._limiter_factory()
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Redis 令牌桶仍不可用，30 秒后再试：%s", exc)
+                if self.limiter is None:
+                    log.debug("Redis 未配置或连不上，先用进程内节流")
+                else:
+                    log.info("Redis 令牌桶已连上，恢复跨进程限流")
+
         # 先走共享配额。多 worker 时这是唯一的真限流。
         if self.limiter is not None and time.time() >= self._limiter_down_until:
             try:

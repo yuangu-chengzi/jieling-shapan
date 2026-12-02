@@ -7,19 +7,36 @@
 
 const BASE = '/api'
 
+/**
+ * 普通请求默认 30 秒超时；确实要等模型的同步接口自己传 `timeoutMs`。
+ *
+ * ⚠️ 不设超时的话，Java 那边卡住（例如 180 秒的同步推演）前端会一直等；
+ *    用 AbortController 兜底，至少能把「等太久」变成一句明确提示。
+ */
 async function req(path, options = {}) {
-  const res = await fetch(BASE + path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  })
-  if (res.status === 204) return null
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok) {
-    const msg =
-      body?.detail?.error?.message || body?.error?.message || `请求失败（${res.status}）`
-    throw new Error(msg)
+  const { timeoutMs = 30000, ...rest } = options
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const res = await fetch(BASE + path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...rest,
+      signal: ctrl.signal,
+    })
+    if (res.status === 204) return null
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      const msg =
+        body?.detail?.error?.message || body?.error?.message || `请求失败（${res.status}）`
+      throw new Error(msg)
+    }
+    return body
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('请求超时，请刷新再试')
+    throw e
+  } finally {
+    clearTimeout(timer)
   }
-  return body
 }
 
 const json = (method, data) => ({ method, body: JSON.stringify(data) })
@@ -101,7 +118,7 @@ export const api = {
   // AI 起草候选方案。⚠️ 约 30 秒，界面上必须给等待提示。
   // 结果不落库 —— 选中才填进方案桌，再走「存为版本」。
   planOptions: (caseId, count = 3) =>
-    req(`/cases/${caseId}/plan-options`, json('POST', { count })),
+    req(`/cases/${caseId}/plan-options`, { ...json('POST', { count }), timeoutMs: 90000 }),
 
   /**
    * 起草方案（流式）：**写完一份推一份**。
@@ -189,7 +206,8 @@ export const api = {
   startFinishJob: (negId) => req(`/negotiations/${negId}/jobs/finish`, { method: 'POST' }),
   // 注意：不能用 /jobs/{id} —— 那是旧版异步推演的接口
   jobStatus: (jobId) => req(`/negotiation-jobs/${jobId}`),
-  stepNegotiation: (negId) => req(`/negotiations/${negId}/step`, { method: 'POST' }),
+  stepNegotiation: (negId) =>
+    req(`/negotiations/${negId}/step`, { method: 'POST', timeoutMs: 190000 }),
 
   /**
    * 处理一句被拦下来的越界让步（P2）。
@@ -197,7 +215,8 @@ export const api = {
    * 返回同样是一场推演的完整状态；`pending` 还在就是重跑又越界了。
    */
   resumeNegotiation: (negId, decision) =>
-    req(`/negotiations/${negId}/resume`, json('POST', { decision })),
+    req(`/negotiations/${negId}/resume`,
+        { ...json('POST', { decision }), timeoutMs: 190000 }),
   /**
    * 分叉实验（P5）：从第 atTurn **句** 之后分两支，各改一个人设。
    * variants: [{label, role, bottom_line}, {…}]
@@ -214,7 +233,8 @@ export const api = {
   startSensitivity: (negId, party, values, rounds = 2) =>
     req(`/negotiations/${negId}/sensitivity`,
       json('POST', { party, values, rounds })),
-  finishNegotiation: (negId) => req(`/negotiations/${negId}/finish`, { method: 'POST' }),
+  finishNegotiation: (negId) =>
+    req(`/negotiations/${negId}/finish`, { method: 'POST', timeoutMs: 190000 }),
   updatePersona: (negId, patch) =>
     req(`/negotiations/${negId}/personas`, json('PATCH', patch)),
   listNegotiations: (caseId) => req(`/cases/${caseId}/negotiations`),
@@ -223,5 +243,6 @@ export const api = {
   // 看完推演，把方案往某个方向调。lean: toward_a / balanced / toward_b
   // ⚠️ 服务端会**直接存成一个新版本**，返回里带新版本 + 逐条改动（代码 diff 的）
   revisePlan: (negId, lean, note = '', base = 'plan') =>
-    req(`/negotiations/${negId}/revise`, json('POST', { lean, note, base })),
+    req(`/negotiations/${negId}/revise`,
+        { ...json('POST', { lean, note, base }), timeoutMs: 120000 }),
 }

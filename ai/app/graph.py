@@ -37,6 +37,7 @@ async 节点，别把这里的同步逻辑原样搬过去。
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sqlite3
@@ -52,6 +53,8 @@ from langgraph.types import Command, interrupt
 
 from . import concession as cc
 from . import negotiate as ng
+
+log = logging.getLogger(__name__)
 
 
 #: checkpoint 存哪。
@@ -406,7 +409,8 @@ def _delete_thread(saver, token: str) -> None:
     try:
         saver.delete_thread(token)
     except Exception:  # noqa: BLE001
-        pass
+        # 删不掉只影响执行痕迹，不影响业务数据；留 debug 免得悄悄泄漏
+        log.debug("删除 checkpoint 失败（token=%s）", token, exc_info=True)
 
 
 def _result(out: dict, token: str) -> tuple[ng.NegState, Pending | None]:

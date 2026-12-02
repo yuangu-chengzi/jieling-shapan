@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import queue
 import threading
 import time
@@ -40,6 +41,7 @@ from app import case_draft as cd
 from app.rag import cases, cite, statutes
 
 ROOT = Path(__file__).resolve().parent
+log = logging.getLogger("jieling.server")
 
 app = FastAPI(title="解铃沙盘 API", version="0.2.0")
 
@@ -174,6 +176,9 @@ def internal_negotiate_step(body: NegStateIn):
     try:
         state, pending = gr.run_step(_client(), state)
     except Exception as exc:  # noqa: BLE001
+        # 友好返回给界面，但完整堆栈必须进日志 —— 否则图里的真 bug
+        # 会被包装成「这一轮失败」，永远查不到。
+        log.exception("negotiate step 失败（neg=%s）", body.neg_id)
         prog.publish(body.neg_id, status="error", speaker=who, round=rnd,
                      message=f"{type(exc).__name__}: {exc}")
         return {"done": False, "turn": None, "warning": f"{type(exc).__name__}: {exc}"}
@@ -281,6 +286,7 @@ def internal_negotiate_step_stream(body: NegStateIn):
                        "done": state2.done, "warnings": state2.warnings,
                        "outbox_id": outbox_id})
         except Exception as exc:  # noqa: BLE001
+            log.exception("negotiate step-stream 失败（neg=%s）", body.neg_id)
             prog.publish(body.neg_id, status="error", speaker=who, round=rnd,
                          message=f"{type(exc).__name__}: {exc}")
             q.put({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
@@ -368,6 +374,7 @@ def internal_negotiate_finalize(body: NegStateIn):
     try:
         state = gr.run_finalize(_client(), state)
     except Exception as exc:  # noqa: BLE001
+        log.exception("negotiate finalize 失败（neg=%s）", body.neg_id)
         prog.publish(body.neg_id, status="error", stage="analyst",
                      message=f"{type(exc).__name__}: {exc}")
         _err(502, "finalize_failed", f"{type(exc).__name__}: {exc}")

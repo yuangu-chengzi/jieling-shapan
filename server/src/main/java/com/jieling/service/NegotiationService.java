@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jieling.client.PythonClient;
+import com.jieling.client.PythonHttpException;
 import com.jieling.domain.CaseEntity;
 import com.jieling.domain.NegotiationEntity;
 import com.jieling.domain.PlanEntity;
@@ -362,7 +363,7 @@ public class NegotiationService {
         } catch (java.io.IOException ex) {
             // 任务 hash 过期（TTL 1 小时）之后 Python 返回 404。把登记的扫描任务
             // 清掉，别让界面一直显示「正在跑」；连不上 Python 就照常抛。
-            if (ex.getMessage() != null && ex.getMessage().contains("HTTP 404")) {
+            if (ex instanceof PythonHttpException pe && pe.statusCode() == 404) {
                 for (NegotiationEntity e : repo.findBySensitivityJobId(jobId)) {
                     e.setSensitivityJobId(null);
                     e.touch();
@@ -513,8 +514,7 @@ public class NegotiationService {
                 try {
                     status = python.jobStatus(existing).path("status").asText("");
                 } catch (Exception ex) {
-                    String msg = ex.getMessage() == null ? "" : ex.getMessage();
-                    if (!msg.contains("HTTP 404")) {
+                    if (!(ex instanceof PythonHttpException pe && pe.statusCode() == 404)) {
                         // Python 暂时不可用：不能确定旧扫描是不是还在跑，
                         // 宁可让用户等一下，也不能再开一条把模型调用翻倍
                         throw new IllegalStateException(
