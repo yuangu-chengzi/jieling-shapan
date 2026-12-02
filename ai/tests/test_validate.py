@@ -131,6 +131,10 @@ def test_cn_number_parsing():
     assert cn_to_number("三万") == 30000
     assert cn_to_number("八千") == 8000
     assert cn_to_number("五千") == 5000
+    assert cn_to_number("两千五") == 2500     # 口语尾数
+    assert cn_to_number("一万二") == 12000
+    assert cn_to_number("一千八") == 1800
+    assert cn_to_number("一千零八") == 1008   # 带「零」不加尾数
     assert cn_to_number("一层") is None   # 不是量词单位，不该被当成数
 
 

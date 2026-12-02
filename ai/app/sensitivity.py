@@ -57,9 +57,19 @@ MAX_ROUNDS = 4
 
 # ── 争点名归并（和 scripts/stability.py 同一套规则）──────────────────
 
+def _canon(s: str) -> str:
+    """同一件事的不同叫法先归一，再做二字片段比较。"""
+    for old, new in (("致歉", "道歉"), ("歉意", "道歉"), ("认错", "道歉"),
+                     ("赔礼", "道歉"), ("抱歉", "道歉"),
+                     ("补偿", "赔偿"), ("赔款", "赔偿"), ("赔付", "赔偿"),
+                     ("维修", "修复"), ("修好", "修复")):
+        s = s.replace(old, new)
+    return s
+
+
 def similar(a: str, b: str) -> bool:
     """同一件事可能一次叫「赔偿金额」、一次叫「金额」，不归并就会算成两个争点。"""
-    a, b = (a or "").strip(), (b or "").strip()
+    a, b = _canon((a or "").strip()), _canon((b or "").strip())
     if not a or not b:
         return False
     if a == b:

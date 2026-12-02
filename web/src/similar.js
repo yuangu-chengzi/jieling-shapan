@@ -7,9 +7,17 @@
  * ⚠️ 短词吞长词：二字片段对「子串」天然是 1.0 ——「支付方式与期限」和「期限」
  *    会被并成一行。短的那个不到长的一半就不算。
  */
+/** 同一件事的不同叫法先归一，再做二字片段比较。 */
+function canon(s) {
+  return String(s || '')
+    .replace(/致歉|歉意|认错|赔礼|抱歉/g, '道歉')
+    .replace(/补偿|赔款|赔付/g, '赔偿')
+    .replace(/维修|修好/g, '修复')
+}
+
 export function similar(a, b) {
-  const x = String(a || '').trim()
-  const y = String(b || '').trim()
+  const x = canon(a).trim()
+  const y = canon(b).trim()
   if (!x || !y) return false
   if (x === y) return true
   if (x.length < 2 || y.length < 2) return false

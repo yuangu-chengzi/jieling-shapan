@@ -50,11 +50,20 @@ _CN_UNITS = {"十": 10, "百": 100, "千": 1000, "万": 10000}
 def cn_to_number(s: str) -> float | None:
     """中文数字转数值。三万 → 30000，八千 → 8000。
 
-    只处理到"万"。一万二这类口语省略（=12000）会算成 10002，
-    属于已知限制 —— 宁可算错一点，也别漏掉"三万"这种关键数字。
+    处理口语尾数：两千五 → 2500，一万二 → 12000，一千八 → 1800。
+    （带「零」的按完整写法算：一千零八 = 1008，不加尾数。）
     """
     if not s or not any(ch in _CN_UNITS for ch in s):
         return None
+
+    tail = 0
+    m = re.match(r"^(.*[十百千万亿])([一二三四五六七八九两])$", s)
+    if m and "零" not in s and "〇" not in s:
+        prefix = m.group(1)
+        lower = {"十": 1, "百": 10, "千": 100, "万": 1000, "亿": 10000000}[prefix[-1]]
+        tail = _CN_DIGITS[m.group(2)] * lower
+        s = prefix
+
     total = section = number = 0
     for ch in s:
         if ch in _CN_DIGITS:
@@ -68,7 +77,7 @@ def cn_to_number(s: str) -> float | None:
             else:
                 section += (number or 1) * unit
             number = 0
-    value = total + section + number
+    value = total + section + number + tail
     return float(value) if value else None
 
 

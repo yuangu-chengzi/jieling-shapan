@@ -71,6 +71,28 @@ class RecordingClient(FakeClient):
         return super().chat(system, user, **kwargs)
 
 
+def test_stabilize_zopa_turns_unsupported_yes_into_new_variable():
+    """一方没给出明确条件时，「有」降成「需要新变量」；金额不重叠的「有」改「没有」。"""
+    rec = ng.Recommendation(
+        plan=[ng.Clause(clause_id="1", text="乙方赔偿两千元")],
+        why="测试", next_move="继续谈",
+        zopa=[
+            ng.ZopaItem(issue="道歉", a_needs="当面道歉", b_offers="未明确表态",
+                        overlap="有"),
+            ng.ZopaItem(issue="赔偿金额", a_needs="3000", b_offers="2000",
+                        overlap="有"),
+            ng.ZopaItem(issue="道歉形式", a_needs="当面道歉", b_offers="愿意当面",
+                        overlap="有"),
+            ng.ZopaItem(issue="金额", a_needs="3000", b_offers="5000",
+                        overlap="没有"),
+        ],
+    )
+    notes = ng._stabilize_zopa(rec)
+    assert [z.overlap for z in rec.zopa] == ["需要新变量", "没有", "有", "没有"]
+    assert any("双方条件不明确" in n for n in notes)
+    assert any("甲要 3000，乙给 2000" in n for n in notes)
+
+
 def test_format_retry_disables_transport_retry():
     """格式重试的第二遍不再让 chat 重试 429：最坏 4 + 1 = 5 次，不是 8 次。"""
     fake = RecordingClient("不是 JSON", TURN_JSON)

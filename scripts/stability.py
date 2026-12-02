@@ -96,7 +96,22 @@ def run_once(case_id: str, plan: dict, rounds: int, tag: str) -> dict:
 
 # ── 归并争点名（和前端同一套规则）────────────────────────────────────
 
+def _canon(s: str) -> str:
+    """同一件事的不同叫法先归一，再做二字片段比较。
+
+    模型会写「书面致歉 / 道歉形式」「补偿款金额 / 赔偿金额」——
+    字面差一个字，二字片段可能一个都不重合，不归一就会算成两个争点。
+    """
+    for old, new in (("致歉", "道歉"), ("歉意", "道歉"), ("认错", "道歉"),
+                     ("赔礼", "道歉"), ("抱歉", "道歉"),
+                     ("补偿", "赔偿"), ("赔款", "赔偿"), ("赔付", "赔偿"),
+                     ("维修", "修复"), ("修好", "修复")):
+        s = s.replace(old, new)
+    return s
+
+
 def similar(a: str, b: str) -> bool:
+    a, b = _canon(a or ""), _canon(b or "")
     if a == b:
         return True
     def grams(s):
@@ -284,7 +299,7 @@ def main() -> None:
         ⚠️ 必须这样：上一次跑到第 5 场时模型输出了三态以外的词，
         整条命令直接退出，**前面两个案子的结果全丢了**，只能从头再来。
         """
-        body = md + [f"总耗时 {time.time() - t0:.1f} 分钟（跑到这里为止），"
+        body = md + [f"总耗时 {(time.time() - t0) / 60:.1f} 分钟（跑到这里为止），"
                      f"模型调用 {total_calls} 次。", ""]
         with open(args.out + ".md", "w", encoding="utf-8") as f:
             f.write("\n".join(body))

@@ -69,7 +69,8 @@ class ScanClient:
         if "分析师" in system:
             m = _AMOUNT.search(user)
             n = int(m.group(1)) if m else 0
-            overlap = "有" if n < self.cap else "没有"
+            # cap 是「最低能接受」：达到 cap 才算有重合
+            overlap = "有" if n >= self.cap else "没有"
             return json.dumps({
                 "plan": [{"clause_id": "1", "text": f"乙方赔偿 {n} 元"}],
                 "why": "按对话里的数字",
@@ -107,12 +108,12 @@ def test_flip_is_reported_with_value():
 
     issue = out["issues"][0]
     assert issue["issue"] == "赔偿金额"
-    assert issue["sequence"] == ["有", "有", "没有", "没有"], issue
+    assert issue["sequence"] == ["没有", "没有", "有", "有"], issue
     assert issue["flip_at"] == "最多赔 2500 元"
     assert issue["flip_from"] == "最多赔 1800 元"
     assert len(out["flips"]) == 1
-    # 发言温度被压到扫描温度（分析师是 0.3，不走这个口）
-    speak_temps = [t for t in client.temperatures if t != 0.3]
+    # 发言温度被压到扫描温度（分析师用 0.15，不走这个口）
+    speak_temps = [t for t in client.temperatures if t != 0.15]
     assert speak_temps and set(speak_temps) == {sens.SCAN_TEMPERATURE}
 
 
@@ -120,7 +121,7 @@ def test_no_flip_when_conclusion_does_not_depend_on_it():
     client = ScanClient(cap=99999)
     out = sens.run_scan(client, _state(), "乙方", VALUES, rounds=2)
     assert out["changed"] is False
-    assert out["issues"][0]["sequence"] == ["有", "有", "有", "有"]
+    assert out["issues"][0]["sequence"] == ["没有", "没有", "没有", "没有"]
 
 
 def test_scan_starts_from_scratch():

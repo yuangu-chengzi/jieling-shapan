@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -326,6 +327,16 @@ SYS_ANALYST = """你是这次推演的分析师。你读完了整场对话，**�
 **不许写成**「有重合」「部分有」「没有重合」「需要引入新变量」「可能」——
 带修饰、带后缀、近义词，全都算错，整份结果会作废。
 
+⚠️ **判断纪律（宁可保守，不许猜）：**
+
+- **只有双方都明确说出可接受的具体数字 / 条件，才填「有」**。
+  一方只是「没反对 / 没提 / 没表态」，不算，填「需要新变量」。
+- **只有一方明确拒绝了另一方的具体条件，才填「没有」**。
+  只是差距大、还没谈拢，填「需要新变量」。
+- 金额争点：先把双方原话里的数字写进 `a_needs` / `b_offers`，
+  再按数字比较；**不许自己编一个数**。
+- **不确定就填「需要新变量」** —— 这是三态存在的意义，不是失败。
+
 只输出 JSON。"""
 
 USER_ANALYST = """案情：
@@ -400,6 +411,46 @@ def _fix_recommendation(data: dict) -> tuple[dict, list[str]]:
             notes.append(f"第 {i} 个争点的重合判断「{raw}」按「{fixed}」处理")
             z["overlap"] = fixed
     return data, notes
+
+
+#: 「一方还没说清」的写法。命中就不许判「有」
+_VAGUE = re.compile(r"未明确|没提|未提|未表态|不清楚|不知道|待定|再看看|未给出|没有说|未说")
+_MONEY_ISSUE = ("赔偿", "补偿", "金额", "损失", "赔款")
+
+
+def _one_money(text: str) -> float | None:
+    """抠出唯一的金额；抠不准（0 个 / 多个 / 太小的数字）返回 None。"""
+    from .validate import extract_numbers
+    vals = sorted({round(v, 2) for _, v in extract_numbers(text or "") if v >= 100})
+    return vals[0] if len(vals) == 1 else None
+
+
+def _stabilize_zopa(rec: Recommendation) -> list[str]:
+    """把「价值判断」里最飘的部分用代码收一收（不调模型）。
+
+    两类校正，都是**保守方向**：
+      1. 判「有」但一方没给出明确条件 → 降为「需要新变量」，不许猜。
+      2. 金额争点两边都抠得出数：乙给的 < 甲要的 → 判「没有」。
+    只动「有」：不把「没有 / 需要新变量」强行改成「有」——
+    没有明确证据时，保守比乐观安全。
+    """
+    notes: list[str] = []
+    for i, z in enumerate(rec.zopa, start=1):
+        if z.overlap != "有":
+            continue
+        a, b = (z.a_needs or "").strip(), (z.b_offers or "").strip()
+        if not a or not b or _VAGUE.search(a) or _VAGUE.search(b):
+            z.overlap = "需要新变量"
+            notes.append(f"第 {i} 个争点「{z.issue}」双方条件不明确，"
+                         "重合判断改为「需要新变量」")
+            continue
+        if any(k in z.issue for k in _MONEY_ISSUE):
+            va, vb = _one_money(a), _one_money(b)
+            if va is not None and vb is not None and vb < va:
+                z.overlap = "没有"
+                notes.append(f"第 {i} 个争点「{z.issue}」按数字比较："
+                             f"甲要 {va:g}，乙给 {vb:g}，没有重合")
+    return notes
 
 
 def _call(client: MaaSClient, system: str, user: str, model_cls,
@@ -560,7 +611,7 @@ def step(client: MaaSClient, state: NegState, *,
 
 
 def analyze(client: MaaSClient, state: NegState, *,
-            temperature: float = 0.3) -> Recommendation | None:
+            temperature: float = 0.15) -> Recommendation | None:
     """分析师出推荐方案 —— **只调模型，不跑规则**。
 
     同样拆给 LangGraph：`analyze` 有模型，`attach_caution` 没有。
@@ -579,6 +630,8 @@ def analyze(client: MaaSClient, state: NegState, *,
     # 规整过的地方要说出来 —— 那是我们替模型做的判断，不能悄悄改
     for n in notes:
         state.warnings.append(f"重合判断已规整：{n}")
+    for n in _stabilize_zopa(rec):
+        state.warnings.append(f"重合判断已校正：{n}")
 
     state.recommendation = rec
     return rec
@@ -614,7 +667,7 @@ def attach_caution(state: NegState) -> list[pc.Finding]:
 
 
 def finalize(client: MaaSClient, state: NegState, *,
-             temperature: float = 0.3) -> Recommendation | None:
+             temperature: float = 0.15) -> Recommendation | None:
     """对话结束，出推荐方案。等价于 `analyze()` + `attach_caution()`。"""
     rec = analyze(client, state, temperature=temperature)
     if rec is None:
