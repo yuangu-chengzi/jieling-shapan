@@ -185,6 +185,46 @@ const historyView = ref(false)
  */
 const streaming = ref(null)
 
+// ── 流式打字机 ─────────────────────────────────────────────
+// pollJob 每 200ms 才带回一段字；如果直接替换 speech，气泡会「一段一段蹦」。
+// 这里把收到的整句放进 target，再按固定节奏一个字一个字吐出来，
+// 积压多时自动加速（只影响观感，不影响任何判定）。
+// 16ms ≈ 60 字/秒：正常屏幕上一帧一个字，看起来是连续的。
+// 模型一批可能吐 20–50 字，积压多时每帧多吐两个字追上。
+const TYPE_BASE_MS = 16
+let typeTimer = null
+
+function typeStep() {
+  const s = streaming.value
+  if (!s) return
+  const target = s.target || ''
+  if (s.speech.length >= target.length) return
+  const backlog = target.length - s.speech.length
+  const n = backlog > 48 ? 3 : backlog > 16 ? 2 : 1
+  s.speech = target.slice(0, s.speech.length + n)
+}
+
+function startTypewriter() {
+  if (typeTimer) return
+  typeTimer = setInterval(typeStep, TYPE_BASE_MS)
+}
+
+function stopTypewriter() {
+  if (typeTimer) clearInterval(typeTimer)
+  typeTimer = null
+}
+
+/** 任务结束时把剩下的字尽快吐完，别让最后几个字一闪而过或直接消失 */
+async function finishTypewriter() {
+  // 最多再追 2 秒：模型一次吐 30–50 字时，最后一截也不能直接闪过去
+  for (let i = 0; i < 100; i++) {
+    if (!streaming.value) return
+    if (streaming.value.speech.length >= (streaming.value.target || '').length) return
+    typeStep()
+    await new Promise((r) => setTimeout(r, 20))
+  }
+}
+
 const turns = computed(() => neg.value?.turns || [])
 const personas = computed(() => neg.value?.personas || {})
 const roleKeys = computed(() => Object.keys(personas.value))
@@ -384,10 +424,11 @@ watch(() => neg.value?.neg_id, (id) => {
  * ⚠️ 任务在 **Python worker** 里跑，和 Java 的 HTTP 请求无关 ——
  * Java 中途重启，worker 照样跑完，结果在 Redis 里等下一次轮询。
  */
-async function pollJob(jobId, onProgress) {
+async function pollJob(jobId, onProgress, opts = {}) {
   const st = await pollJobStatus(jobId, {
     intervalMs: 600,
     timeoutMs: 120000,          // 一句约 7–15 秒；2 分钟足够覆盖一次排队
+    ...opts,
     onStatus: (s) => { if (s.progress && onProgress) onProgress(s.progress) },
     errorText: '这一轮 AI 没答上来（不是你的问题）',
     timeoutText: '这一轮等太久了，刷新页面看看（任务可能还在跑）',
@@ -418,13 +459,27 @@ async function step() {
       const before = turns.value.length
       // 先说这句话的是谁 —— 一轮里两人各一句，按已说句数取模
       const speaker = roleKeys.value[turns.value.length % partyCount.value]
-      streaming.value = { speaker, speech: '' }
+      streaming.value = { speaker, speech: '', target: '', gotProgress: false }
+      startTypewriter()
       const { job_id } = await api.startStepJob(neg.value.neg_id)
       const next = await pollJob(job_id, (p) => {
         if (!streaming.value) return
         if (p.speaker) streaming.value.speaker = p.speaker
-        if (p.speech) streaming.value.speech = p.speech
-      })
+        if (p.speech) {
+          streaming.value.target = p.speech
+          streaming.value.gotProgress = true
+        }
+      }, { intervalMs: 200 })
+      // 进度节流可能漏掉最后一小段：以落库的整句为准，别让最后几个字直接跳出来。
+      // 如果整段都没收到进度（任务太快 / 测试桩），就直接显示，不做动画。
+      if (streaming.value && next.turns?.length > before) {
+        const spoken = next.turns[next.turns.length - 1]?.speech
+        if (spoken) {
+          streaming.value.target = spoken
+          if (!streaming.value.gotProgress) streaming.value.speech = spoken
+        }
+      }
+      await finishTypewriter()
       streaming.value = null
       neg.value = next
       if (next.warning) ElMessage.warning(next.warning)
@@ -439,6 +494,7 @@ async function step() {
   } catch (e) {
     error.value = e.message
   } finally {
+    stopTypewriter()
     streaming.value = null
     busy.value = false
   }
@@ -682,7 +738,12 @@ watch(() => turns.value.length, async () => {
 
 // 流式说话时气泡在长高，也要跟着滚 —— 否则用户盯着半句话发呆，看不到后面的字。
 // 用 'auto' 而不是 'smooth'：每来一片就触发一次 smooth，页面会一直处于滚动动画里。
+// 打字机每 70ms 吐一次字，滚动节流到 100ms，别让布局每帧都重算。
+let lastStreamScroll = 0
 watch(() => streaming.value?.speech, async () => {
+  const now = Date.now()
+  if (now - lastStreamScroll < 100) return
+  lastStreamScroll = now
   await nextTick()
   tail.value?.scrollIntoView?.({ block: 'end' })
 })

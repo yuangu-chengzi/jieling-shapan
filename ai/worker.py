@@ -58,7 +58,9 @@ def run_step(client: MaaSClient, job: dict) -> None:
 
     def on_speech(text: str) -> None:
         now = time.time()
-        if now - last[0] >= 0.4:
+        # 0.2 秒一写：前端 200ms 轮询一次，配合客户端打字机才能「一个字一个字」；
+        # 0.4 秒会让气泡每半秒蹦一段（2026-12-06 录视频时反馈）。
+        if now - last[0] >= 0.2:
             last[0] = now
             prog.publish(neg_id, status="running", speaker=who,
                          round=rnd, speech=text)

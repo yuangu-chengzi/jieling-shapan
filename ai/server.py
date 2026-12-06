@@ -244,9 +244,9 @@ def internal_negotiate_step_stream(body: NegStateIn):
 
     def on_speech(text: str) -> None:
         q.put({"type": "delta", "speech": text})
-        # 进度约 0.4 秒写一次 —— 每个 chunk 都写 Redis 太吵
+        # 进度约 0.2 秒写一次 —— 每个 chunk 都写 Redis 太吵，但太稀又会一段一段蹦
         now = time.time()
-        if now - last_pub[0] >= 0.4:
+        if now - last_pub[0] >= 0.2:
             last_pub[0] = now
             prog.publish(body.neg_id, status="running", speaker=who,
                          round=rnd, speech=text)
