@@ -8,8 +8,8 @@
 [华为云 CodeArts](https://devcloud.cn-southwest-2.huaweicloud.com/codehub)
 　**许可**：MIT（代码）· 判决语料不在许可范围内，见 [NOTICE](NOTICE)
 
-**在线演示**：<http://1.95.219.7:8101>（华为云 ECS + RDS PostgreSQL + DCS Redis）
-　**演示视频**：[3 分钟字幕版](docs/解铃沙盘-演示视频.mp4)（无口播，1080p）
+**演示视频**：[3 分钟字幕版](docs/解铃沙盘-演示视频.mp4)（无口播，1080p）
+　**云端部署**：[部署指南](docs/部署指南.md)（华为云 ECS + RDS PostgreSQL + DCS Redis）
 
 ---
 
