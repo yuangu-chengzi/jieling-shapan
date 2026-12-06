@@ -72,8 +72,24 @@ def _checkpoint_mode() -> str:
 
 def _make_saver():
     """返回 `(saver, close)`。close 为 None 表示不用关。"""
-    if _checkpoint_mode() == "memory":
+    mode = _checkpoint_mode()
+    if mode == "memory":
         return InMemorySaver(), None
+    if mode == "postgres":
+        # 线上（RDS PostgreSQL）：连接串形如
+        #   postgresql://user:password@host:5432/jieling
+        # psycopg 延迟导入 —— 本地只跑 sqlite 时不用装它。
+        import psycopg
+        from langgraph.checkpoint.postgres import PostgresSaver
+
+        dsn = (os.getenv(CHECKPOINT_DB_ENV) or "").strip()
+        if not dsn:
+            raise RuntimeError(
+                "JIELING_CHECKPOINT=postgres 时必须设置 JIELING_CHECKPOINT_DB")
+        conn = psycopg.connect(dsn, autocommit=True)
+        saver = PostgresSaver(conn)
+        saver.setup()
+        return saver, conn.close
     path = Path(os.getenv(CHECKPOINT_DB_ENV) or _DEFAULT_CP_DB)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), check_same_thread=False, timeout=30)

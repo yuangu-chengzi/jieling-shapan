@@ -73,3 +73,20 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     username: ${JIELING_DB_USER:root}
     password: ${JIELING_DB_PASSWORD:}
+
+---
+# 云端：华为云 RDS PostgreSQL（2026-12-06）
+# 启动：JIELING_PROFILE=postgres + JIELING_DB_URL=jdbc:postgresql://host:5432/jieling
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${JIELING_DB_URL:jdbc:postgresql://127.0.0.1:5432/jieling}
+    driver-class-name: org.postgresql.Driver
+    username: ${JIELING_DB_USER:root}
+    password: ${JIELING_DB_PASSWORD:}
+    hikari:
+      # RDS 主备切换时尽快恢复，不要卡 30 秒
+      connection-timeout: 10000
+      maximum-pool-size: 10

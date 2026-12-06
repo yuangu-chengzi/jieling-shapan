@@ -22,8 +22,8 @@ import tempfile
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-KEY = r"C:/Users/20361/.ssh/jieling-key.pem"
-HOST = "root@1.95.86.205"
+KEY = r"C:/Users/20361/.ssh/jieling-key-20261206"
+HOST = "root@1.95.219.7"
 REMOTE = "/opt/jieling"
 
 
@@ -51,12 +51,15 @@ def main() -> int:
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
 
     parts = {
-        "ai": ["ai/app", "ai/server.py", "ai/cases"],
+        "ai": ["ai/app", "ai/server.py", "ai/worker.py", "ai/requirements.txt",
+               "ai/cases"],
         "web": ["web/dist"],
         "jar": ["server/target/jieling-server-0.1.0.jar"],
-    }[which] if which in ("ai", "web", "jar") else (
-        ["ai/app", "ai/server.py", "ai/cases", "web/dist",
-         "server/target/jieling-server-0.1.0.jar"]
+        "corpus": ["corpus/statutes", "corpus/parsed/judgments.jsonl"],
+    }[which] if which in ("ai", "web", "jar", "corpus") else (
+        ["ai/app", "ai/server.py", "ai/worker.py", "ai/requirements.txt",
+         "ai/cases", "web/dist", "server/target/jieling-server-0.1.0.jar",
+         "corpus/statutes", "corpus/parsed/judgments.jsonl"]
     )
 
     # jar 在部署时改名到 server/ 下，保持一致
@@ -91,13 +94,14 @@ def main() -> int:
         print("❌ 解包失败：", (r.stdout + r.stderr)[:300])
         return 1
 
-    r = ssh("systemctl restart jieling-py jieling-java && sleep 3 && systemctl is-active jieling-py jieling-java")
+    r = ssh("systemctl restart jieling-py jieling-worker jieling-java && sleep 3 "
+            "&& systemctl is-active jieling-py jieling-worker jieling-java")
     print("服务状态：", r.stdout.strip().replace("\n", " / "))
     if "inactive" in r.stdout or "failed" in r.stdout:
         print("⚠️ 有服务没起来，去看日志：")
         print("   ssh -i", KEY, HOST, "journalctl -u jieling-java -n 50 --no-pager")
         return 1
-    print("✅ 部署完成 → http://1.95.86.205:8101")
+    print("✅ 部署完成 → http://1.95.219.7:8101")
     return 0
 
 

@@ -8,6 +8,8 @@
 [华为云 CodeArts](https://devcloud.cn-southwest-2.huaweicloud.com/codehub)
 　**许可**：MIT（代码）· 判决语料不在许可范围内，见 [NOTICE](NOTICE)
 
+**在线演示**：<http://1.95.219.7:8101>（华为云 ECS + RDS PostgreSQL + DCS Redis）
+
 ---
 
 ## 现在能跑起来（2026-11-26）
@@ -50,10 +52,13 @@ python scripts/run_java.py dev
 
 配置放 `.env`（不进版本库，见 `docs/凭证与环境.md`）。前端改了要 `cd web && npm run build`。
 
+云端部署（ECS + RDS PostgreSQL + DCS Redis、systemd 托管、验收与排错）见
+[docs/部署指南.md](docs/部署指南.md)。
+
 ### 跑测试
 
 ```bash
-cd server && mvn -B test                            # Java：23 条，约 15 秒
+cd server && mvn -B test                            # Java：24 条，约 15 秒
 for f in ai/tests/test_*.py; do python "$f"; done   # Python：175 项检查，不用联网
 python scripts/test_concession.py                   # 体检规则的回归 + 边界用例
 ```

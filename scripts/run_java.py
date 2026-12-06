@@ -9,6 +9,7 @@
 用法：
     D:/python/python.exe scripts/run_java.py            # 用 mysql profile
     D:/python/python.exe scripts/run_java.py dev        # 文件版 H2，落在 server/data/
+    D:/python/python.exe scripts/run_java.py postgres   # 云端 RDS PostgreSQL（.env 填连接串）
 
 ⚠️ dev 用的是**文件**库，不是内存库（2026-11-18 改）。重启数据还在，
    要清空就停服务删掉 `server/data/`。
@@ -63,13 +64,13 @@ def main() -> int:
             missing.append(key)
     env["JIELING_PROFILE"] = profile
 
-    if profile == "mysql" and missing:
+    if profile in ("mysql", "postgres") and missing:
         print("❌ .env 里缺这些，先填上再启动：", ", ".join(missing))
-        print("   建库和用户见 docs/MySQL本地配置.md")
+        print("   建库和用户见 docs/MySQL本地配置.md / docs/部署指南.md")
         return 1
 
     print(f"启动 Java，profile={profile}")
-    if profile == "mysql":
+    if profile in ("mysql", "postgres"):
         # 只打印主机和库名，不打印用户名密码
         url = env.get("JIELING_DB_URL", "")
         safe = url.split("?")[0]
